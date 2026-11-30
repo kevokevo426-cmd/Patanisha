@@ -159,24 +159,35 @@ function compressImage(dataUrl, maxSize){
     }catch(e){ resolve(dataUrl); }
   });
 }
+// ===== FIXED: save to gender-specific key, never mix =====
+function saveGenderKey(profile){
+  try{
+    if(profile.gender==='Male') localStorage.setItem('patanisha_myProfile_male', JSON.stringify(profile));
+    else localStorage.setItem('patanisha_myProfile_female', JSON.stringify(profile));
+  }catch(e){}
+}
 function safeSetProfile(profile){
   var str=JSON.stringify(profile);
-  try{ localStorage.setItem('patanisha_myProfile', str); return true; }catch(e){ console.log('quota 1', e); }
+  try{ localStorage.setItem('patanisha_myProfile', str); saveGenderKey(profile); return true; }catch(e){ console.log('quota 1', e); }
   try{
     var p2=Object.assign({}, profile, {photos:[]});
     localStorage.setItem('patanisha_myProfile', JSON.stringify(p2));
+    saveGenderKey(p2);
     showToast('⚠️ Photos too large - saved without gallery photos. Use smaller photos.');
     profile.photos=[]; return true;
   }catch(e){ console.log('quota 2', e); }
   try{
     var p3=Object.assign({}, profile, {photos:[], verificationSelfie:'', avatar:'https://via.placeholder.com/120/FFD600/000?text=Tap'});
     localStorage.setItem('patanisha_myProfile', JSON.stringify(p3));
+    saveGenderKey(p3);
     showToast('⚠️ Photos too large - saved without photos. Use camera photo, not screenshot.');
     profile.photos=[]; profile.verificationSelfie=''; profile.avatar=p3.avatar; return true;
   }catch(e){
     try{
       Object.keys(localStorage).forEach(function(k){ if(k.indexOf('patanisha_msgs_')===0 || k.indexOf('patanisha_missed_')===0) localStorage.removeItem(k); });
-      localStorage.setItem('patanisha_myProfile', JSON.stringify(Object.assign({}, profile, {photos:[], verificationSelfie:''})));
+      var p4=Object.assign({}, profile, {photos:[], verificationSelfie:''});
+      localStorage.setItem('patanisha_myProfile', JSON.stringify(p4));
+      saveGenderKey(p4);
       profile.photos=[]; profile.verificationSelfie=''; return true;
     }catch(e2){ return false; }
   }
@@ -236,6 +247,7 @@ function calcAge(dobStr){
   if(now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
   return age;
 }
+// ===== FIXED doSignIn: NEVER give coins on login =====
 async function doSignIn(){
   const email=document.getElementById('loginEmail').value.trim().toLowerCase();
   const pass=document.getElementById('loginPassword').value;
@@ -254,8 +266,12 @@ async function doSignIn(){
     let all = JSON.parse(localStorage.getItem('patanisha_allAccounts') || '[]');
     savedProfile = all.find(a => a.email && a.email.toLowerCase() === email);
     if(!savedProfile){
+      const m = JSON.parse(localStorage.getItem('patanisha_myProfile_male') || 'null');
+      const f = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
       const g = JSON.parse(localStorage.getItem('patanisha_myProfile') || 'null');
-      if(g && g.email && g.email.toLowerCase()===email) savedProfile=g;
+      if(m && m.email && m.email.toLowerCase()===email) savedProfile=m;
+      else if(f && f.email && f.email.toLowerCase()===email) savedProfile=f;
+      else if(g && g.email && g.email.toLowerCase()===email) savedProfile=g;
     }
   }
   if(!savedProfile){ showToast('No account for this email. Please Sign Up.'); return; }
@@ -271,12 +287,12 @@ async function doSignIn(){
       if(db && savedProfile.id) db.ref('users/'+savedProfile.id+'/age').set(newAge).catch(()=>{});
     }
   }
-  savedProfile.welcomeBonusGiven = true;
+  // FIX: DO NOT set welcomeBonusGiven here. DO NOT touch coins here.
+  if(savedProfile.coins === undefined || savedProfile.coins === null) savedProfile.coins = 0;
   if(savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.withdrawalPin)); }catch(e){} }
   if(savedProfile.pin && !savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.pin)); }catch(e){} }
   showToast('Welcome back ' + (savedProfile.name||'').split(' ')[0] + '!');
-  // FIX: GENDER LOCK - Firebase gender wins. Delete the opposite-gender local key so old
-  // Kelvin-type accounts (saved as Male locally, Female in Firebase) cannot flip back.
+  // GENDER LOCK - Firebase gender wins. Delete opposite-gender key.
   try{
     if(savedProfile.gender==='Male'){
       localStorage.removeItem('patanisha_myProfile_female');
@@ -285,7 +301,6 @@ async function doSignIn(){
       localStorage.removeItem('patanisha_myProfile_male');
       localStorage.setItem('patanisha_myProfile_female', JSON.stringify(savedProfile));
     }
-    // Also fix the two list buckets - remove this email from the WRONG bucket
     ['patanishaUsers','patanishaUsers_male'].forEach(k=>{
       try{
         let arr=JSON.parse(localStorage.getItem(k)||'[]');
@@ -380,6 +395,7 @@ document.getElementById('selfieInput').onchange=function(e){
   };
   reader.readAsDataURL(file);
 };
+// ===== FIXED saveProfile: 100 coins ONLY once =====
 async function saveProfile(){
   try{
     if(typeof _photoChecking!=='undefined' && _photoChecking){ showToast('⏳ Still checking photo, wait 2 sec then tap again'); return; }
@@ -401,8 +417,13 @@ async function saveProfile(){
     userData.displayId = userData.id;
     userData.referralCode = userData.id;
     userData.level = 1;
-    userData.coins = userData.gender === 'Male' ? 100 : 20;
-    userData.welcomeBonusGiven = true;
+    // FIX: only give welcome bonus if never given before
+    if(userData.welcomeBonusGiven !== true){
+      userData.coins = userData.gender === 'Male' ? 100 : 20;
+      userData.welcomeBonusGiven = true;
+    } else {
+      if(userData.coins === undefined) userData.coins = userData.gender === 'Male' ? 100 : 20;
+    }
     if(userData.gender==='Female'){
       userData.verificationStatus='pending';
       userData.verificationSubmittedAt=Date.now();
@@ -433,14 +454,11 @@ async function saveProfile(){
       localStorage.setItem('patanisha_allAccounts', JSON.stringify(all));
     }catch(e){ console.log('allAccounts quota', e); }
     try{
-      // FIX: lists were SWAPPED - Male went into patanishaUsers (Female list).
-      // Correct: Male -> patanishaUsers_male, Female -> patanishaUsers
       let listKey = userData.gender === 'Male' ? 'patanishaUsers_male' : 'patanishaUsers';
       let list = JSON.parse(localStorage.getItem(listKey) || '[]');
       list = list.filter(u => u.email !== userData.email && u.id !== userData.id);
       list.unshift(Object.assign({}, userData, {photos:[]}));
       localStorage.setItem(listKey, JSON.stringify(list));
-      // Remove from the WRONG bucket too, in case this email was there before
       let otherKey = userData.gender === 'Male' ? 'patanishaUsers' : 'patanishaUsers_male';
       let other = JSON.parse(localStorage.getItem(otherKey) || '[]').filter(u => u.email !== userData.email);
       localStorage.setItem(otherKey, JSON.stringify(other));
@@ -475,6 +493,7 @@ async function saveProfile(){
       msg.innerHTML = `<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px">
         <h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">Account created successfully</h2>
         <p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: ${userData.id}</p>
+        <p style="font-size:13px;color:#666;margin-top:6px">Welcome Bonus: <b style="color:#000">100 coins - First registration only</b></p>
         <p style="font-size:13px;color:#666;margin-top:6px">Your Referral Code: <b style="color:#000">${userData.referralCode}</b> - Share it & earn 100 coins per male first purchase</p>
         <p style="font-size:13px;color:#666;margin-top:6px">Meet and socialize</p>
         <button onclick="window.location.replace('../male/index.html')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Enter App</button>
