@@ -18,8 +18,9 @@ function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
 function getAvatarUrl(u){ return (u && (u.avatar || u.photoURL || u.photo)) || 'https://via.placeholder.com/80'; }
 function saveMyProfileMale(){
   if(typeof myProfile==='undefined'||!myProfile) return;
-  localStorage.setItem('patanisha_myProfile_male', JSON.stringify(myProfile));
-  localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile));
+  myProfile.gender='Male';
+  try{ localStorage.setItem('patanisha_myProfile_male', JSON.stringify(myProfile)); }catch(e){}
+  // FIXED: NEVER write patanisha_myProfile generic - that flips gender
 }
 function saveTalkedTo(other){
   if(!myProfile || !myProfile.id || !other || !other.id) return;
@@ -66,6 +67,7 @@ function deductCoins(amount, reason, toUser){
   let el=document.getElementById('meCoins'); if(el) el.innerText=myProfile.coins;
   let hc=document.getElementById('chatHeaderCoins'); if(hc) hc.textContent='🪙 '+(myProfile.coins||0);
   if(typeof syncTopCoins === 'function') syncTopCoins();
+  try{ if(getDB() && myProfile.id) getDB().ref('users/'+myProfile.id+'/coins').set(Number(myProfile.coins)); }catch(e){}
   return true;
 }
 function refundCoins(amount, reason){
@@ -77,8 +79,8 @@ function refundCoins(amount, reason){
   let el=document.getElementById('meCoins'); if(el) el.innerText=myProfile.coins;
   let hc=document.getElementById('chatHeaderCoins'); if(hc) hc.textContent='🪙 '+(myProfile.coins||0);
   if(typeof syncTopCoins === 'function') syncTopCoins();
+  try{ if(getDB() && myProfile.id) getDB().ref('users/'+myProfile.id+'/coins').set(Number(myProfile.coins)); }catch(e){}
 }
-// ===== ESCROW - Male side: create HELD, refund after 60 min if lady never replies =====
 async function createPendingEarning(toUser, amount, reason){
   try{
     const db=getDB(); if(!db || !toUser || !toUser.id || !amount) return null;
@@ -103,7 +105,6 @@ async function refundExpiredPending(toUser, pendingKey, amount, reason){
     if(typeof showToast!=='undefined') showToast('⏳ '+(Number(amount)||0)+' coins refunded - '+toUser.name+' did not reply in 60 min');
   }catch(e){}
 }
-// ===== BLOCK - Male side (matches female) =====
 async function isBlocked(otherId){
   if(!myProfile || !otherId) return false;
   try{ const db=getDB(); if(!db) return false; const s=await db.ref('blocks/'+myProfile.id+'/'+otherId).once('value'); return !!s.val(); }catch(e){ return false; }
@@ -134,7 +135,6 @@ async function toggleBlockUser(){
   updateBlockUI();
 }
 window.toggleBlockUser = toggleBlockUser;
-// ===== CALL EVENTS: Missed / Rejected / Insufficient / Ended - DEDUPED =====
 function formatCallTime(s){ s=Math.floor(s||0); if(s<60) return s+' sec'; return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 const _recordedCallEvents = new Set();
 function recordCallEvent(toUser, type, status, seconds){
@@ -275,9 +275,10 @@ async function sendFriendRequestInChat(){
   let u=(window.ChatManager && ChatManager.currentChatUser); if(!u) return;
   if(typeof sendFriendRequest==='function'){ sendFriendRequest(u); return; }
 }
-let _peerConn=null, _localStream=null, _currentCallId=null, _currentCallType='voice', _isMuted=false, _callListening=false, _callTimer=null, _callSeconds=0;
+let _peerConn=null, _localStream=null, _remoteStream=null, _currentCallId=null, _currentCallType='voice', _isMuted=false, _callListening=false, _callTimer=null, _callSeconds=0;
 let _ringtoneTimer=null, _ringCtx=null;
 let _callConnected=false, _callAnswered=false, _callEventRecorded=false;
+let _incomingCallData=null;
 function _callDB(){ return getDB(); }
 function _playRingtone(){
   try{
@@ -813,7 +814,7 @@ const ChatManager = {
   giftList:[{name:'Heart',coins:50,icon:'❤️'},{name:'Flower',coins:100,icon:'🌸'},{name:'Butterfly',coins:200,icon:'🦋'},{name:'Star',coins:300,icon:'⭐'},{name:'Diamond',coins:500,icon:'💎'}],
   openGiftPanel(user){
     let giftId='giftPanelPopup'; if(document.getElementById(giftId)) document.getElementById(giftId).remove();
-    let html=`<div id="${giftId}" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁</div><button onclick="document.getElementById('${giftId}').remove()" style="width:40px;height:40px;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${this.giftList.map((g,i)=>`<button onclick="ChatManager.selectGift(${i},'${giftId}')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">${g.icon}</div><div style="font-size:14px;font-weight:600;color:#F59E0B">${g.coins} coins</div><div style="margin-top:5px;font-size:14px">${g.name}</div></button>`).join('')}</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">${getDisplayName(user)}</strong> • Balance: ${myProfile?myProfile.coins||0:0} coins</div></div></div>`;
+    let html=`<div id="${giftId}" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁</div><button onclick="document.getElementById('${giftId}').remove()" style="background:#21262D;color:#fff;border:none;border-radius:50%;width:40px;height:40px;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${this.giftList.map((g,i)=>`<button onclick="ChatManager.selectGift(${i},'${giftId}')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">${g.icon}</div><div style="font-size:14px;font-weight:600;color:#F59E0B">${g.coins} coins</div><div style="margin-top:5px;font-size:14px">${g.name}</div></button>`).join('')}</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">${getDisplayName(user)}</strong> • Balance: ${myProfile?myProfile.coins||0:0} coins</div></div></div>`;
     document.body.insertAdjacentHTML('beforeend', html);
   },
   selectGift(index,giftPanelId){ let g=this.giftList[index]; if(!g) return; this.sendGift(g,this.currentChatUser,giftPanelId); },
@@ -834,5 +835,14 @@ const ChatManager = {
 };
 window.ChatManager = ChatManager;
 window.chatsLoading = false;
+window.checkMissedCalls = checkMissedCalls;
+window.recordCallEvent = recordCallEvent;
+window.recordMissedCall = recordMissedCall;
+window.showMissedCallsPopup = showMissedCallsPopup;
+window.closeMissedPopup = closeMissedPopup;
+window.callBackMissed = callBackMissed;
+window.toggleBlockUser = toggleBlockUser;
+window.toggleFollowInChat = toggleFollowInChat;
+window.sendFriendRequestInChat = sendFriendRequestInChat;
 try{ _listenForIncomingCalls(); }catch(e){}
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
