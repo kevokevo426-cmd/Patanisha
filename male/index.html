@@ -140,7 +140,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   <div class="nav-item" onclick="openChatList()"><span class="nav-icon">💬</span>Chat</div>
   <div class="nav-item" onclick="openMe()"><span class="nav-icon">👤</span>Me</div>
 </div>
-<div class="popup" id="profilePopup"><span class="close-btn" onclick="closeProfile()">×</span><div class="popup-content profile-popup-body"><div class="profile-cover"><img id="profileCover" src=""><img id="profileAvatarBig" class="profile-avatar-big" src=""></div><div class="profile-info"><div class="profile-name" id="profileName"></div><div class="profile-city" id="profileCity"></div><div class="profile-bio" id="profileBio"></div><h3 style="margin:20px 0 10px;color:#fff">Photos</h3><div class="profile-photos" id="profilePhotos"></div><p style="font-size:12px;color:#888;text-align:center">Tap a photo to view</p><div style="display:flex;gap:10px;margin-top:12px"><button id="profileFollowBtn" class="action-btn" style="background:#2196F3;color:#fff" onclick="localToggleFollow()">+ Follow</button><button class="action-btn" style="background:#7C3AED;color:#fff" onclick="sendFriendRequest(currentProfile)">🤝 Add Friend</button></div><div class="action-btns"><button class="action-btn btn-chat" onclick="startChat()">💬 Chat</button><button class="action-btn btn-voice" onclick="startCall('voice')">📞 Voice</button><button class="action-btn btn-video" onclick="startCall('video')">📹 Video</button></div></div></div></div>
+<div class="popup" id="profilePopup"><span class="close-btn" onclick="closeProfile()">×</span><div class="popup-content profile-popup-body"><div class="profile-cover"><img id="profileCover" src=""><img id="profileAvatarBig" class="profile-avatar-big" src=""></div><div class="profile-info"><div class="profile-name" id="profileName"></div><div class="profile-city" id="profileCity"></div><div class="profile-bio" id="profileBio"></div><h3 style="margin:20px 0 10px;color:#fff">Photos</h3><div class="profile-photos" id="profilePhotos"></div><p style="font-size:12px;color:#888;text-align:center">Tap a photo to view</p><div style="display:flex;gap:10px;margin-top:12px"><button id="profileFollowBtn" class="action-btn" style="background:#2196F3;color:#fff" onclick="if(typeof toggleFollow==='function' && currentProfile) toggleFollow(currentProfile).then(function(){ if(typeof updateFollowButton==='function') updateFollowButton(currentProfile.id); })">+ Follow</button><button class="action-btn" style="background:#7C3AED;color:#fff" onclick="sendFriendRequest(currentProfile)">🤝 Add Friend</button></div><div class="action-btns"><button class="action-btn btn-chat" onclick="startChat()">💬 Chat</button><button class="action-btn btn-voice" onclick="startCall('voice')">📞 Voice</button><button class="action-btn btn-video" onclick="startCall('video')">📹 Video</button></div></div></div></div>
 <div class="call-screen" id="callScreen"><img id="callScreenAvatar" class="call-screen-avatar" src=""><div class="call-screen-name" id="callScreenName"></div><div class="call-screen-status" id="callScreenStatus">Calling...</div><div class="call-end-btn" onclick="endCall()">📞</div></div>
 <div class="popup" id="mePopup"><div class="popup-content" style="text-align:left; padding:0">
 <div style="display:flex;align-items:center;gap:10px;padding:12px 15px;background:#2196F3;border-radius:15px 15px 0 0;position:sticky;top:0;z-index:10">
@@ -172,7 +172,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   </div>
   <button id="profileDownloadBtn" onclick="openInstallFromProfile()" style="background:#fff;color:#000;border:none;padding:11px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex-shrink:0">⬇️ Download</button>
 </div>
-<div style="padding:0 0 20px"><div class="menu-item" onclick="openFollowRequests()">👥 Follow Requests</div><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openRechargeHistory()">📜 Recharge History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="window.location='../register/index.html'" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
+<div style="padding:0 0 20px"><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openRechargeHistory()">📜 Recharge History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="window.location='../register/index.html'" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
 <div class="popup" id="infoPopup"><span class="close-btn" onclick="closePopup('infoPopup')">×</span><div class="popup-content" style="text-align:left;padding:25px"><h3 style="text-align:center;margin-bottom:20px;color:#2196F3">Coin Rates</h3><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>💬 Chat</b><p style="color:#8B949E;font-size:13px">1st message FREE, then 10 Coins per message • HELD 60 mins until she replies • No reply = refund</p></div><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>🎁 Gifts</b><p style="color:#8B949E;font-size:13px">HELD 60 mins until she replies • No reply = refund</p></div><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>📞 Voice Call</b><p style="color:#8B949E;font-size:13px">50 Coins per minute • Deducted live during call • NOT held / NOT refunded</p></div><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>📹 Video Call</b><p style="color:#8B949E;font-size:13px">100 Coins per minute • Deducted live during call • NOT held / NOT refunded</p></div><div style="background:#21262D;padding:15px;border-radius:12px"><b>🔄 Recharge Rate</b><p style="color:#8B949E;font-size:13px">KES 100 = 1000 Coins</p></div></div></div>
 <div class="popup" id="rechargePopup"><span class="close-btn" onclick="closePopup('rechargePopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Recharge Coins</h3><p style="font-size:12px;color:#8B949E;margin-bottom:10px">Rate: KES 100 = 1000 Coins • Minimum KES 100</p><div class="form-group"><label>Send M-Pesa to:</label><div style="display:flex;gap:8px"><input type="text" id="adminMpesa" value="0718422377" readonly onclick="copyAdminMpesa()" style="font-weight:bold;color:#4CAF50;cursor:pointer;flex:1"><button onclick="copyAdminMpesa()" style="background:#25D366;color:#fff;border:none;padding:14px 16px;border-radius:12px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap">📋 Copy</button></div><div id="copyMpesaHint" style="font-size:12px;color:#4CAF50;margin-top:6px;display:none">✅ Number copied - paste in M-Pesa</div></div><div class="form-group"><label>Enter Amount KES <span style="color:#FF5252;font-size:12px">(Min 100)</span></label><input type="number" id="rechargeAmount" placeholder="100" min="100" step="10" value="100" onkeyup="calcCoins()" onchange="calcCoins()" oninput="calcCoins()"><div id="amountHint" style="font-size:12px;color:#FF5252;margin-top:6px;display:none">⚠️ Minimum amount is KES 100</div></div><div class="form-group"><label>You will get</label><input type="text" id="rechargeCoins" readonly style="background:#21262D" value="1000 Coins"></div><div class="form-group"><label>M-Pesa Code / Message (from SMS)</label><textarea id="rechargeCode" placeholder="Paste code e.g. QK7XABC123 OR paste full M-Pesa message, we extract the code" style="width:100%;height:90px;background:#21262D;border:1px solid #30363D;color:#C9D1D9;border-radius:12px;padding:12px;font-size:14px;text-transform:uppercase;resize:vertical" oninput="parseMpesaMessage()" onpaste="setTimeout(parseMpesaMessage,50)"></textarea><div id="codeExtracted" style="font-size:12px;color:#4CAF50;margin-top:6px;display:none"></div><div style="display:flex;gap:8px;margin-top:8px"><button onclick="pasteMpesaMessage()" style="flex:1;background:#333;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:700;cursor:pointer">📋 Paste from Clipboard</button><button onclick="clearMpesaMessage()" style="background:#333;color:#fff;border:none;padding:12px 16px;border-radius:12px;cursor:pointer">✕ Clear</button></div></div><p style="font-size:12px;color:#8B949E;padding:0 20px">1. Copy number above → send in M-Pesa • 2. Paste the SMS here • 3. Tap I Have Sent. After Admin approves, coins appear automatically.</p><button class="btn" onclick="submitRecharge()">I Have Sent</button></div></div>
 <div class="popup" id="usagePopup"><span class="close-btn" onclick="closePopup('usagePopup')">×</span><div class="popup-content" style="text-align:left;padding:20px;background:#121212;color:white"><h3>Coin Usage</h3><div id="usageList" style="margin-top:15px"></div></div></div>
@@ -194,7 +194,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
 <div class="popup" id="adminChatPopup"><span class="close-btn" onclick="closePopup('adminChatPopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Contact Admin</h3><p style="font-size:12px;color:#8B949E">For recharge issues or account help</p><div class="form-group"><label>Your Message</label><textarea id="adminMessage" style="width:100%;height:100px;background:#21262D;border:1px solid #30363D;color:#C9D1D9;border-radius:12px;padding:10px"></textarea></div><button class="btn" onclick="sendToAdmin()">Send to Admin</button></div></div>
 <div id="logoutConfirm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:999999;align-items:center;justify-content:center"><div style="background:#161B22;padding:25px;border-radius:20px;text-align:center;width:85%;max-width:300px;color:#fff"><h3>Log out?</h3><p style="color:#888;font-size:13px;margin:8px 0 18px">You will need to sign in again.</p><div style="display:flex;gap:10px"><button onclick="closeLogoutConfirm()" style="flex:1;padding:14px;border:none;border-radius:12px;background:#333;color:#fff;font-weight:700;cursor:pointer">Cancel</button><button onclick="logoutUser()" style="flex:1;padding:14px;border:none;border-radius:12px;background:#FF5252;color:#fff;font-weight:700;cursor:pointer">Log Out</button></div></div></div>
 <script>
-// ===== CLEAN MALE - 3 PARTS COMBINED =====
+// ===== CLEAN MALE FINAL - 3 PARTS + SOCIAL + FOLLOWERS SORT =====
 function saveMyProfile(){
   if(!myProfile) return;
   if(String(myProfile.gender||'').toLowerCase().indexOf('female')===0) return;
@@ -223,7 +223,7 @@ function normalizeUser(v, docId){
   var realId = v.userId||v.displayId||v.id||docId||'';
   var av = getRealAvatar(v);
   var photos = getRealPhotos(v);
-  return {name:v.username||v.name||v.displayName||'Lady', gender:v.gender||'Female', city:v.city||v.town||'Ruiru', bio:v.bio||v.about||'', avatar:av||'https://via.placeholder.com/80', photos:photos.length?photos:(av?[av]:[]), friends:v.friends||[], id:realId, displayId:realId, activityScore:v.activityScore||0, online:v.online, lastSeen:v.lastSeen||v.onlineAt||v.lastActive||0, verificationStatus:v.verificationStatus||v.verification||''};
+  return {name:v.username||v.name||v.displayName||'Lady', gender:v.gender||'Female', city:v.city||v.town||'Ruiru', bio:v.bio||v.about||'', avatar:av||'https://via.placeholder.com/80', photo:av||'', profilePic:av||'', photos:photos.length?photos:(av?[av]:[]), friends:v.friends||[], id:realId, displayId:realId, activityScore:v.activityScore||0, online:v.online, lastSeen:v.lastSeen||v.onlineAt||v.lastActive||0, verificationStatus:v.verificationStatus||v.verification||''};
 }
 let myProfile = null;
 try{
@@ -294,7 +294,7 @@ function syncMyProfileToFirebase(){
   if(!myProfile || !myProfile.id || !window.PatanishaDB) return;
   try{
     window.PatanishaDB.ref('users/'+myProfile.id).update({
-      id: myProfile.id, displayId: myProfile.displayId||myProfile.id, name: myProfile.name||'', email: myProfile.email||'', gender: myProfile.gender||'Male', city: myProfile.city||'', bio: myProfile.bio||'', avatar: getRealAvatar(myProfile)||myProfile.avatar||'', coins: Number(myProfile.coins||0), welcomeBonusGiven: true, verificationStatus: myProfile.verificationStatus||myProfile.verification||'approved', online: true, lastSeen: Date.now()
+      id: myProfile.id, displayId: myProfile.displayId||myProfile.id, name: myProfile.name||'', email: myProfile.email||'', gender: myProfile.gender||'Male', city: myProfile.city||'', bio: myProfile.bio||'', avatar: getRealAvatar(myProfile)||myProfile.avatar||'', photo: getRealAvatar(myProfile)||myProfile.avatar||'', profilePic: getRealAvatar(myProfile)||myProfile.avatar||'', coins: Number(myProfile.coins||0), welcomeBonusGiven: true, verificationStatus: myProfile.verificationStatus||myProfile.verification||'approved', online: true, lastSeen: Date.now()
     });
   }catch(e){}
 }
@@ -311,75 +311,10 @@ function startPresence(){
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) markOnline(); });
   window.addEventListener('beforeunload', function(){ try{ ref.update({online:false, lastSeen:Date.now()}); }catch(e){} });
 }
+// Backward compat: old button name now calls new toggleFollow
 function localToggleFollow(){
-  if(!currentProfile || !currentProfile.id) return;
-  if(!myProfile.following) myProfile.following=[];
-  var fid = currentProfile.displayId||currentProfile.id;
-  var idx = myProfile.following.indexOf(fid);
-  var btn = document.getElementById('profileFollowBtn');
-  if(idx >= 0){
-    myProfile.following.splice(idx,1);
-    if(btn){ btn.textContent=' + Follow'; btn.style.background='#2196F3'; }
-    showToast('Unfollowed '+shortName(currentProfile.name));
-    try{ if(window.PatanishaDB){ window.PatanishaDB.ref('followRequests/'+fid+'/'+myProfile.id).remove(); window.PatanishaDB.ref('followers/'+fid+'/'+myProfile.id).remove(); } }catch(e){}
-  } else {
-    myProfile.following.push(fid);
-    if(btn){ btn.textContent='✓ Following'; btn.style.background='#666'; }
-    showToast('✅ Follow request sent to '+shortName(currentProfile.name));
-    try{ if(window.PatanishaDB){ window.PatanishaDB.ref('followRequests/'+fid+'/'+myProfile.id).set({fromId:myProfile.id, fromName:myProfile.name||'', fromAvatar:getRealAvatar(myProfile)||myProfile.avatar||'', toId:fid, status:'pending', ts:Date.now()}); window.PatanishaDB.ref('followers/'+fid+'/'+myProfile.id).set({id:myProfile.id, name:myProfile.name||'', avatar:getRealAvatar(myProfile)||myProfile.avatar||'', status:'pending', ts:Date.now()}); } }catch(e){}
-  }
-  saveMyProfile();
-  if(typeof refreshSocialCounts==='function') refreshSocialCounts();
-}
-function openFollowRequests(){
-  if(!myProfile || !window.PatanishaDB) return;
-  var old=document.getElementById('followReqPopup'); if(old) old.remove();
-  var div=document.createElement('div'); div.id='followReqPopup';
-  div.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999999;display:flex;align-items:flex-end;justify-content:center';
-  div.innerHTML='<div style="width:100%;max-width:650px;background:#161B22;color:#fff;border-radius:25px 25px 0 0;padding:16px;max-height:85vh;overflow-y:auto"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:19px">👥 Follow Requests</b><button onclick="document.getElementById(\'followReqPopup\').remove()" style="border:none;background:none;color:#fff;font-size:28px;cursor:pointer">×</button></div><div id="followReqList" style="margin-top:12px;color:#8B949E">Loading...</div></div>';
-  document.body.appendChild(div);
-  var keys=[myProfile.id, myProfile.displayId||myProfile.id];
-  var seen={};
-  var render=function(arr){
-    var box=document.getElementById('followReqList'); if(!box) return;
-    if(!arr.length){ box.innerHTML='<p>No follow requests yet.</p>'; return; }
-    box.innerHTML=arr.map(function(r){
-      return '<div style="display:flex;gap:10px;align-items:center;background:#21262D;padding:12px;border-radius:12px;margin-bottom:8px"><img src="'+(getRealAvatar(r)||'https://via.placeholder.com/80')+'" style="width:50px;height:50px;border-radius:50%;object-fit:cover"><div style="flex:1"><b>'+(r.fromName||'Lady')+'</b><br><span style="font-size:12px;color:#8B949E">wants to follow you</span></div><button onclick="acceptFollowRequest(\''+r.fromId+'\')" style="background:#25D366;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:800;cursor:pointer">Accept</button><button onclick="declineFollowRequest(\''+r.fromId+'\')" style="background:#333;color:#fff;border:none;padding:10px 14px;border-radius:20px;cursor:pointer">Decline</button></div>';
-    }).join('');
-  };
-  var all=[];
-  var pending=keys.length;
-  keys.forEach(function(k){
-    window.PatanishaDB.ref('followRequests/'+k).once('value').then(function(s){
-      s.forEach(function(c){ var v=c.val()||{}; if(!seen[v.fromId]){ seen[v.fromId]=1; all.push(v); } });
-      if(--pending===0) render(all);
-    }).catch(function(){ if(--pending===0) render(all); });
-  });
-}
-function acceptFollowRequest(fromId){
-  if(!myProfile || !window.PatanishaDB) return;
-  var db=window.PatanishaDB;
-  [myProfile.id, myProfile.displayId||myProfile.id].forEach(function(k){
-    db.ref('followRequests/'+k+'/'+fromId).update({status:'accepted'});
-    db.ref('followers/'+k+'/'+fromId).update({status:'accepted'});
-  });
-  db.ref('friends/'+myProfile.id+'/'+fromId).set(true);
-  db.ref('friends/'+fromId+'/'+myProfile.id).set(true);
-  if(!myProfile.followers) myProfile.followers=[];
-  if(myProfile.followers.indexOf(fromId)<0) myProfile.followers.push(fromId);
-  saveMyProfile();
-  showToast('✅ Accepted — she is now your follower + friend');
-  openFollowRequests();
-}
-function declineFollowRequest(fromId){
-  if(!myProfile || !window.PatanishaDB) return;
-  var db=window.PatanishaDB;
-  [myProfile.id, myProfile.displayId||myProfile.id].forEach(function(k){
-    db.ref('followRequests/'+k+'/'+fromId).remove();
-    db.ref('followers/'+k+'/'+fromId).remove();
-  });
-  showToast('Declined');
-  openFollowRequests();
+  if(!currentProfile) return;
+  if(typeof toggleFollow==='function') toggleFollow(currentProfile).then(function(){ if(typeof updateFollowButton==='function') updateFollowButton(currentProfile.id); });
 }
 function creditLadyEarnings(ladyId, amount, reason){
   try{ if(typeof createPendingEarning === 'function'){ return createPendingEarning({id: ladyId, name: ''}, amount, reason); } }catch(e){}
@@ -414,8 +349,37 @@ function getFilteredUsers(){
   if(currentHomeTab === 'online'){ return base.filter(u=>isOnlineNow(u)); }
   return base;
 }
+// ===== FOLLOWERS SORT: Recommend = most followers first =====
+let followerCounts = {};
+async function loadFollowerCounts(list){
+  if(!window.PatanishaDB) return;
+  var db = window.PatanishaDB;
+  for(var i=0;i<list.length;i++){
+    var uid = list[i].displayId||list[i].id;
+    if(followerCounts[uid] != null) continue;
+    try{ var s = await db.ref('followers/'+uid).once('value'); followerCounts[uid]=s.numChildren(); }catch(e){ followerCounts[uid]=Array.isArray(list[i].followers)?list[i].followers.length:0; }
+  }
+}
+function getFollowerCount(u){
+  var uid = u.displayId||u.id;
+  if(followerCounts[uid] != null) return followerCounts[uid];
+  if(Array.isArray(u.followers)) return u.followers.length;
+  return u.followersCount||0;
+}
 function renderUsers(){
   filteredUsers = getFilteredUsers();
+  if(currentHomeTab === 'recommend'){
+    filteredUsers.sort(function(a,b){ return getFollowerCount(b)-getFollowerCount(a); });
+    loadFollowerCounts(filteredUsers).then(function(){
+      if(currentHomeTab==='recommend'){
+        filteredUsers.sort(function(a,b){ return getFollowerCount(b)-getFollowerCount(a); });
+        renderUsersSortedOnly();
+      }
+    });
+  }
+  renderUsersSortedOnly();
+}
+function renderUsersSortedOnly(){
   let list = document.getElementById('userList');
   if(filteredUsers.length===0){ list.innerHTML='<div class="empty">No ladies found yet<br><span style="font-size:12px">'+(currentHomeTab==='online'?'No ladies online right now':currentHomeTab==='nearby'?'No Female users in '+(myProfile.city||'Ruiru')+' yet — try Recommend':'No ladies yet — pull to refresh')+'</span></div>'; return; }
   list.innerHTML = filteredUsers.map((u,i)=>{
@@ -424,7 +388,8 @@ function renderUsers(){
     var name = String(fullName(u)).replace(/</g,'&lt;');
     var city = String(u.city||'Ruiru').replace(/</g,'&lt;');
     var av = getRealAvatar(u)||u.avatar||'https://via.placeholder.com/80';
-    return `<div class="card" onclick="openProfile(${i})"><div class="avatar"><img src="${av}" onerror="this.onerror=null;this.src='https://via.placeholder.com/80'"><div class="${online?'online':'offline'}"></div></div><div class="card-info"><h3 title="${name}">${name} ♀</h3><div style="font-size:13px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${city}</div><div style="font-size:13px;color:${online?'#4CAF50':'#8B949E'};font-weight:${online?'700':'400'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${online?'● Online':'● '+seen}</div></div><div class="btn-row"><button class="hi-btn" onclick="event.stopPropagation();openProfile(${i});startChat()">💬 Chat</button></div></div>`;
+    var fc = getFollowerCount(u);
+    return `<div class="card" onclick="openProfile(${i})"><div class="avatar"><img src="${av}" onerror="this.onerror=null;this.src='https://via.placeholder.com/80'"><div class="${online?'online':'offline'}"></div></div><div class="card-info"><h3 title="${name}">${name} ♀</h3><div style="font-size:13px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${city} • 👥 ${fc} followers</div><div style="font-size:13px;color:${online?'#4CAF50':'#8B949E'};font-weight:${online?'700':'400'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${online?'● Online':'● '+seen}</div></div><div class="btn-row"><button class="hi-btn" onclick="event.stopPropagation();openProfile(${i});startChat()">💬 Chat</button></div></div>`;
   }).join('');
 }
 function switchTab(tab, el){ currentHomeTab = tab; document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); if(el) el.classList.add('active'); renderUsers(); }
@@ -442,10 +407,12 @@ function handleAdditionalPhoto(file, idx){
       let data=c.toDataURL('image/jpeg',0.7);
       if(!myProfile.photos) myProfile.photos=[];
       myProfile.photos[idx]=data;
+      myProfile.photo = myProfile.photos[0]||data;
+      myProfile.profilePic = myProfile.photo;
       let im=document.getElementById('addPhoto'+idx); let tx=document.getElementById('addPhotoTxt'+idx);
       if(im){ im.src=data; im.style.display='block'; } if(tx) tx.style.display='none';
       saveMyProfile();
-      try{ let db=window.PatanishaDB; if(db && myProfile.id) db.ref('users/'+myProfile.id+'/photos').set(myProfile.photos); }catch(e){}
+      try{ let db=window.PatanishaDB; if(db && myProfile.id) db.ref('users/'+myProfile.id).update({photos:myProfile.photos, avatar:myProfile.photos[0]||myProfile.avatar, photo:myProfile.photo, profilePic:myProfile.photo}); }catch(e){}
       let cnt=myProfile.photos.filter(Boolean).length;
       let hEl=document.getElementById('addPhotoHint'); if(hEl) hEl.innerText = cnt>=3 ? '✅ '+cnt+' photos saved' : 'Add at least 3 photos ('+cnt+'/3)';
       showToast('Photo '+(idx+1)+' saved ✅');
@@ -484,7 +451,7 @@ function openPhotoViewer(photos, startIdx){
 function photoViewerGo(i){ window._pvIdx=i; let im=document.getElementById('pvImg'); if(im) im.src=window._pvPhotos[i]; let c=document.getElementById('pvCount'); if(c) c.innerText=(i+1)+' / '+window._pvPhotos.length; }
 function photoViewerNext(){ photoViewerGo((window._pvIdx+1)%window._pvPhotos.length); }
 function photoViewerPrev(){ photoViewerGo((window._pvIdx-1+window._pvPhotos.length)%window._pvPhotos.length); }
-function openProfile(idx){
+async function openProfile(idx){
   currentProfile = filteredUsers[idx]; if(!currentProfile) return;
   var av = getRealAvatar(currentProfile)||currentProfile.avatar||'https://via.placeholder.com/80';
   document.getElementById('profileCover').src = av;
@@ -498,7 +465,10 @@ function openProfile(idx){
   document.getElementById('profilePhotos').innerHTML = localPhotos.map((p,i)=>`<img src="${p}" onclick="openPhotoViewer(window._currentProfilePhotos,${i})">`).join('');
   document.getElementById('profilePopup').style.display = 'block';
   if(typeof recordProfileVisit==='function') recordProfileVisit(currentProfile);
-  var _fb=document.getElementById('profileFollowBtn'); if(_fb){ var _f=(myProfile.following||[]).indexOf(currentProfile.displayId||currentProfile.id)>=0; _fb.textContent=_f?'✓ Following':'+ Follow'; _fb.style.background=_f?'#666':'#2196F3'; }
+  var _fb=document.getElementById('profileFollowBtn');
+  if(_fb && typeof isFollowingUser==='function'){
+    try{ var _f = await isFollowingUser(currentProfile.displayId||currentProfile.id); _fb.textContent=_f?'✓ Following':'+ Follow'; _fb.style.background=_f?'#666':'#2196F3'; }catch(e){}
+  }
 }
 function closeProfile(){ document.getElementById('profilePopup').style.display = 'none'; }
 function startChat(){
@@ -564,10 +534,6 @@ function openMe(){
   document.getElementById('meName').innerText = shortName(myProfile.name);
   document.getElementById('meID').innerHTML = 'ID:' + (myProfile.displayId||myProfile.id) + ' <span style="background:#fff;color:#2196F3;padding:2px 8px;border-radius:10px;font-weight:800;font-size:11px;margin-left:6px">📋 Copy</span>';
   document.getElementById('meCoins').innerText = myProfile.coins || 0;
-  document.getElementById('meFriends').innerText = (myProfile.friends||[]).length;
-  document.getElementById('meFollowing').innerText = (myProfile.following||[]).length;
-  document.getElementById('meFollowers').innerText = (myProfile.followers||[]).length;
-  document.getElementById('meVisitors').innerText = (myProfile.visitors||[]).length;
   document.getElementById('mePopup').style.display = 'block';
   loadAddPhotoPreviews();
   refreshTopHeader();
