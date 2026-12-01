@@ -162,7 +162,6 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
       <button class="btn btn-grey" style="flex:1" onclick="window.location='../about.html#terms'">📄 Terms</button>
       <button class="btn btn-grey" style="flex:1" onclick="window.location='../about.html#privacy'">🔒 Privacy</button>
     </div>
-    <!-- ===== DOWNLOAD APP - PROFILE ===== -->
     <div id="profileDownloadBox" style="background:linear-gradient(135deg,#FF8C00,#FF5252);border-radius:16px;padding:14px;margin-top:12px;display:flex;gap:12px;align-items:center">
       <img src="logo-192.png" style="width:48px;height:48px;border-radius:12px;object-fit:cover;background:#fff;flex-shrink:0">
       <div style="flex:1;min-width:0;text-align:left">
@@ -171,7 +170,6 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
       </div>
       <button id="profileDownloadBtn" onclick="openInstallFromProfile()" style="background:#fff;color:#000;border:none;padding:11px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex-shrink:0">⬇️ Download</button>
     </div>
-    <!-- ===== END DOWNLOAD APP ===== -->
     <button class="btn" style="width:100%;margin-top:12px;background:#D32F2F;color:#fff" onclick="logout()">🚪 Log Out</button>
   </div>
   <div id="referralBox" style="background:#000;padding:16px;border-radius:16px;color:#fff;margin:0 10px 10px">
@@ -262,6 +260,12 @@ function shortName(n){ if(!n) return 'User'; let p=String(n).trim().split(' '); 
 function fullName(u){ return (u && (u.name||u.displayName)) || 'User'; }
 function showToast(m){ let t=document.createElement('div'); t.textContent=m; t.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:20px;z-index:999999;font-size:14px;max-width:90%;text-align:center'; document.body.appendChild(t); setTimeout(()=>t.remove(),2500); }
 function copyMyId(){ var id = myProfile ? (myProfile.displayId||myProfile.id||'') : ''; if(!id) return; try{ navigator.clipboard.writeText(id); }catch(e){} showToast('✅ ID copied: '+id); }
+function saveMyProfileFemale(){
+  if(!myProfile) return;
+  if(String(myProfile.gender||'').toLowerCase().indexOf('male')===0) return;
+  try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); }catch(e){}
+  try{ localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){}
+}
 function localToggleFollowFemale(){
   var u=_currentBoy; if(!u) return;
   if(!myProfile.following) myProfile.following=[];
@@ -284,10 +288,9 @@ function localToggleFollowFemale(){
       }
     }catch(e){}
   }
-  try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){}
+  saveMyProfileFemale();
   if(typeof refreshSocialCounts==='function') refreshSocialCounts().catch(()=>{});
 }
-// ===== LAST SEEN: Online / 10min ago / 5hrs ago / 1day ago / 3days ago / 1week ago =====
 function formatLastSeen(ts){
   if(!ts) return 'Offline';
   var diff = Date.now() - Number(ts);
@@ -303,7 +306,6 @@ function formatLastSeen(ts){
   var weeks = Math.floor(days / 7);
   return weeks + (weeks===1 ? 'week ago' : 'weeks ago');
 }
-// ===== ONLINE = online==true OR lastSeen < 10min ago =====
 function isOnlineNow(u){
   if(!u) return false;
   if(u.online===true) return true;
@@ -314,7 +316,7 @@ function startPresence(){
   if(!myProfile || !window.PatanishaDB) return;
   var ref = window.PatanishaDB.ref('users/'+myProfile.id);
   function markOnline(){
-    try{ ref.update({online:true, lastSeen:Date.now(), name:myProfile.name||'', gender:'Female', city:myProfile.city||'', avatar:myProfile.avatar||'', displayId:myProfile.displayId||myProfile.id}); }catch(e){}
+    try{ ref.update({online:true, lastSeen:Date.now(), name:myProfile.name||'', gender:'Female', city:myProfile.city||'', avatar:myProfile.avatar||'', photo:myProfile.avatar||'', profilePic:myProfile.avatar||'', displayId:myProfile.displayId||myProfile.id}); }catch(e){}
     try{ myProfile.online=true; myProfile.lastSeen=Date.now(); }catch(e){}
   }
   markOnline();
@@ -326,8 +328,8 @@ function syncFromFirebase(){
   if(!myProfile || !window.PatanishaDB) return;
   try{
     window.PatanishaDB.ref('users/'+myProfile.id+'/withdrawalPin').on('value', function(s){ if(s.val()){ myPin=String(s.val()); try{ localStorage.setItem('patanisha_pin_'+myProfile.id, myPin); }catch(e){} var _p=document.getElementById('editPin'); if(_p) _p.value=myPin; } });
-    window.PatanishaDB.ref('users/'+myProfile.id+'/password').on('value', function(s){ if(s.val() && s.val()!==myProfile.password){ myProfile.password=s.val(); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} showToast('🔑 Admin updated your login password'); } });
-    window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){ var v=s.val(); if(v!=null && Number(v)!==Number(myProfile.coins||0)){ myProfile.coins=Number(v); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} refreshMe(); } });
+    window.PatanishaDB.ref('users/'+myProfile.id+'/password').on('value', function(s){ if(s.val() && s.val()!==myProfile.password){ myProfile.password=s.val(); saveMyProfileFemale(); showToast('🔑 Admin updated your login password'); } });
+    window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){ var v=s.val(); if(v!=null && Number(v)!==Number(myProfile.coins||0)){ myProfile.coins=Number(v); saveMyProfileFemale(); refreshMe(); } });
   }catch(e){}
 }
 function switchProfileTab(tab){
@@ -364,10 +366,14 @@ function handleFemalePhoto(file, idx){
       if(!myProfile.photos) myProfile.photos=[];
       myProfile.photos[idx]=data;
       if(idx===0) myProfile.avatar=data;
+      // Save under ALL names so Male sees it no matter which field he checks
+      myProfile.photo = myProfile.photos[0]||myProfile.avatar||'';
+      myProfile.profilePic = myProfile.photo;
+      myProfile.avatarUrl = myProfile.photo;
       var im=document.getElementById('fPhoto'+idx); var tx=document.getElementById('fPhotoTxt'+idx);
       if(im){ im.src=data; im.style.display='block'; } if(tx) tx.style.display='none';
-      try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){}
-      try{ if(window.PatanishaDB && myProfile.id){ window.PatanishaDB.ref('users/'+myProfile.id).update({photos:myProfile.photos, avatar:myProfile.avatar, gender:'Female'}); } }catch(e){}
+      saveMyProfileFemale();
+      try{ if(window.PatanishaDB && myProfile.id){ window.PatanishaDB.ref('users/'+myProfile.id).update({photos:myProfile.photos, avatar:myProfile.avatar, photo:myProfile.photo, profilePic:myProfile.photo, avatarUrl:myProfile.photo, gender:'Female'}); } }catch(e){}
       var cnt=myProfile.photos.filter(Boolean).length;
       var hEl=document.getElementById('fPhotoHint'); if(hEl) hEl.textContent = cnt>=3 ? '✅ '+cnt+' photos saved — boys see these' : 'Add at least 3 photos ('+cnt+'/3)';
       renderProfileView();
@@ -391,10 +397,22 @@ function endCall(){
   try{ if(window.ChatManager && window.ChatManager.endCall) window.ChatManager.endCall(); }catch(e){}
   document.querySelectorAll('#callScreen').forEach(function(el){ el.style.display='none'; el.remove(); });
 }
+// ===== CLEAN LOAD - FEMALE ONLY, NEVER MALE =====
 let myProfile = null, users = [], currentFilter='all';
-try{ myProfile = JSON.parse(localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'null'); }catch(e){}
+try{
+  myProfile = JSON.parse(localStorage.getItem('patanisha_myProfile_female')||'null');
+  if(!myProfile){
+    var _g = JSON.parse(localStorage.getItem('patanisha_myProfile')||'null');
+    if(_g && String(_g.gender||'').toLowerCase().startsWith('female')) myProfile = _g;
+  }
+}catch(e){}
 if(!myProfile){ location.href='register/index.html'; }
-if(!myProfile.referralCode) { myProfile.referralCode = myProfile.displayId || myProfile.id; try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} }
+if(myProfile && String(myProfile.gender||'').toLowerCase().startsWith('male')){
+  try{ localStorage.removeItem('patanisha_myProfile'); }catch(e){}
+  location.href='register/index.html';
+  throw new Error('Male on female page');
+}
+if(!myProfile.referralCode) { myProfile.referralCode = myProfile.displayId || myProfile.id; saveMyProfileFemale(); }
 let myPin = localStorage.getItem('patanisha_pin_'+(myProfile&&myProfile.id))||'';
 function refreshMe(){
   if(!myProfile) return;
@@ -432,16 +450,18 @@ function saveProfile(){
   myProfile.mpesa=document.getElementById('editMpesa').value.trim();
   let pin=document.getElementById('editPin').value.trim();
   if(pin){ if(pin.length<4||pin.length>6){ alert('PIN must be 4-6 digits'); return; } myPin=pin; localStorage.setItem('patanisha_pin_'+myProfile.id, pin); }
-  localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile));
-  localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile));
-  if(window.PatanishaDB && myProfile.id){ window.PatanishaDB.ref('users/'+myProfile.id).update({name:myProfile.name,city:myProfile.city,age:myProfile.age,bio:myProfile.bio,mpesa:myProfile.mpesa,photos:myProfile.photos||[],avatar:myProfile.avatar,withdrawalPin:pin||myPin||'',pin:pin||myPin||'',gender:'Female'}); }
+  // Keep all photo field names in sync
+  if(myProfile.photos && myProfile.photos[0]){ myProfile.avatar=myProfile.photos[0]; myProfile.photo=myProfile.photos[0]; myProfile.profilePic=myProfile.photos[0]; myProfile.avatarUrl=myProfile.photos[0]; }
+  saveMyProfileFemale();
+  if(window.PatanishaDB && myProfile.id){ window.PatanishaDB.ref('users/'+myProfile.id).update({name:myProfile.name,city:myProfile.city,age:myProfile.age,bio:myProfile.bio,mpesa:myProfile.mpesa,photos:myProfile.photos||[],avatar:myProfile.avatar,photo:myProfile.photo||myProfile.avatar,profilePic:myProfile.photo||myProfile.avatar,avatarUrl:myProfile.photo||myProfile.avatar,withdrawalPin:pin||myPin||'',pin:pin||myPin||'',gender:'Female'}); }
   refreshMe(); showToast('✅ Profile saved'); switchProfileTab('view');
 }
 function syncMyProfileToFirebase(){
   try{
     if(!window.PatanishaDB || !myProfile || !myProfile.id) return;
     myProfile.gender='Female';
-    window.PatanishaDB.ref('users/'+myProfile.id).update({id:myProfile.id, name:myProfile.name||'', email:myProfile.email||'', city:myProfile.city||'', age:myProfile.age||'', bio:myProfile.bio||'', mpesa:myProfile.mpesa||'', photos:myProfile.photos||[], avatar:myProfile.avatar||'', coins:Number(myProfile.coins||0), gender:'Female', displayId:myProfile.displayId||myProfile.id, verificationStatus:myProfile.verificationStatus||myProfile.verification||'approved', online:true, lastSeen:Date.now()});
+    var _av = myProfile.avatar||myProfile.photo||'';
+    window.PatanishaDB.ref('users/'+myProfile.id).update({id:myProfile.id, name:myProfile.name||'', email:myProfile.email||'', city:myProfile.city||'', age:myProfile.age||'', bio:myProfile.bio||'', mpesa:myProfile.mpesa||'', photos:myProfile.photos||[], avatar:_av, photo:_av, profilePic:_av, avatarUrl:_av, coins:Number(myProfile.coins||0), gender:'Female', displayId:myProfile.displayId||myProfile.id, verificationStatus:myProfile.verificationStatus||myProfile.verification||'approved', online:true, lastSeen:Date.now()});
   }catch(e){}
 }
 function logout(){ if(confirm('Log out?')){ localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_female'); location.href='register/index.html'; } }
@@ -472,7 +492,7 @@ function searchBoyById(){
     var idx = users.findIndex(x=>x.id===found.id);
     var _n = String(fullName(found)).replace(/</g,'&lt;');
     var _c = String(found.city||'Ruiru').replace(/</g,'&lt;');
-    document.getElementById('boysList').innerHTML = `<div class="card" onclick="openBoyProfile(${idx})"><div class="avatar-wrap"><img src="${found.avatar||'logo-192.png'}" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>${_n} ♂ ${found.age||''}</b><span>📍 ${_c} • ID:${found.displayId||found.id} • ${isOnlineNow(found)?'● Online':'● '+formatLastSeen(found.lastSeen)}</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex(${idx})">💬 Chat</button></div></div>`;
+    document.getElementById('boysList').innerHTML = `<div class="card" onclick="openBoyProfile(${idx})"><div class="avatar-wrap"><img src="${found.avatar||found.photo||'logo-192.png'}" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>${_n} ♂ ${found.age||''}</b><span>📍 ${_c} • ID:${found.displayId||found.id} • ${isOnlineNow(found)?'● Online':'● '+formatLastSeen(found.lastSeen)}</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex(${idx})">💬 Chat</button></div></div>`;
     document.getElementById('noBoys').classList.add('hidden');
     return;
   }
@@ -487,7 +507,7 @@ function searchBoyById(){
       var idx = users.findIndex(function(x){return x.id===v.id});
       var _n2 = String(fullName(v)).replace(/</g,'&lt;');
       var _c2 = String(v.city||'Ruiru').replace(/</g,'&lt;');
-      document.getElementById('boysList').innerHTML = `<div class="card" onclick="openBoyProfile(${idx})"><div class="avatar-wrap"><img src="${v.avatar||'logo-192.png'}" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>${_n2} ♂ ${v.age||''}</b><span>📍 ${_c2} • ID:${v.displayId||v.id} • ${isOnlineNow(v)?'● Online':'● '+formatLastSeen(v.lastSeen)}</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex(${idx})">💬 Chat</button></div></div>`;
+      document.getElementById('boysList').innerHTML = `<div class="card" onclick="openBoyProfile(${idx})"><div class="avatar-wrap"><img src="${v.avatar||v.photo||'logo-192.png'}" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>${_n2} ♂ ${v.age||''}</b><span>📍 ${_c2} • ID:${v.displayId||v.id} • ${isOnlineNow(v)?'● Online':'● '+formatLastSeen(v.lastSeen)}</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex(${idx})">💬 Chat</button></div></div>`;
       document.getElementById('noBoys').classList.add('hidden');
     }).catch(function(){ showToast('No boy found with ID: '+q); });
   }catch(e){ showToast('No boy found with ID: '+q); }
@@ -497,7 +517,7 @@ function openBoyProfile(idx){
   let u=users[idx]; if(!u) return; _currentBoy=u;
   if(typeof recordProfileVisit==='function') recordProfileVisit(u);
   document.getElementById('boyProfileName').textContent=fullName(u)+' ♂ '+(u.age||'');
-  document.getElementById('boyProfileAvatar').src=u.avatar||'logo-192.png';
+  document.getElementById('boyProfileAvatar').src=u.avatar||u.photo||'logo-192.png';
   document.getElementById('boyProfileCity').textContent='📍 '+(u.city||'Ruiru')+' • ID:'+(u.displayId||u.id)+' • '+(isOnlineNow(u)?'● Online':'● '+formatLastSeen(u.lastSeen));
   document.getElementById('boyProfileBio').textContent=u.bio||'Say Hi 👋';
   document.getElementById('boyProfilePopup').style.display='flex';
@@ -531,13 +551,12 @@ function loadBoys(){
     window.PatanishaDB.ref('users').once('value').then(s=>{
       let arr=[]; s.forEach(c=>{ let v=c.val(); v.id=c.key; v.displayId=v.displayId||v.id; arr.push(v); });
       arr.filter(u=>u.gender && u.gender.toLowerCase()==='male' && u.id!==myProfile.id).forEach(u=>{ if(!users.find(x=>x.id===u.id)) users.push(u); });
-      try{ localStorage.setItem('patanisha_allAccounts', JSON.stringify(users)); }catch(e){}
+      // FIX: NEVER overwrite patanisha_allAccounts with only males - it wipes ladies
       renderBoys();
     }).catch(()=>{});
   }
   renderBoys();
 }
-// ===== CARD: Name / Location / Last Seen - NO bio, NO View button, NO truncation =====
 function renderBoys(){
   let box=document.getElementById('boysList');
   let list = users;
@@ -551,8 +570,9 @@ function renderBoys(){
     let status = online ? '● Online' : '● '+formatLastSeen(u.lastSeen || u.onlineAt || u.lastActive);
     let name = String(fullName(u)).replace(/</g,'&lt;');
     let city = String(u.city||'Ruiru').replace(/</g,'&lt;');
+    let av = u.avatar||u.photo||u.profilePic||'logo-192.png';
     return `<div class="card" onclick="openBoyProfile(${idx})">
-      <div class="avatar-wrap"><img src="${u.avatar||'logo-192.png'}" onerror="this.onerror=null;this.src='logo-192.png'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"><span class="${online?'dot-blue':'dot-grey'}"></span></div>
+      <div class="avatar-wrap"><img src="${av}" onerror="this.onerror=null;this.src='logo-192.png'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"><span class="${online?'dot-blue':'dot-grey'}"></span></div>
       <div class="info"><b title="${name}">${name} ♂ ${u.age||''}</b><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${city}</span><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${online?'#2196F3':'#888'};font-weight:${online?'700':'400'}">${status}</span></div>
       <div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex(${idx})">💬 Chat</button></div>
     </div>`;
@@ -598,8 +618,7 @@ function submitWithdraw(){
   }
   myProfile.coins -= coins;
   myProfile.mpesa = phone;
-  localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile));
-  localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile));
+  saveMyProfileFemale();
   refreshMe();
   alert(`✅ Request sent!\n${coins} coins = KES ${coinsToKES(coins).toFixed(2)}\nFee KES ${withdrawFeeKES(coins).toFixed(2)}\nYou will receive KES ${net.toFixed(2)} to ${phone}`);
   closeWithdraw();
@@ -612,7 +631,6 @@ loadBoys();
 loadFemaleEarnings();
 setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000);
 </script>
-<!-- ===== INSTALL POPUP - DIRECT ONLY, NO MANUAL STEPS ===== -->
 <div id="installPopup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:999999;align-items:flex-end;justify-content:center">
   <div style="width:100%;max-width:650px;background:#fff;border-radius:25px 25px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));text-align:center">
     <div style="width:60px;height:5px;background:#ddd;border-radius:10px;margin:0 auto 14px"></div>
@@ -628,7 +646,6 @@ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls
 (function(){
   var deferredPrompt = null;
   var popup = document.getElementById('installPopup');
-  // REAL check only - never trust localStorage
   var isInstalled = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
   function updateProfileDownloadBtn(){
     var btn = document.getElementById('profileDownloadBtn');
@@ -696,6 +713,5 @@ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls
   });
 })();
 </script>
-<!-- ===== END INSTALL POPUP ===== -->
 </body>
 </html>
