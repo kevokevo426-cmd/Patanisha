@@ -159,6 +159,7 @@ function compressImage(dataUrl, maxSize){
     }catch(e){ resolve(dataUrl); }
   });
 }
+// ===== FIXED: save to gender-specific key, never mix =====
 function saveGenderKey(profile){
   try{
     if(profile.gender==='Male') localStorage.setItem('patanisha_myProfile_male', JSON.stringify(profile));
@@ -246,6 +247,7 @@ function calcAge(dobStr){
   if(now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
   return age;
 }
+// ===== FIXED doSignIn: NEVER give coins on login =====
 async function doSignIn(){
   const email=document.getElementById('loginEmail').value.trim().toLowerCase();
   const pass=document.getElementById('loginPassword').value;
@@ -285,10 +287,12 @@ async function doSignIn(){
       if(db && savedProfile.id) db.ref('users/'+savedProfile.id+'/age').set(newAge).catch(()=>{});
     }
   }
+  // FIX: DO NOT set welcomeBonusGiven here. DO NOT touch coins here.
   if(savedProfile.coins === undefined || savedProfile.coins === null) savedProfile.coins = 0;
   if(savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.withdrawalPin)); }catch(e){} }
   if(savedProfile.pin && !savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.pin)); }catch(e){} }
   showToast('Welcome back ' + (savedProfile.name||'').split(' ')[0] + '!');
+  // GENDER LOCK - Firebase gender wins. Delete opposite-gender key.
   try{
     if(savedProfile.gender==='Male'){
       localStorage.removeItem('patanisha_myProfile_female');
@@ -310,7 +314,7 @@ async function doSignIn(){
   try{ let all2=JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]'); let idx=all2.findIndex(a=>a.email===email); if(idx>=0) all2[idx]=Object.assign({}, all2[idx], savedProfile, {photos:[], verificationSelfie:''}); else all2.push(Object.assign({}, savedProfile, {photos:[], verificationSelfie:''})); localStorage.setItem('patanisha_allAccounts', JSON.stringify(all2)); }catch(e){}
   setTimeout(()=>{
     if(savedProfile.gender==='Male') window.location.replace('../male/index.html');
-    else window.location.replace('../female/index.html');
+    else window.location.replace('../index.html');
   }, 300);
 }
 function askGenderConfirm(gender){tempGender=gender;document.getElementById('confirmText').innerText=`Are you sure you want to select ${gender}?`;document.getElementById('genderConfirm').style.display='flex';}
@@ -391,6 +395,7 @@ document.getElementById('selfieInput').onchange=function(e){
   };
   reader.readAsDataURL(file);
 };
+// ===== FIXED saveProfile: 100 coins ONLY once =====
 async function saveProfile(){
   try{
     if(typeof _photoChecking!=='undefined' && _photoChecking){ showToast('⏳ Still checking photo, wait 2 sec then tap again'); return; }
@@ -412,6 +417,7 @@ async function saveProfile(){
     userData.displayId = userData.id;
     userData.referralCode = userData.id;
     userData.level = 1;
+    // FIX: only give welcome bonus if never given before
     if(userData.welcomeBonusGiven !== true){
       userData.coins = userData.gender === 'Male' ? 100 : 20;
       userData.welcomeBonusGiven = true;
