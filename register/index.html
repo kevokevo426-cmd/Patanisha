@@ -60,7 +60,6 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
 </head>
 <body>
 <div id="appToast"></div>
-<!-- SUSPENDED OVERLAY -->
 <div id="suspendedOverlay" style="display:none;position:fixed;inset:0;background:#111;z-index:999999;align-items:center;justify-content:center;flex-direction:column;padding:24px;text-align:center;color:#fff">
   <div style="font-size:60px">⛔</div>
   <h2 style="color:#fff;margin:12px 0 8px">Account Suspended</h2>
@@ -123,7 +122,6 @@ const firebaseConfig = {
 };
 try{ if(typeof firebase!=='undefined' && !firebase.apps.length) firebase.initializeApp(firebaseConfig); window.PatanishaDB = firebase.database(); }catch(e){ console.log('Firebase init',e); }
 function getDB(){ if(window.PatanishaDB) return window.PatanishaDB; try{ if(typeof firebase!=='undefined' && firebase.database){ window.PatanishaDB=firebase.database(); return window.PatanishaDB; } }catch(e){} return null; }
-// === SUSPEND CHECK ===
 function isSuspendedUser(v){ return v && (v.banned===true || v.verificationStatus==='banned' || v.suspended===true); }
 function showSuspended(){
   let o=document.getElementById('suspendedOverlay');
@@ -135,7 +133,7 @@ function showSuspended(){
 <script src="https://cdn.jsdelivr.net/npm/nsfwjs@4.2.1/dist/index.umd.js"></script>
 <script>
 const avatarPool = ["https://i.pravatar.cc/60?img=11","https://i.pravatar.cc/60?img=12","https://i.pravatar.cc/60?img=13","https://i.pravatar.cc/60?img=14","https://i.pravatar.cc/60?img=15"];
-function shuffleAvatars(){let shuffled=[...avatarPool].sort(()=>0.5-Math.random());let selected=shuffled.slice(0,4);let html='';selected.forEach(src=>{html+=`<img src="${src}">`;});document.getElementById('randomAvatars').innerHTML=html;}
+function shuffleAvatars(){let shuffled=[...avatarPool].sort(()=>0.5-Math.random());let selected=shuffled.slice(0,4);let html='';selected.forEach(src=>{html+='<img src="'+src+'">';});document.getElementById('randomAvatars').innerHTML=html;}
 window.addEventListener('load',shuffleAvatars);
 window.addEventListener('load',function(){
   try{ if(typeof captureReferralFromURL==='function') captureReferralFromURL(); }catch(e){}
@@ -287,7 +285,6 @@ async function doSignIn(){
   }
   if(!savedProfile){ showToast('No account for this email. Please Sign Up.'); return; }
   if(savedProfile.password !== pass){ showToast('Wrong password - ask Admin to reset it'); return; }
-  // === SUSPENDED CHECK - BLOCK LOGIN ===
   if(isSuspendedUser(savedProfile)){
     showToast('⛔ Your account is suspended by Admin. Contact support.');
     showSuspended();
@@ -332,7 +329,7 @@ async function doSignIn(){
     else window.location.replace('../female/index.html');
   }, 300);
 }
-function askGenderConfirm(gender){tempGender=gender;document.getElementById('confirmText').innerText=`Are you sure you want to select ${gender}?`;document.getElementById('genderConfirm').style.display='flex';}
+function askGenderConfirm(gender){tempGender=gender;document.getElementById('confirmText').innerText='Are you sure you want to select '+gender+'?';document.getElementById('genderConfirm').style.display='flex';}
 function closeConfirm(){document.getElementById('genderConfirm').style.display='none';}
 function confirmGender(){selectedGender=tempGender;document.querySelectorAll('.gender-card').forEach(b=>b.classList.remove('selected'));if(tempGender==='Male')document.querySelectorAll('.gender-card')[0].classList.add('selected');if(tempGender==='Female')document.querySelectorAll('.gender-card')[1].classList.add('selected');closeConfirm();}
 async function goToStep2(){
@@ -346,7 +343,6 @@ async function goToStep2(){
       var snap=await db.ref('users').orderByChild('email').equalTo(_email).once('value');
       var found=null; snap.forEach(c=>{ found=c.val(); });
       if(found){
-        // Block re-signup with suspended email
         if(isSuspendedUser(found)){
           showToast('⛔ This email is suspended by Admin.');
           return;
@@ -366,8 +362,8 @@ async function goToStep2(){
   userData.email=_email;userData.password=document.getElementById('password').value;userData.gender=selectedGender;document.getElementById('step1').classList.remove('active');document.getElementById('step2').classList.add('active');
 }
 function goToStep3(){userData.name=document.getElementById('name').value;userData.dob=document.getElementById('dob').value;userData.city=document.getElementById('city').value;userData.bio=document.getElementById('bio').value;renderHobbies();document.getElementById('step2').classList.remove('active');document.getElementById('step3').classList.add('active');}
-function renderHobbies(){let html='';Object.keys(hobbiesData).forEach(cat=>{html+=`<div class="hobby-category"><div class="category-title">${cat}</div><div class="hobby-tags">`;hobbiesData[cat].forEach(hobby=>{html+=`<div class="hobby-tag" onclick="toggleHobby(this,'${hobby}')">${hobby}</div>`;});html+=`</div></div>`;});document.getElementById('hobbiesList').innerHTML=html;}
-function toggleHobby(el,hobby){if(el.classList.contains('selected')){el.classList.remove('selected');selectedHobbies=selectedHobbies.filter(h=>h!==hobby);}else{if(selectedHobbies.length>=MAX_HOBBIES)return;el.classList.add('selected');selectedHobbies.push(hobby);}document.getElementById('hobbyCounter').innerText=`${selectedHobbies.length}/${MAX_HOBBIES}`;}
+function renderHobbies(){let html='';Object.keys(hobbiesData).forEach(cat=>{html+='<div class="hobby-category"><div class="category-title">'+cat+'</div><div class="hobby-tags">';hobbiesData[cat].forEach(hobby=>{html+='<div class="hobby-tag" onclick="toggleHobby(this,\''+hobby+'\')">'+hobby+'</div>';});html+='</div></div>';});document.getElementById('hobbiesList').innerHTML=html;}
+function toggleHobby(el,hobby){if(el.classList.contains('selected')){el.classList.remove('selected');selectedHobbies=selectedHobbies.filter(h=>h!==hobby);}else{if(selectedHobbies.length>=MAX_HOBBIES)return;el.classList.add('selected');selectedHobbies.push(hobby);}document.getElementById('hobbyCounter').innerText=selectedHobbies.length+'/'+MAX_HOBBIES;}
 function skipHobbies(){selectedHobbies=[];goToStep4();}
 function goToStep4(){userData.hobbies=selectedHobbies;document.getElementById('step3').classList.remove('active');document.getElementById('step4').classList.add('active');}
 function goToStep5OrFinish(){
@@ -380,7 +376,7 @@ function goToStep5OrFinish(){
     saveProfile();
   }
 }
-function goBack(step){document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));document.getElementById(`step${step}`).classList.add('active');}
+function goBack(step){document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));document.getElementById('step'+step).classList.add('active');}
 document.getElementById('avatar').onchange=function(e){
   let file=e.target.files[0]; if(!file) return;
   let reader=new FileReader();
@@ -403,7 +399,7 @@ document.getElementById('photoInput').onchange=function(e){
   reader.readAsDataURL(file);
 };
 function addPhoto(){if(uploadedPhotos.length>=MAX_PHOTOS){showToast('Max 3 photos');return;}document.getElementById('photoInput').click();}
-function renderPhotos(){let grid=document.getElementById('photoGrid');grid.innerHTML='';uploadedPhotos.forEach((src,idx)=>{grid.innerHTML+=`<div class="photo-box"><img src="${src}"><div class="photo-box remove" onclick="removePhoto(${idx})">×</div></div>`;});if(uploadedPhotos.length<MAX_PHOTOS)grid.innerHTML+=`<div class="photo-box" onclick="addPhoto()">+</div>`;document.getElementById('photoCount').innerText=uploadedPhotos.length+'/3';}
+function renderPhotos(){let grid=document.getElementById('photoGrid');grid.innerHTML='';uploadedPhotos.forEach((src,idx)=>{grid.innerHTML+='<div class="photo-box"><img src="'+src+'"><div class="photo-box remove" onclick="removePhoto('+idx+')">×</div></div>';});if(uploadedPhotos.length<MAX_PHOTOS)grid.innerHTML+='<div class="photo-box" onclick="addPhoto()">+</div>';document.getElementById('photoCount').innerText=uploadedPhotos.length+'/3';}
 function removePhoto(idx){uploadedPhotos.splice(idx,1);renderPhotos();}
 document.getElementById('selfieInput').onchange=function(e){
   let file=e.target.files[0]; if(!file) return;
@@ -501,21 +497,9 @@ async function saveProfile(){
     let msg = document.createElement('div');
     msg.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center';
     if(userData.gender==='Female'){
-      msg.innerHTML = `<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px">
-        <h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">⏳ Selfie Sent for Approval</h2>
-        <p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: ${userData.id}</p>
-        <p style="font-size:13px;color:#666;margin-top:6px">Admin will check your selfie. You can Sign In after approval. You will NOT get in before approval.</p>
-        <button onclick="this.parentElement.parentElement.remove();switchAuth('signin')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Go to Sign In</button>
-      </div>`;
+      msg.innerHTML = '<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px"><h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">⏳ Selfie Sent for Approval</h2><p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: '+userData.id+'</p><p style="font-size:13px;color:#666;margin-top:6px">Admin will check your selfie. You can Sign In after approval. You will NOT get in before approval.</p><button onclick="this.parentElement.parentElement.remove();switchAuth(\'signin\')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Go to Sign In</button></div>';
     } else {
-      msg.innerHTML = `<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px">
-        <h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">Account created successfully</h2>
-        <p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: ${userData.id}</p>
-        <p style="font-size:13px;color:#666;margin-top:6px">Welcome Bonus: <b style="color:#000">100 coins - First registration only</b></p>
-        <p style="font-size:13px;color:#666;margin-top:6px">Your Referral Code: <b style="color:#000">${userData.referralCode}</b> - Share it & earn 100 coins per male first purchase</p>
-        <p style="font-size:13px;color:#666;margin-top:6px">Meet and socialize</p>
-        <button onclick="window.location.replace('../male/index.html')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Enter App</button>
-      </div>`;
+      msg.innerHTML = '<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px"><h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">Account created successfully</h2><p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: '+userData.id+'</p><p style="font-size:13px;color:#666;margin-top:6px">Welcome Bonus: <b style="color:#000">100 coins - First registration only</b></p><p style="font-size:13px;color:#666;margin-top:6px">Your Referral Code: <b style="color:#000">'+userData.referralCode+'</b> - Share it & earn 100 coins per male first purchase</p><p style="font-size:13px;color:#666;margin-top:6px">Meet and socialize</p><button onclick="window.location.replace(\'../male/index.html\')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Enter App</button></div>';
     }
     document.body.appendChild(msg);
     setTimeout(()=>{
