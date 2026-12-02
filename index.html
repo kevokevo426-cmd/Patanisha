@@ -389,7 +389,7 @@ function renderUsersSortedOnly(){
     var city = String(u.city||'Ruiru').replace(/</g,'&lt;');
     var av = getRealAvatar(u)||u.avatar||'https://via.placeholder.com/80';
     var fc = getFollowerCount(u);
-    return `<div class="card" onclick="openBoyProfile(${i})"><div class="avatar"><img src="${av}" onerror="this.onerror=null;this.src='https://via.placeholder.com/80'"><div class="${online?'online':'offline'}"></div></div><div class="card-info"><h3 title="${name}">${name} ♂</h3><div style="font-size:13px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 ${city} • 👥 ${fc} followers</div><div style="font-size:13px;color:${online?'#4CAF50':'#8B949E'};font-weight:${online?'700':'400'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${online?'● Online':'● '+seen}</div></div><div class="btn-row"><button class="hi-btn" onclick="event.stopPropagation();openBoyProfile(${i});startChat()">💬 Chat</button></div></div>`;
+    return '<div class="card" onclick="openBoyProfile('+i+')"><div class="avatar"><img src="'+av+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'"><div class="'+(online?'online':'offline')+'"></div></div><div class="card-info"><h3 title="'+name+'">'+name+' ♂</h3><div style="font-size:13px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 '+city+' • 👥 '+fc+' followers</div><div style="font-size:13px;color:'+(online?'#4CAF50':'#8B949E')+';font-weight:'+(online?'700':'400')+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(online?'● Online':'● '+seen)+'</div></div><div class="btn-row"><button class="hi-btn" onclick="event.stopPropagation();openBoyProfile('+i+');startChat()">💬 Chat</button></div></div>';
   }).join('');
 }
 function switchTab(tab, el){ currentHomeTab = tab; document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active')); if(el) el.classList.add('active'); renderUsers(); }
@@ -437,18 +437,24 @@ function loadAddPhotoPreviews(){
 function openPhotoViewer(photos, startIdx){
   let idx=startIdx||0;
   let old=document.getElementById('photoViewer'); if(old) old.remove();
-  let html=`<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column">
-    <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;color:#fff">
-      <button onclick="document.getElementById('photoViewer').remove()" style="background:#333;color:#fff;border:none;padding:10px 16px;border-radius:20px;font-weight:700;cursor:pointer">← Back</button>
-      <b id="pvCount">${idx+1} / ${photos.length}</b><span style="width:70px"></span>
-    </div>
-    <div style="flex:1;display:flex;align-items:center;justify-content:center;position:relative">
-      <button onclick="photoViewerPrev()" style="position:absolute;left:10px;background:rgba(255,255,255,0.2);color:#fff;border:none;width:44px;height:44px;border-radius:50%;font-size:22px;cursor:pointer;z-index:2">‹</button>
-      <img id="pvImg" src="${photos[idx]}" style="max-width:100%;max-height:100%;object-fit:contain">
-      <button onclick="photoViewerNext()" style="position:absolute;right:10px;background:rgba(255,255,255,0.2);color:#fff;border:none;width:44px;height:44px;border-radius:50%;font-size:22px;cursor:pointer;z-index:2">›</button>
-    </div>
-    <div style="display:flex;gap:6px;justify-content:center;padding:12px;overflow-x:auto">${photos.map((p,i)=>`<img src="${p}" onclick="photoViewerGo(${i})" style="width:50px;height:50px;object-fit:cover;border-radius:8px;border:${i===idx?'3px solid #E91E63':'2px solid #333'};cursor:pointer">`).join('')}</div>
-  </div>`;
+  var thumbs = '';
+  for(var ti=0; ti<photos.length; ti++){
+    var tp = photos[ti];
+    var border = (ti===idx ? '3px solid #E91E63' : '2px solid #333');
+    thumbs += '<img src="'+tp+'" onclick="photoViewerGo('+ti+')" style="width:50px;height:50px;object-fit:cover;border-radius:8px;border:'+border+';cursor:pointer">';
+  }
+  let html='<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;padding:12px;color:#fff">'
+    + '<button onclick="document.getElementById(\'photoViewer\').remove()" style="background:#333;color:#fff;border:none;padding:10px 16px;border-radius:20px;font-weight:700;cursor:pointer">← Back</button>'
+    + '<b id="pvCount">'+(idx+1)+' / '+photos.length+'</b><span style="width:70px"></span>'
+    + '</div>'
+    + '<div style="flex:1;display:flex;align-items:center;justify-content:center;position:relative">'
+    + '<button onclick="photoViewerPrev()" style="position:absolute;left:10px;background:rgba(255,255,255,0.2);color:#fff;border:none;width:44px;height:44px;border-radius:50%;font-size:22px;cursor:pointer;z-index:2">‹</button>'
+    + '<img id="pvImg" src="'+photos[idx]+'" style="max-width:100%;max-height:100%;object-fit:contain">'
+    + '<button onclick="photoViewerNext()" style="position:absolute;right:10px;background:rgba(255,255,255,0.2);color:#fff;border:none;width:44px;height:44px;border-radius:50%;font-size:22px;cursor:pointer;z-index:2">›</button>'
+    + '</div>'
+    + '<div style="display:flex;gap:6px;justify-content:center;padding:12px;overflow-x:auto">'+thumbs+'</div>'
+    + '</div>';
   document.body.insertAdjacentHTML('beforeend', html);
   window._pvPhotos=photos; window._pvIdx=idx;
 }
@@ -466,7 +472,7 @@ async function openBoyProfile(idx){
   let localPhotos = getRealPhotos(currentProfile);
   if(!localPhotos.length) localPhotos=[av];
   window._currentProfilePhotos = localPhotos;
-  document.getElementById('profilePhotos').innerHTML = localPhotos.map((p,i)=>`<img src="${p}" onclick="openPhotoViewer(window._currentProfilePhotos,${i})">`).join('');
+  document.getElementById('profilePhotos').innerHTML = localPhotos.map((p,i)=>'<img src="'+p+'" onclick="openPhotoViewer(window._currentProfilePhotos,'+i+')">').join('');
   document.getElementById('profilePopup').style.display = 'block';
   if(typeof recordProfileVisit==='function') recordProfileVisit(currentProfile);
   var _fb=document.getElementById('profileFollowBtn');
@@ -502,7 +508,7 @@ function searchUserById(){
   let found = all.find(u => ((u.displayId||u.id||'').toUpperCase()===q) || ((u.displayId||u.id||'').toUpperCase().includes(q)) || (u.name && u.name.toUpperCase().includes(q)));
   if(found){
     filteredUsers=[found]; var avf=getRealAvatar(found)||found.avatar||'https://via.placeholder.com/80';
-    document.getElementById('userList').innerHTML = filteredUsers.map((u,i)=>`<div class="card" onclick="openBoyProfile(0)"><div class="avatar"><img src="${avf}"><div class="${isOnlineNow(u)?'online':'offline'}"></div></div><div class="card-info"><h3>${String(fullName(u)).replace(/</g,'&lt;')} ♂</h3><div style="font-size:13px;color:#8B949E">📍 ${u.city||'Ruiru'}</div><div style="font-size:13px;color:${isOnlineNow(u)?'#4CAF50':'#8B949E'}">${isOnlineNow(u)?'● Online':'● '+formatLastSeen(u.lastSeen)}</div></div></div>`).join('');
+    document.getElementById('userList').innerHTML = filteredUsers.map((u,i)=>'<div class="card" onclick="openBoyProfile(0)"><div class="avatar"><img src="'+avf+'"><div class="'+(isOnlineNow(u)?'online':'offline')+'"></div></div><div class="card-info"><h3>'+String(fullName(u)).replace(/</g,'&lt;')+' ♂</h3><div style="font-size:13px;color:#8B949E">📍 '+(u.city||'Ruiru')+'</div><div style="font-size:13px;color:'+(isOnlineNow(u)?'#4CAF50':'#8B949E')+'">'+(isOnlineNow(u)?'● Online':'● '+formatLastSeen(u.lastSeen))+'</div></div></div>').join('');
     return;
   }
   try{
