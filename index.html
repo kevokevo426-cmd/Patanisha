@@ -168,7 +168,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   </div>
   <button id="profileDownloadBtn" onclick="openInstallFromProfile()" style="background:#fff;color:#000;border:none;padding:11px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex-shrink:0">⬇️ Download</button>
 </div>
-<div style="padding:0 0 20px"><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openWithdrawHistory()">📜 Withdraw History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="window.location='../editProfile.html'" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
+<div style="padding:0 0 20px"><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openWithdrawHistory()">📜 Withdraw History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="closePopup('mePopup');openInlineEdit()" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
 <div class="popup" id="viewPopup"><div class="popup-content" style="text-align:left;padding:0">
 <div style="display:flex;align-items:center;gap:10px;padding:12px 15px;background:#E91E63;border-radius:15px 15px 0 0;position:sticky;top:0;z-index:10">
   <button onclick="closePopup('viewPopup')" style="background:#fff;color:#000;border:none;padding:10px 16px;border-radius:10px;font-weight:900;font-size:15px;cursor:pointer">← Back</button>
@@ -555,6 +555,29 @@ function openMe(){
   listenAdminMessages();
 }
 function closePopup(id){ document.getElementById(id).style.display = 'none'; }
+function openInlineEdit(){
+  var old=document.getElementById('inlineEditBox'); if(old) old.remove();
+  var div=document.createElement('div');
+  div.id='inlineEditBox';
+  div.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:999999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:12px';
+  div.innerHTML='<div style="width:100%;max-width:500px;background:#161B22;color:#fff;border-radius:16px;padding:18px;margin-top:20px"><div style="display:flex;justify-content:space-between"><b>Edit Profile</b><button onclick="document.getElementById(\'inlineEditBox\').remove()" style="background:#333;color:#fff;border:none;width:36px;height:36px;border-radius:50%;font-size:20px">X</button></div><label style="display:block;margin:14px 0 6px;font-size:13px;color:#aaa">Full Name</label><input id="ieName" style="width:100%;padding:12px;border-radius:10px;border:1px solid #333;background:#21262D;color:#fff"><label style="display:block;margin:14px 0 6px;font-size:13px;color:#aaa">City</label><input id="ieCity" style="width:100%;padding:12px;border-radius:10px;border:1px solid #333;background:#21262D;color:#fff"><label style="display:block;margin:14px 0 6px;font-size:13px;color:#aaa">Bio</label><textarea id="ieBio" style="width:100%;padding:12px;border-radius:10px;border:1px solid #333;background:#21262D;color:#fff;height:80px"></textarea><button onclick="saveInlineEdit()" style="width:100%;padding:14px;margin-top:16px;background:#E91E63;color:#fff;border:none;border-radius:12px;font-weight:800">Save Profile</button></div>';
+  document.body.appendChild(div);
+  document.getElementById('ieName').value=myProfile.name||'';
+  document.getElementById('ieCity').value=myProfile.city||'';
+  document.getElementById('ieBio').value=myProfile.bio||'';
+}
+function saveInlineEdit(){
+  var n=document.getElementById('ieName').value.trim();
+  var c=document.getElementById('ieCity').value.trim();
+  var b=document.getElementById('ieBio').value.trim();
+  if(!n) return showToast('Enter name');
+  myProfile.name=n; myProfile.city=c; myProfile.bio=b;
+  saveMyProfile();
+  try{ if(window.PatanishaDB) window.PatanishaDB.ref('users/'+myProfile.id).update({name:n,city:c,bio:b}); }catch(e){}
+  document.getElementById('inlineEditBox').remove();
+  showToast('Saved');
+  refreshTopHeader();
+}
 async function loadEarnings(){
   var held = 0;
   try{
