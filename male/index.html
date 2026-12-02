@@ -164,6 +164,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   <div id="myReferralLink" onclick="copyReferralLink()" style="background:#111;border:1px solid #333;padding:12px;border-radius:10px;font-size:13px;word-break:break-all;cursor:pointer">...</div>
   <div style="display:flex;gap:10px;margin-top:14px"><button onclick="copyReferralLink()" style="flex:1;background:#25D366;color:#fff;border:none;padding:13px;border-radius:12px;font-weight:800;cursor:pointer">📋 Copy</button><button onclick="shareReferralLink()" style="flex:1;background:#F59E0B;color:#000;border:none;padding:13px;border-radius:12px;font-weight:800;cursor:pointer">🔗 Share</button></div>
 </div>
+<div id="adminInboxBox" style="background:#FFF7E6;border-radius:16px;padding:14px;margin:0 15px 15px"><b style="color:#000;font-size:15px">💬 Messages from Admin</b><div id="adminInbox" style="margin-top:8px"><p style="font-size:12px;color:#888">No messages from Admin</p></div></div>
 <div id="profileDownloadBox" style="background:linear-gradient(135deg,#2196F3,#1976D2);border-radius:16px;padding:14px;margin:0 15px 15px;display:flex;gap:12px;align-items:center">
   <img src="../logo-192.png" style="width:48px;height:48px;border-radius:12px;object-fit:cover;background:#fff;flex-shrink:0">
   <div style="flex:1;min-width:0;text-align:left">
@@ -172,7 +173,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   </div>
   <button id="profileDownloadBtn" onclick="openInstallFromProfile()" style="background:#fff;color:#000;border:none;padding:11px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex-shrink:0">⬇️ Download</button>
 </div>
-<div style="padding:0 0 20px"><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openRechargeHistory()">📜 Recharge History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="window.location='../register/index.html'" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
+<div style="padding:0 0 20px"><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openRechargeHistory()">📜 Recharge History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="window.location='../editProfile.html'" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
 <div class="popup" id="infoPopup"><span class="close-btn" onclick="closePopup('infoPopup')">×</span><div class="popup-content" style="text-align:left;padding:25px"><h3 style="text-align:center;margin-bottom:20px;color:#2196F3">Coin Rates</h3><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>💬 Chat</b><p style="color:#8B949E;font-size:13px">1st message FREE, then 10 Coins per message • HELD 60 mins until she replies • No reply = refund</p></div><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>🎁 Gifts</b><p style="color:#8B949E;font-size:13px">HELD 60 mins until she replies • No reply = refund</p></div><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>📞 Voice Call</b><p style="color:#8B949E;font-size:13px">50 Coins per minute • Deducted live during call • NOT held / NOT refunded</p></div><div style="background:#21262D;padding:15px;border-radius:12px;margin-bottom:12px"><b>📹 Video Call</b><p style="color:#8B949E;font-size:13px">100 Coins per minute • Deducted live during call • NOT held / NOT refunded</p></div><div style="background:#21262D;padding:15px;border-radius:12px"><b>🔄 Recharge Rate</b><p style="color:#8B949E;font-size:13px">KES 100 = 1000 Coins</p></div></div></div>
 <div class="popup" id="rechargePopup"><span class="close-btn" onclick="closePopup('rechargePopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Recharge Coins</h3><p style="font-size:12px;color:#8B949E;margin-bottom:10px">Rate: KES 100 = 1000 Coins • Minimum KES 100</p><div class="form-group"><label>Send M-Pesa to:</label><div style="display:flex;gap:8px"><input type="text" id="adminMpesa" value="0718422377" readonly onclick="copyAdminMpesa()" style="font-weight:bold;color:#4CAF50;cursor:pointer;flex:1"><button onclick="copyAdminMpesa()" style="background:#25D366;color:#fff;border:none;padding:14px 16px;border-radius:12px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap">📋 Copy</button></div><div id="copyMpesaHint" style="font-size:12px;color:#4CAF50;margin-top:6px;display:none">✅ Number copied - paste in M-Pesa</div></div><div class="form-group"><label>Enter Amount KES <span style="color:#FF5252;font-size:12px">(Min 100)</span></label><input type="number" id="rechargeAmount" placeholder="100" min="100" step="10" value="100" onkeyup="calcCoins()" onchange="calcCoins()" oninput="calcCoins()"><div id="amountHint" style="font-size:12px;color:#FF5252;margin-top:6px;display:none">⚠️ Minimum amount is KES 100</div></div><div class="form-group"><label>You will get</label><input type="text" id="rechargeCoins" readonly style="background:#21262D" value="1000 Coins"></div><div class="form-group"><label>M-Pesa Code / Message (from SMS)</label><textarea id="rechargeCode" placeholder="Paste code e.g. QK7XABC123 OR paste full M-Pesa message, we extract the code" style="width:100%;height:90px;background:#21262D;border:1px solid #30363D;color:#C9D1D9;border-radius:12px;padding:12px;font-size:14px;text-transform:uppercase;resize:vertical" oninput="parseMpesaMessage()" onpaste="setTimeout(parseMpesaMessage,50)"></textarea><div id="codeExtracted" style="font-size:12px;color:#4CAF50;margin-top:6px;display:none"></div><div style="display:flex;gap:8px;margin-top:8px"><button onclick="pasteMpesaMessage()" style="flex:1;background:#333;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:700;cursor:pointer">📋 Paste from Clipboard</button><button onclick="clearMpesaMessage()" style="background:#333;color:#fff;border:none;padding:12px 16px;border-radius:12px;cursor:pointer">✕ Clear</button></div></div><p style="font-size:12px;color:#8B949E;padding:0 20px">1. Copy number above → send in M-Pesa • 2. Paste the SMS here • 3. Tap I Have Sent. After Admin approves, coins appear automatically.</p><button class="btn" onclick="submitRecharge()">I Have Sent</button></div></div>
 <div class="popup" id="usagePopup"><span class="close-btn" onclick="closePopup('usagePopup')">×</span><div class="popup-content" style="text-align:left;padding:20px;background:#121212;color:white"><h3>Coin Usage</h3><div id="usageList" style="margin-top:15px"></div></div></div>
@@ -191,7 +192,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   <h3 style="margin:18px 0 10px">📜 Recharge History</h3><div id="coinsRechargeList"></div>
   <h3 style="margin:18px 0 10px">📊 Usage History</h3><div id="coinsUsageList"></div>
 </div></div></div>
-<div class="popup" id="adminChatPopup"><span class="close-btn" onclick="closePopup('adminChatPopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Contact Admin</h3><p style="font-size:12px;color:#8B949E">For recharge issues or account help</p><div class="form-group"><label>Your Message</label><textarea id="adminMessage" style="width:100%;height:100px;background:#21262D;border:1px solid #30363D;color:#C9D1D9;border-radius:12px;padding:10px"></textarea></div><button class="btn" onclick="sendToAdmin()">Send to Admin</button></div></div>
+<div class="popup" id="adminChatPopup"><span class="close-btn" onclick="closePopup('adminChatPopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Contact Admin</h3><p style="font-size:12px;color:#8B949E">For recharge issues or account help</p><div id="adminChatHistory" style="max-height:180px;overflow-y:auto;margin-bottom:10px"></div><div class="form-group"><label>Your Message</label><textarea id="adminMessage" style="width:100%;height:100px;background:#21262D;border:1px solid #30363D;color:#C9D1D9;border-radius:12px;padding:10px"></textarea></div><button class="btn" onclick="sendToAdmin()">Send to Admin</button></div></div>
 <div id="logoutConfirm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:999999;align-items:center;justify-content:center"><div style="background:#161B22;padding:25px;border-radius:20px;text-align:center;width:85%;max-width:300px;color:#fff"><h3>Log out?</h3><p style="color:#888;font-size:13px;margin:8px 0 18px">You will need to sign in again.</p><div style="display:flex;gap:10px"><button onclick="closeLogoutConfirm()" style="flex:1;padding:14px;border:none;border-radius:12px;background:#333;color:#fff;font-weight:700;cursor:pointer">Cancel</button><button onclick="logoutUser()" style="flex:1;padding:14px;border:none;border-radius:12px;background:#FF5252;color:#fff;font-weight:700;cursor:pointer">Log Out</button></div></div></div>
 <script>
 function saveMyProfile(){
@@ -543,6 +544,7 @@ function openMe(){
   if(typeof refreshSocialCounts==='function') refreshSocialCounts();
   if(typeof renderReferralBox==='function') renderReferralBox();
   if(typeof updateProfileDownloadBtn==='function') updateProfileDownloadBtn();
+  listenAdminMessages();
 }
 function closePopup(id){ document.getElementById(id).style.display = 'none'; }
 function openInfoRates(){ document.getElementById('infoPopup').style.display = 'block'; }
@@ -659,10 +661,33 @@ function openCoinsPage(){
   else { ul.innerHTML = myProfile.usage.map(i=>'<div style="background:#21262D;padding:12px;border-radius:12px;margin-bottom:10px"><b style="color:#FF5252">-'+i.coins+' Coins</b><div style="font-size:12px;color:#888">To: '+shortName(i.to)+' • '+(i.reason||'')+' • '+i.date+'</div></div>').join(''); }
   document.getElementById('coinsPopup').style.display='block';
 }
-function openAdminChat(){ document.getElementById('adminChatPopup').style.display = 'block'; }
+function openAdminChat(){
+  document.getElementById('adminChatPopup').style.display = 'block';
+  listenAdminMessages();
+}
+function listenAdminMessages(){
+  if(!myProfile || !window.PatanishaDB) return;
+  window.PatanishaDB.ref('adminMessages/'+myProfile.id).on('value', function(snap){
+    var list=[]; snap.forEach(function(c){ var v=c.val()||{}; list.push(v); });
+    list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+    var box=document.getElementById('adminInbox');
+    if(box){
+      if(!list.length){ box.innerHTML='<p style="font-size:12px;color:#888">No messages from Admin</p>'; }
+      else { box.innerHTML=list.map(function(m){ return '<div style="background:#fff;padding:10px;border-radius:12px;margin:8px 0;color:#222"><b>Admin:</b> '+String(m.text||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+    }
+    var hist=document.getElementById('adminChatHistory');
+    if(hist){
+      if(!list.length){ hist.innerHTML='<p style="font-size:12px;color:#888">No messages yet</p>'; }
+      else { hist.innerHTML=list.slice(-20).map(function(m){ return '<div style="background:#21262D;padding:10px;border-radius:12px;margin:6px 0;text-align:left"><b>Admin:</b> '+String(m.text||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+    }
+  });
+}
 function sendToAdmin(){
   let msg = document.getElementById('adminMessage').value.trim();
   if(!msg){ showToast('Type a message'); return; }
+  try{
+    if(window.PatanishaDB) window.PatanishaDB.ref('adminMessages/'+myProfile.id).push({from:myProfile.name||'User', fromId:myProfile.id, to:'admin', text:msg, message:msg, date:new Date().toLocaleString(), ts:Date.now()});
+  }catch(e){}
   let arr = JSON.parse(localStorage.getItem('adminMessages')||'[]');
   arr.unshift({from:myProfile.name, fromId:myProfile.id, message:msg, date:new Date().toLocaleString()});
   localStorage.setItem('adminMessages', JSON.stringify(arr));
@@ -724,6 +749,7 @@ refreshTopHeader();
 <script>
 loadUsersFromFirebase();
 if(typeof startPresence==='function') startPresence();
+if(typeof listenAdminMessages==='function') listenAdminMessages();
 setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000);
 </script>
 <div id="installPopup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:999999;align-items:flex-end;justify-content:center">
