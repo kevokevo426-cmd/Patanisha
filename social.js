@@ -268,6 +268,7 @@ async function openSocialProfile(id){
     photos: Array.isArray(full.photos) && full.photos.length ? full.photos.filter(Boolean) : [_realAvatar(full)],
     friends: full.friends||[], online: full.online, lastSeen: full.lastSeen||full.onlineAt||0
   };
+  try{ if(typeof recordProfileVisit==='function') recordProfileVisit({id: u.id}); }catch(e){}
   var isFemalePage = (typeof openBoyProfile === 'function') && !!document.getElementById('page-home');
   if(isFemalePage){
     try{
@@ -279,25 +280,21 @@ async function openSocialProfile(id){
       }
     }catch(e){}
   }
-  try{
-    if(typeof openProfile === 'function'){
-      var _saved = null;
-      try{ if(typeof filteredUsers !== 'undefined' && Array.isArray(filteredUsers)) _saved = filteredUsers.slice(); }catch(e){}
-      if(typeof filteredUsers !== 'undefined') filteredUsers = [u];
-      if(typeof users !== 'undefined' && Array.isArray(users)){
-        var ex2 = users.find(function(x){ return String(x.displayId||x.id)===String(u.id); });
-        if(ex2) Object.assign(ex2, u); else users.push(u);
-      }
-      openProfile(0);
-      if(_saved){
-        setTimeout(function(){
-          try{ if(typeof filteredUsers !== 'undefined') filteredUsers = _saved; }catch(e){}
-        }, 800);
-      }
-      return;
-    }
-  }catch(e){}
-  if(typeof showToast!=='undefined') showToast(u.name);
+  if(typeof openOtherProfile==='function'){ openOtherProfile(u); return; }
+  if(typeof showUserProfileModal==='function'){ showUserProfileModal(u); return; }
+  var overlay = document.getElementById('otherProfileOverlay');
+  if(!overlay){
+    overlay = document.createElement('div');
+    overlay.id = 'otherProfileOverlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:999999;display:flex;align-items:flex-end;justify-content:center';
+    overlay.onclick = function(e){ if(e.target===overlay) overlay.remove(); };
+    document.body.appendChild(overlay);
+  }
+  var safeName = String(u.name).replace(/</g,'').replace(/'/g,'');
+  var safeBio = String(u.bio||'').replace(/</g,'').replace(/'/g,'');
+  var safeCity = String(u.city||'').replace(/'/g,'');
+  overlay.innerHTML = '<div style="width:100%;max-width:600px;background:#161B22;color:#fff;border-radius:20px 20px 0 0;padding:20px;max-height:85vh;overflow-y:auto"><div style="display:flex;justify-content:space-between"><b>' + safeName + '</b><button onclick="document.getElementById(\'otherProfileOverlay\').remove()" style="background:#333;color:#fff;border:none;width:36px;height:36px;border-radius:50%;font-size:20px">X</button></div><div style="text-align:center;margin:14px 0"><img src="' + u.avatar + '" style="width:110px;height:110px;border-radius:50%;object-fit:cover"><div style="margin-top:8px">' + safeCity + ' • ' + String(u.age||'') + '</div><div style="font-size:13px;color:#aaa;margin-top:6px">' + safeBio + '</div></div><div style="display:flex;gap:8px"><button onclick="toggleFollow({id:\'' + u.id + '\',name:\'' + safeName + '\',avatar:\'' + u.avatar + '\'})" style="flex:1;background:#2196F3;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:700">Follow</button><button onclick="sendFriendRequest({id:\'' + u.id + '\',name:\'' + safeName + '\',avatar:\'' + u.avatar + '\'})" style="flex:1;background:#25D366;color:#fff;border:none;padding:12px;border-radius:12px;font-weight:700">Add Friend</button></div></div>';
+  overlay.style.display = 'flex';
 }
 function openUserProfileById(uid){ return openSocialProfile(uid); }
 window.recordProfileVisit = recordProfileVisit;
