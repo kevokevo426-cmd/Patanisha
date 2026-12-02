@@ -159,6 +159,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   <div id="myReferralLink" onclick="copyReferralLink()" style="background:#111;border:1px solid #333;padding:12px;border-radius:10px;font-size:13px;word-break:break-all;cursor:pointer">...</div>
   <div style="display:flex;gap:10px;margin-top:14px"><button onclick="copyReferralLink()" style="flex:1;background:#25D366;color:#fff;border:none;padding:13px;border-radius:12px;font-weight:800;cursor:pointer">📋 Copy</button><button onclick="shareReferralLink()" style="flex:1;background:#F59E0B;color:#000;border:none;padding:13px;border-radius:12px;font-weight:800;cursor:pointer">🔗 Share</button></div>
 </div>
+<div id="adminInboxBox" style="background:#FFF7E6;border-radius:16px;padding:14px;margin:0 15px 15px"><b style="color:#000;font-size:15px">💬 Messages from Admin</b><div id="adminInbox" style="margin-top:8px"><p style="font-size:12px;color:#888">No messages from Admin</p></div></div>
 <div id="profileDownloadBox" style="background:linear-gradient(135deg,#E91E63,#AD1457);border-radius:16px;padding:14px;margin:0 15px 15px;display:flex;gap:12px;align-items:center">
   <img src="../logo-192.png" style="width:48px;height:48px;border-radius:12px;object-fit:cover;background:#fff;flex-shrink:0">
   <div style="flex:1;min-width:0;text-align:left">
@@ -167,7 +168,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
   </div>
   <button id="profileDownloadBtn" onclick="openInstallFromProfile()" style="background:#fff;color:#000;border:none;padding:11px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex-shrink:0">⬇️ Download</button>
 </div>
-<div style="padding:0 0 20px"><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openWithdrawHistory()">📜 Withdraw History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="closePopup('mePopup');showToast('Edit photos above with + • Name/City in Register, then Sign In again')" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
+<div style="padding:0 0 20px"><div class="menu-item" onclick="openSocialList('requests')">🤝 Friend Requests</div><div class="menu-item" onclick="openWithdrawHistory()">📜 Withdraw History</div><div class="menu-item" onclick="openAdminChat()">💬 Contact Admin</div><div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms & Conditions</div><div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy Policy</div><button class="btn" onclick="window.location='../editProfile.html'" style="margin:15px;width:calc(100% - 30px)">Edit Profile</button><button onclick="askLogout()" style="width:calc(100% - 30px);margin:0 15px;padding:16px;border:none;border-radius:15px;background:linear-gradient(135deg,#FF5252,#D32F2F);color:#fff;font-size:16px;font-weight:700;cursor:pointer">🚪 Log Out</button></div></div></div>
 <div class="popup" id="viewPopup"><div class="popup-content" style="text-align:left;padding:0">
 <div style="display:flex;align-items:center;gap:10px;padding:12px 15px;background:#E91E63;border-radius:15px 15px 0 0;position:sticky;top:0;z-index:10">
   <button onclick="closePopup('viewPopup')" style="background:#fff;color:#000;border:none;padding:10px 16px;border-radius:10px;font-weight:900;font-size:15px;cursor:pointer">← Back</button>
@@ -199,7 +200,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden}
 </div></div></div>
 <div class="popup" id="withdrawPopup"><span class="close-btn" onclick="closePopup('withdrawPopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Withdraw Earnings</h3><p style="font-size:12px;color:#8B949E;margin-bottom:10px">Min 5000 coins = KES 500 • 1 coin = KES 0.10 • Sent to your M-Pesa</p><div class="form-group"><label>Your M-Pesa Number</label><input type="tel" id="withdrawPhone" placeholder="0712345678"></div><div class="form-group"><label>Amount (coins)</label><input type="number" id="withdrawAmount" placeholder="5000" min="5000" oninput="calcWithdraw()"><div id="withdrawKES" style="font-size:12px;color:#25D366;margin-top:6px"></div></div><div class="form-group"><label>M-Pesa Name (must match number)</label><input type="text" id="withdrawName" placeholder="Full name on M-Pesa"></div><button class="btn" onclick="submitWithdraw()">Request Withdraw</button></div></div>
 <div class="popup" id="withdrawHistoryPopup"><span class="close-btn" onclick="closePopup('withdrawHistoryPopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Withdraw History</h3><div id="withdrawList" style="margin-top:15px"></div></div></div>
-<div class="popup" id="adminChatPopup"><span class="close-btn" onclick="closePopup('adminChatPopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Contact Admin</h3><p style="font-size:12px;color:#8B949E">For withdraw issues or account help</p><div class="form-group"><label>Your Message</label><textarea id="adminMessage" style="width:100%;height:100px;background:#21262D;border:1px solid #30363D;color:#C9D1D9;border-radius:12px;padding:10px"></textarea></div><button class="btn" onclick="sendToAdmin()">Send to Admin</button></div></div>
+<div class="popup" id="adminChatPopup"><span class="close-btn" onclick="closePopup('adminChatPopup')">×</span><div class="popup-content" style="text-align:left;padding:20px"><h3>Contact Admin</h3><p style="font-size:12px;color:#8B949E">For withdraw issues or account help</p><div id="adminChatHistory" style="max-height:180px;overflow-y:auto;margin-bottom:10px"></div><div class="form-group"><label>Your Message</label><textarea id="adminMessage" style="width:100%;height:100px;background:#21262D;border:1px solid #30363D;color:#C9D1D9;border-radius:12px;padding:10px"></textarea></div><button class="btn" onclick="sendToAdmin()">Send to Admin</button></div></div>
 <div id="logoutConfirm" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:999999;align-items:center;justify-content:center"><div style="background:#161B22;padding:25px;border-radius:20px;text-align:center;width:85%;max-width:300px;color:#fff"><h3>Log out?</h3><p style="color:#888;font-size:13px;margin:8px 0 18px">You will need to sign in again.</p><div style="display:flex;gap:10px"><button onclick="closeLogoutConfirm()" style="flex:1;padding:14px;border:none;border-radius:12px;background:#333;color:#fff;font-weight:700;cursor:pointer">Cancel</button><button onclick="logoutUser()" style="flex:1;padding:14px;border:none;border-radius:12px;background:#FF5252;color:#fff;font-weight:700;cursor:pointer">Log Out</button></div></div></div>
 <script>
 function saveMyProfile(){
@@ -207,6 +208,7 @@ function saveMyProfile(){
   if(String(myProfile.gender||'').toLowerCase().indexOf('male')===0) return;
   myProfile.gender = 'Female';
   try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); }catch(e){}
+  try{ localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){}
 }
 function getRealAvatar(v){
   if(!v) return '';
@@ -297,7 +299,7 @@ function syncMyProfileToFirebase(){
   if(!myProfile || !myProfile.id || !window.PatanishaDB) return;
   try{
     window.PatanishaDB.ref('users/'+myProfile.id).update({
-      id: myProfile.id, displayId: myProfile.displayId||myProfile.id, name: myProfile.name||'', email: myProfile.email||'', gender: myProfile.gender||'Female', city: myProfile.city||'', bio: myProfile.bio||'', avatar: getRealAvatar(myProfile)||myProfile.avatar||'', photo: getRealAvatar(myProfile)||myProfile.avatar||'', profilePic: getRealAvatar(myProfile)||myProfile.avatar||'', earnings: Number(myProfile.earnings||0), verificationStatus: myProfile.verificationStatus||'approved', online: true, lastSeen: Date.now()
+      id: myProfile.id, displayId: myProfile.displayId||myProfile.id, name: myProfile.name||'', email: myProfile.email||'', gender: myProfile.gender||'Female', city: myProfile.city||'', bio: myProfile.bio||'', avatar: getRealAvatar(myProfile)||myProfile.avatar||'', photo: getRealAvatar(myProfile)||myProfile.avatar||'', profilePic: getRealAvatar(myProfile)||myProfile.avatar||'', earnings: Number(myProfile.earnings||0), coins: Number(myProfile.earnings||0), verificationStatus: myProfile.verificationStatus||'approved', online: true, lastSeen: Date.now()
     });
   }catch(e){}
 }
@@ -550,6 +552,7 @@ function openMe(){
   if(typeof renderReferralBox==='function') renderReferralBox();
   if(typeof updateProfileDownloadBtn==='function') updateProfileDownloadBtn();
   if(typeof loadEarnings==='function') loadEarnings();
+  listenAdminMessages();
 }
 function closePopup(id){ document.getElementById(id).style.display = 'none'; }
 async function loadEarnings(){
@@ -594,23 +597,47 @@ function submitWithdraw(){
   if(amt > (myProfile.earnings||0)){ showToast('Not enough earnings'); return; }
   if(!name){ showToast('Enter M-Pesa name'); return; }
   myProfile.earnings -= amt;
+  myProfile.coins = myProfile.earnings;
   if(!myProfile.withdrawals) myProfile.withdrawals=[];
-  myProfile.withdrawals.unshift({amount:amt, kes:Math.floor(amt*0.1), phone:phone, name:name, date:new Date().toLocaleString(), status:'pending', createdAt:Date.now()});
+  myProfile.withdrawals.unshift({amount:amt, coins:amt, kes:Math.floor(amt*0.1), netKES:Math.floor(amt*0.1), phone:phone, name:name, date:new Date().toLocaleString(), status:'pending', createdAt:Date.now()});
   saveMyProfile();
-  try{ let db=getDB(); if(db){ db.ref('withdrawals').push({userId:myProfile.id, name:myProfile.name, email:myProfile.email||'', phone:phone, mpesaName:name, amount:amt, kes:Math.floor(amt*0.1), status:'pending', createdAt:Date.now()}); db.ref('users/'+myProfile.id).update({earnings:Number(myProfile.earnings||0), gender:'Female'}); } }catch(e){}
+  try{ let db=getDB(); if(db){ db.ref('withdrawals').push({userId:myProfile.id, name:myProfile.name, email:myProfile.email||'', phone:phone, mpesaName:name, coins:amt, amount:amt, kes:Math.floor(amt*0.1), netKES:Math.floor(amt*0.1), status:'pending', createdAt:Date.now()}); db.ref('users/'+myProfile.id).update({earnings:Number(myProfile.earnings||0), coins:Number(myProfile.earnings||0), gender:'Female'}); } }catch(e){}
   closePopup('withdrawPopup'); showToast('✅ Withdraw requested - Admin will send to '+phone);
   syncTopEarnings();
 }
 function openWithdrawHistory(){
   let list=document.getElementById('withdrawList');
   if(!myProfile.withdrawals || !myProfile.withdrawals.length) list.innerHTML='<div class="empty">No withdrawals yet</div>';
-  else list.innerHTML = myProfile.withdrawals.map(w=>'<div style="background:#21262D;padding:12px;border-radius:12px;margin-bottom:10px"><b>KES '+w.kes+' = '+w.amount+' coins</b><div style="font-size:12px;color:#888">'+w.phone+' • '+w.date+' • '+w.status+'</div></div>').join('');
+  else list.innerHTML = myProfile.withdrawals.map(w=>'<div style="background:#21262D;padding:12px;border-radius:12px;margin-bottom:10px"><b>KES '+(w.kes||w.netKES||0)+' = '+(w.coins||w.amount||0)+' coins</b><div style="font-size:12px;color:#888">'+w.phone+' • '+w.date+' • '+w.status+'</div></div>').join('');
   document.getElementById('withdrawHistoryPopup').style.display='block';
 }
-function openAdminChat(){ document.getElementById('adminChatPopup').style.display = 'block'; }
+function openAdminChat(){
+  document.getElementById('adminChatPopup').style.display = 'block';
+  listenAdminMessages();
+}
+function listenAdminMessages(){
+  if(!myProfile || !window.PatanishaDB) return;
+  window.PatanishaDB.ref('adminMessages/'+myProfile.id).on('value', function(snap){
+    var list=[]; snap.forEach(function(c){ var v=c.val()||{}; list.push(v); });
+    list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+    var box=document.getElementById('adminInbox');
+    if(box){
+      if(!list.length){ box.innerHTML='<p style="font-size:12px;color:#888">No messages from Admin</p>'; }
+      else { box.innerHTML=list.map(function(m){ return '<div style="background:#fff;padding:10px;border-radius:12px;margin:8px 0;color:#222"><b>Admin:</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+    }
+    var hist=document.getElementById('adminChatHistory');
+    if(hist){
+      if(!list.length){ hist.innerHTML='<p style="font-size:12px;color:#888">No messages yet</p>'; }
+      else { hist.innerHTML=list.slice(-20).map(function(m){ return '<div style="background:#21262D;padding:10px;border-radius:12px;margin:6px 0;text-align:left"><b>Admin:</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+    }
+  });
+}
 function sendToAdmin(){
   let msg = document.getElementById('adminMessage').value.trim();
   if(!msg){ showToast('Type a message'); return; }
+  try{
+    if(window.PatanishaDB) window.PatanishaDB.ref('adminMessages/'+myProfile.id).push({from:myProfile.name||'User', fromId:myProfile.id, to:'admin', text:msg, message:msg, date:new Date().toLocaleString(), ts:Date.now()});
+  }catch(e){}
   let arr = JSON.parse(localStorage.getItem('adminMessages')||'[]');
   arr.unshift({from:myProfile.name, fromId:myProfile.id, message:msg, date:new Date().toLocaleString()});
   localStorage.setItem('adminMessages', JSON.stringify(arr));
@@ -672,6 +699,7 @@ refreshTopHeader();
 <script>
 loadUsersFromFirebase();
 if(typeof startPresence==='function') startPresence();
+if(typeof listenAdminMessages==='function') listenAdminMessages();
 setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000);
 </script>
 <div id="installPopup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:999999;align-items:flex-end;justify-content:center">
