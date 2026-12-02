@@ -182,16 +182,16 @@ async function adjustCoinsDetail(){
   let u=_detailUser||C.users.find(x=>String(x.id)===String(_detailId))||{};
   let male=isMale(u);
   let field=male?'coins':'earnings';
-  let snap=await fbOnce('users/'+_detailId+'/'+field);
+  let snap=await fbOnce('users/'+_DetailId+'/'+field);
   let cur=Number((snap&&snap.val())||coinsOf(u)||0);
   let next=cur+amt;
   let upd={}; upd[field]=next; if(!male) upd['coins']=next;
-  await db.ref('users/'+_detailId).update(upd);
+  await db.ref('users/'+_DetailId).update(upd);
   $('detailResetMsg').textContent='✅ '+field+': '+cur+' → '+next;
   _cacheAt=0;await loadUsers(true);if(S.tab)renderAnchors();openUserDetail(_detailId);
 }
 async function resetLoginPassword(){let np=$('detailNewPassword').value.trim();if(!np||np.length<6)return showAlert('Password min 6 chars','error');if(!confirm('Reset password for '+_DetailId+' to '+np+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_DetailId+'/password').set(np);}catch(e){}$('detailResetMsg').textContent='✅ Password reset to: '+np;showAlert('Password reset','success');}
-async function resetWithdrawalPin(){let pin=$('detailNewPin').value.trim();if(!/^\d{4,6}$/.test(pin))return showAlert('PIN 4-6 digits','error');if(!confirm('Reset PIN for '+_detailId+' to '+pin+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_DetailId+'/withdrawalPin').set(pin);await db.ref('users/'+_DetailId+'/pin').set(pin);}catch(e){}$('detailResetMsg').textContent='✅ PIN reset to: '+pin;showAlert('PIN reset','success');}
+async function resetWithdrawalPin(){let pin=$('detailNewPin').value.trim();if(!/^\d{4,6}$/.test(pin))return showAlert('PIN 4-6 digits','error');if(!confirm('Reset PIN for '+_DetailId+' to '+pin+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_DetailId+'/withdrawalPin').set(pin);await db.ref('users/'+_DetailId+'/pin').set(pin);}catch(e){}$('detailResetMsg').textContent='✅ PIN reset to: '+pin;showAlert('PIN reset','success');}
 async function toggleBan(id){
   id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error');
   let isBanned=banned.includes(id);
@@ -230,7 +230,20 @@ async function deleteUserForever(id){
     if(S.tab)renderAnchors();
   }catch(e){showAlert(e.message,'error');}
 }
-async function deleteTx(path,key,label){if(!confirm('Delete this transaction?\n'+label+'\nCannot be undone.'))return;let db=getDB();if(!db)return showAlert('No Firebase','error');try{await db.ref(path+'/'+key).remove();showAlert('🗑 Deleted','success');}catch(e){showAlert(e.message,'error');}}
+async function deleteTxByBtn(btn){
+  let path=btn.getAttribute('data-path');
+  let key=btn.getAttribute('data-key');
+  if(!path||!key) return showAlert('Missing key - refresh page','error');
+  if(!confirm('Delete this transaction?\n'+path+' / '+key+'\nCannot be undone.'))return;
+  let db=getDB();if(!db)return showAlert('No Firebase','error');
+  try{
+    await db.ref(path+'/'+key).remove();
+    showAlert('🗑 Deleted','success');
+    if(path==='deposits'){ C.deposits=C.deposits.filter(d=>String(d.key)!==String(key)); renderDeposits(); }
+    if(path==='withdrawals'){ C.withdrawals=C.withdrawals.filter(w=>String(w.key)!==String(key)); renderWithdrawals(); }
+  }catch(e){showAlert(e.message,'error');}
+}
+async function deleteTx(path,key,label){ return deleteTxByBtn({getAttribute:function(n){ if(n==='data-path')return path; if(n==='data-key')return key; return null; }}); }
 async function deleteAllTx(path){if(!confirm('Delete ALL '+path+'? Cannot be undone.'))return;let db=getDB();if(!db)return;await db.ref(path).remove();showAlert('🗑 All '+path+' deleted','success');if(path==='deposits')loadDeposits(true);if(path==='withdrawals')loadWithdrawalsFirebase(true);}
 async function loadDeposits(force){
   if(_loaded.deposit&&!force){renderDeposits();return;}
@@ -249,10 +262,21 @@ function renderDeposits(){
   let q=($('depositSearch').value||'').toLowerCase().trim();
   if(q)list=list.filter(d=>((d.name||'')+' '+(d.userId||'')+' '+(d.mpesaCode||'')).toLowerCase().includes(q));
   if(!list.length){$('depositList').innerHTML='<p class="mini">No deposits in '+S.deposit+' — try All tab. Total loaded: '+C.deposits.length+'</p>';return;}
-  $('depositList').innerHTML=list.slice(0,50).map(d=>'<div class="tx"><div><b>'+esc(d.name||'Unknown')+' • '+esc(d.userId||'')+'</b><br><small>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins • '+esc(d.mpesaCode||'')+' • '+(d.status||'pending').toUpperCase()+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+((!d.status||d.status==='pending')?'<button class="btn btn-g" onclick="approveDeposit(\''+d.key+'\',\''+(d.userId||'')+'\','+(d.coins||0)+')">✅ Approve</button><button class="btn btn-r" onclick="rejectDeposit(\''+d.key+'\')">❌ Reject</button>':'')+'<button class="btn btn-gr" onclick="deleteTx(\'deposits\',\''+d.key+'\',\'Deposit '+(d.userId||'')+' KES '+(d.amountKES||d.amount||0)+'\')">🗑 Delete</button></div></div>').join('');
+  $('depositList').innerHTML=list.slice(0,50).map(d=>'<div class="tx"><div><b>'+esc(d.name||'Unknown')+' • '+esc(d.userId||'')+'</b><br><small>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins • '+esc(d.mpesaCode||'')+' • '+(d.status||'pending').toUpperCase()+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+((!d.status||d.status==='pending')?'<button class="btn btn-g" onclick="approveDeposit(this)" data-key="'+d.key+'" data-uid="'+(d.userId||'')+'" data-coins="'+(d.coins||0)+'">✅ Approve</button><button class="btn btn-r" onclick="rejectDeposit(this)" data-key="'+d.key+'">❌ Reject</button>':'')+'<button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="deposits" data-key="'+d.key+'">🗑 Delete</button></div></div>').join('');
 }
-async function approveDeposit(key,uid,coins){if(!confirm('Approve +'+coins+' to '+uid+'?'))return;let db=getDB();if(!db)return;await db.ref('deposits/'+key+'/status').set('approved');let s=await fbOnce('users/'+uid+'/coins');await db.ref('users/'+uid+'/coins').set(Number((s&&s.val())||0)+Number(coins||0));_cacheAt=0;loadDeposits(true);}
-async function rejectDeposit(key){if(!confirm('Reject deposit?'))return;let db=getDB();await db.ref('deposits/'+key+'/status').set('rejected');loadDeposits(true);}
+async function approveDeposit(btnOrKey,uid,coins){
+  let key=null;
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); coins=btnOrKey.getAttribute('data-coins'); }
+  else key=btnOrKey;
+  if(!key)return;
+  if(!confirm('Approve +'+coins+' to '+uid+'?'))return;let db=getDB();if(!db)return;await db.ref('deposits/'+key+'/status').set('approved');let s=await fbOnce('users/'+uid+'/coins');await db.ref('users/'+uid+'/coins').set(Number((s&&s.val())||0)+Number(coins||0));_cacheAt=0;loadDeposits(true);
+}
+async function rejectDeposit(btnOrKey){
+  let key=null;
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute) key=btnOrKey.getAttribute('data-key'); else key=btnOrKey;
+  if(!key)return;
+  if(!confirm('Reject deposit?'))return;let db=getDB();await db.ref('deposits/'+key+'/status').set('rejected');loadDeposits(true);
+}
 async function loadVerifications(force){
   if(_loaded.verify&&!force){renderVerifications();return;}
   C.verifs=[];
@@ -279,37 +303,97 @@ async function approveLadyAdmin(id){let db=getDB();if(db)try{await db.ref('verif
 async function rejectLadyAdmin(id){if(!confirm('Reject '+id+'?'))return;let db=getDB();if(db)try{await db.ref('verifications/'+id+'/status').set('rejected');await db.ref('users/'+id+'/verificationStatus').set('rejected');}catch(e){}showAlert('❌ Rejected','success');_loaded.verify=false;loadVerifications(true);}
 async function loadReferralStats(force){
   if(_loaded.referral&&!force){renderReferralList();return;}
+  $('referralList').innerHTML='<p class="mini">Loading...</p>';
   C.refs=[];C.bonus={};let total=0;
-  let snap=await fbOnce('referrals');
-  function addRef(referrerId, referredId, v){
-    v=v||{};
-    if(typeof v!=='object') v={};
-    let paid=!!(v.rewardPaid||v.paid||v.status==='paid'||v.status==='approved');
-    let name=v.name||v.referredName||v.username||'User';
+  function addRef(referrerId, referredId, v, source){
+    if(!referrerId||!referredId) return;
+    if(String(referrerId)===String(referredId)) return;
+    v=v||{}; if(typeof v!=='object') v={};
+    let paid=!!(v.rewardPaid||v.paid||v.status==='paid'||v.status==='approved'||v.bonusPaid);
+    let name=v.name||v.referredName||v.username||'';
+    let u=findUserById(referredId); if(!name&&u) name=u.name||'';
+    if(!name) name='User '+String(referredId).slice(0,6);
     let ts=v.ts||v.createdAt||v.time||0;
+    if(C.refs.find(r=>String(r.referrerId)===String(referrerId)&&String(r.referredId)===String(referredId))) return;
     if(paid)total+=100;
-    C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts});
+    C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts,source:source||''});
     if(!C.bonus[referrerId])C.bonus[referrerId]={count:0,coins:0};
     C.bonus[referrerId].count++;if(paid)C.bonus[referrerId].coins+=100;
   }
-  if(snap)snap.forEach(rs=>{
-    let rid=rs.key;let v=rs.val()||{};
-    if(v && typeof v==='object' && (v.referredId||v.name||v.rewardPaid!==undefined||v.paid!==undefined)){
-      addRef(rid, v.referredId||rs.key, v);
-    } else if(v && typeof v==='object'){
-      Object.keys(v).forEach(k=>{ let ch=v[k]||{}; if(typeof ch==='object') addRef(rid,k,ch); else addRef(rid,k,{name:String(ch)}); });
-    }
-  });
-  let snap2=await fbOnce('referralBonuses');
-  if(snap2)snap2.forEach(c=>{let v=c.val()||{}; if(v.referrerId||v.referredId) addRef(v.referrerId||c.key, v.referredId||c.key, v);});
+  try{
+    let snap=await fbOnce('referrals');
+    if(snap)snap.forEach(rs=>{
+      let rid=rs.key;let v=rs.val()||{};
+      if(v && typeof v==='object' && (v.referredId||v.name||v.rewardPaid!==undefined||v.paid!==undefined||v.referrerId)){
+        addRef(v.referrerId||rid, v.referredId||rs.key, v, 'referrals');
+      } else if(v && typeof v==='object'){
+        Object.keys(v).forEach(k=>{ let ch=v[k]||{}; if(typeof ch==='object') addRef(rid,k,ch,'referrals'); else addRef(rid,k,{name:String(ch)},'referrals'); });
+      }
+    });
+  }catch(e){}
+  try{
+    let snap2=await fbOnce('referralBonuses');
+    if(snap2)snap2.forEach(c=>{let v=c.val()||{}; if(v.referrerId||v.referredId) addRef(v.referrerId||c.key, v.referredId||c.key, v, 'referralBonuses'); else if(typeof v==='object'){ Object.keys(v).forEach(k=>{ addRef(c.key,k,v[k]||{},'referralBonuses'); }); }});
+  }catch(e){}
+  try{
+    if(!C.users.length) await loadUsers(false);
+    C.users.forEach(u=>{
+      let ref=u.referredBy||u.referrerId||u.referralBy||u.invitedBy||u.refBy||u.referrer||'';
+      if(ref) addRef(ref, u.id, {name:u.name, ts:u.createdAt||0, rewardPaid:!!(u.referralPaid||u.referralRewardPaid)}, 'users.referredBy');
+      if(u.referrals && typeof u.referrals==='object'){
+        Object.keys(u.referrals).forEach(k=>{ addRef(u.id, k, u.referrals[k]||{}, 'users.referrals'); });
+      }
+    });
+  }catch(e){}
   $('totalReferrals').innerText=C.refs.length;$('totalBonusPaid').innerText=total;_loaded.referral=true;renderReferralList();
 }
 function switchRefTab(t,btn){S.ref=t;document.querySelectorAll('#referralBox .tab').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(!_loaded.referral)loadReferralStats();else renderReferralList();}
-function renderReferralList(){let box=$('referralList');if(S.ref==='leaders'){let l=Object.entries(C.bonus).sort((a,b)=>b[1].coins-a[1].coins).slice(0,20);box.innerHTML=l.length?l.map(function(entry,i){ var id=entry[0], v=entry[1]; return '<div class="tx"><b>'+(i+1)+'. '+esc(id)+' • '+v.count+' joined</b><b>+'+v.coins+'</b></div>'; }).join(''):'<p class="mini">No referrals</p>';return;}let list=[...C.refs].sort((a,b)=>b.ts-a.ts);if(S.ref==='paid')list=list.filter(x=>x.paid);if(S.ref==='unpaid')list=list.filter(x=>!x.paid);box.innerHTML=list.length?list.slice(0,50).map(r=>'<div class="tx"><b>👤 '+esc(r.name)+' • '+esc(r.referredId)+'</b><span>Referrer: '+esc(r.referrerId)+' • '+(r.paid?'✅ +100':'⏳ NOT YET')+'</span></div>').join(''):'<p class="mini">No referrals</p>';}
+function renderReferralList(){
+  let box=$('referralList');
+  if(S.ref==='leaders'){let l=Object.entries(C.bonus).sort((a,b)=>b[1].coins-a[1].coins).slice(0,20);box.innerHTML=l.length?l.map(function(entry,i){ var id=entry[0], v=entry[1]; return '<div class="tx"><b>'+(i+1)+'. '+esc(id)+' • '+v.count+' joined</b><b>+'+v.coins+'</b></div>'; }).join(''):'<p class="mini">No referrals — nobody used a link yet. Check: does your app save referredBy on signup?</p>';return;}
+  let list=[...C.refs].sort((a,b)=>b.ts-a.ts);
+  if(S.ref==='paid')list=list.filter(x=>x.paid);if(S.ref==='unpaid')list=list.filter(x=>!x.paid);
+  if(!list.length){ box.innerHTML='<p class="mini">No referrals in '+S.ref+' — total found: '+C.refs.length+'. If you tested a link, check that signup saves referredBy.</p>'; return; }
+  box.innerHTML=list.slice(0,50).map(function(r,idx){
+    let payBtn = r.paid ? '<span>✅ +100 paid</span>' : '<button class="btn btn-g" onclick="payReferralBonus(this)" data-referrer="'+r.referrerId+'" data-referred="'+r.referredId+'">💰 Pay +100</button>';
+    return '<div class="tx"><b>👤 '+esc(r.name)+' • '+esc(r.referredId)+'</b><span>Referrer: '+esc(r.referrerId)+' • '+(r.paid?'✅ +100':'⏳ NOT YET')+'</span>'+payBtn+'</div>';
+  }).join('');
+}
+async function payReferralBonus(btn){
+  let referrerId=btn.getAttribute('data-referrer');
+  let referredId=btn.getAttribute('data-referred');
+  if(!referrerId||!referredId) return;
+  if(!confirm('Pay +100 coins to link owner?\nReferrer: '+referrerId+'\nReferred: '+referredId)) return;
+  let db=getDB();if(!db)return showAlert('No Firebase','error');
+  try{
+    let u=findUserById(referrerId);
+    if(!u){ let s=await fbOnce('users/'+referrerId); if(s&&s.val()) u=normUser(s.val(),referrerId); }
+    if(!u) return showAlert('Referrer not found: '+referrerId,'error');
+    let male=isMale(u);
+    let field=male?'coins':'earnings';
+    let s2=await fbOnce('users/'+u.id+'/'+field); let cur=Number((s2&&s2.val())||coinsOf(u)||0);
+    let upd={}; upd[field]=cur+100; if(!male) upd['coins']=cur+100;
+    await db.ref('users/'+u.id).update(upd);
+    try{ await db.ref('referrals/'+referrerId+'/'+referredId+'/rewardPaid').set(true); }catch(e){}
+    try{ await db.ref('referrals/'+referrerId+'/'+referredId+'/paid').set(true); }catch(e){}
+    try{ await db.ref('referralBonuses/'+referrerId+'/'+referredId).set({referrerId:referrerId,referredId:referredId,amount:100,paid:true,ts:Date.now()}); }catch(e){}
+    try{ await db.ref('users/'+referredId+'/referralPaid').set(true); }catch(e){}
+    showAlert('✅ +100 paid to '+ (u.name||referrerId),'success');
+    _loaded.referral=false; _cacheAt=0; await loadReferralStats(true); await loadUsers(true);
+  }catch(e){ showAlert(e.message,'error'); }
+}
 async function loadWithdrawalsFirebase(force){if(_loaded.withdraw&&!force){renderWithdrawals();return;}C.withdrawals=[];let snap=await fbOnce('withdrawals');if(snap)snap.forEach(c=>{let v=c.val()||{}; C.withdrawals.push({key:c.key, userId:v.userId||v.uid||v.id||'', name:v.name||'', coins:v.coins||0, netKES:v.netKES||0, phone:v.phone||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0});});C.withdrawals.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));_loaded.withdraw=true;renderWithdrawals();}
-function renderWithdrawals(){let list=C.withdrawals.filter(w=>!w.status||w.status==='pending');$('pendingWithdrawalsCount').innerText=list.length;if(!list.length){$('withdrawList').innerHTML='<p class="mini">No pending withdrawals — total loaded: '+C.withdrawals.length+'</p>';return;}$('withdrawList').innerHTML=list.slice(0,30).map(w=>'<div class="tx"><div><b>'+esc(w.name||'Unknown')+' • '+esc(w.userId||'')+'</b><br><small>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+' • '+esc(w.phone||'')+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="approveWithdrawalFirebase(\''+w.key+'\')">✅ Approve</button><button class="btn btn-r" onclick="rejectWithdrawalFirebase(\''+w.key+'\','+(w.coins||0)+',\''+(w.userId||'')+'\')">❌ Reject</button><button class="btn btn-gr" onclick="deleteTx(\'withdrawals\',\''+w.key+'\',\'Withdrawal '+(w.userId||'')+' '+(w.coins||0)+' coins\')">🗑 Delete</button></div></div>').join('');}
+function renderWithdrawals(){
+  let list=C.withdrawals.filter(w=>!w.status||w.status==='pending');
+  $('pendingWithdrawalsCount').innerText=list.length;
+  if(!list.length){$('withdrawList').innerHTML='<p class="mini">No pending withdrawals — total loaded: '+C.withdrawals.length+'</p>';return;}
+  $('withdrawList').innerHTML=list.slice(0,30).map(w=>'<div class="tx"><div><b>'+esc(w.name||'Unknown')+' • '+esc(w.userId||'')+'</b><br><small>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+' • '+esc(w.phone||'')+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="approveWithdrawalFirebase(\''+w.key+'\')">✅ Approve</button><button class="btn btn-r" onclick="rejectWithdrawalFirebase(this)" data-key="'+w.key+'" data-coins="'+(w.coins||0)+'" data-uid="'+(w.userId||'')+'">❌ Reject</button><button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="withdrawals" data-key="'+w.key+'">🗑 Delete</button></div></div>').join('');
+}
 async function approveWithdrawalFirebase(key){let db=getDB();if(!db)return;await db.ref('withdrawals/'+key+'/status').set('approved');showAlert('Approved','success');loadWithdrawalsFirebase(true);}
-async function rejectWithdrawalFirebase(key,coins,uid){
+async function rejectWithdrawalFirebase(btnOrKey,coins,uid){
+  let key=null;
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); coins=btnOrKey.getAttribute('data-coins'); uid=btnOrKey.getAttribute('data-uid'); } else key=btnOrKey;
+  if(!key)return;
   let db=getDB();if(!db)return;
   await db.ref('withdrawals/'+key+'/status').set('rejected');
   if(uid&&coins){
