@@ -127,6 +127,39 @@ function showSuspended(){
   let o=document.getElementById('suspendedOverlay');
   if(o) o.style.display='flex';
 }
+function getReferralFromURL(){
+  try{
+    var p = new URLSearchParams(window.location.search);
+    var r = p.get('ref') || p.get('referral') || p.get('referralCode') || '';
+    return (r||'').trim().toUpperCase();
+  }catch(e){ return ''; }
+}
+function captureReferralFromURL(){
+  try{
+    var code = getReferralFromURL();
+    if(code){
+      try{ localStorage.setItem('patanisha_pendingRef', code); }catch(e){}
+      var inp = document.getElementById('referralCodeInput');
+      if(inp && !inp.value) inp.value = code;
+      var hint = document.getElementById('referralHint');
+      if(hint) hint.textContent = '✅ Referral code from link: '+code+' — referrer earns +100 on your 1st purchase';
+    }
+  }catch(e){}
+}
+function getPendingReferralCode(){
+  try{
+    var inp = document.getElementById('referralCodeInput');
+    var typed = inp ? inp.value.trim().toUpperCase() : '';
+    if(typed) return typed;
+    var saved = localStorage.getItem('patanisha_pendingRef') || '';
+    if(saved) return saved.trim().toUpperCase();
+    return getReferralFromURL();
+  }catch(e){ return ''; }
+}
+function saveReferralForNewUser(newUser){
+  if(typeof recordReferralOnSignup==='function') return recordReferralOnSignup(newUser);
+  return null;
+}
 </script>
 <script src="../referral.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -336,6 +369,7 @@ async function goToStep2(){
   if(!document.getElementById('email').value.includes('@')||document.getElementById('password').value.length<6||!selectedGender){showToast('Fill all fields and select gender');return;}
   if(document.getElementById('password').value !== document.getElementById('confirmPassword').value){showToast('Passwords do not match');return;}
   var _email=document.getElementById('email').value.trim().toLowerCase();
+  var _ref = getPendingReferralCode();
   showToast('⏳ Checking email...');
   var db=getDB();
   if(db){
@@ -359,7 +393,7 @@ async function goToStep2(){
     switchAuth('signin'); document.getElementById('loginEmail').value=_email;
     return;
   }
-  userData.email=_email;userData.password=document.getElementById('password').value;userData.gender=selectedGender;document.getElementById('step1').classList.remove('active');document.getElementById('step2').classList.add('active');
+  userData.email=_email;userData.password=document.getElementById('password').value;userData.gender=selectedGender;userData.referredBy=_ref;userData.referrerCode=_ref;userData.ref=_ref;document.getElementById('step1').classList.remove('active');document.getElementById('step2').classList.add('active');
 }
 function goToStep3(){userData.name=document.getElementById('name').value;userData.dob=document.getElementById('dob').value;userData.city=document.getElementById('city').value;userData.bio=document.getElementById('bio').value;renderHobbies();document.getElementById('step2').classList.remove('active');document.getElementById('step3').classList.add('active');}
 function renderHobbies(){let html='';Object.keys(hobbiesData).forEach(cat=>{html+='<div class="hobby-category"><div class="category-title">'+cat+'</div><div class="hobby-tags">';hobbiesData[cat].forEach(hobby=>{html+='<div class="hobby-tag" onclick="toggleHobby(this,\''+hobby+'\')">'+hobby+'</div>';});html+='</div></div>';});document.getElementById('hobbiesList').innerHTML=html;}
@@ -431,6 +465,9 @@ async function saveProfile(){
     userData.id = userData.id || ('PT'+Math.floor(Math.random()*900000+100000));
     userData.displayId = userData.id;
     userData.referralCode = userData.id;
+    if(!userData.referredBy) userData.referredBy = getPendingReferralCode();
+    if(userData.referredBy){ userData.referrerCode = userData.referredBy; userData.ref = userData.referredBy; }
+    if(userData.referredBy && String(userData.referredBy)===String(userData.id)){ userData.referredBy=''; userData.referrerCode=''; userData.ref=''; }
     userData.level = 1;
     if(userData.welcomeBonusGiven !== true){
       userData.coins = userData.gender === 'Male' ? 100 : 20;
@@ -494,6 +531,8 @@ async function saveProfile(){
       }catch(e){ console.log('verification save', e); }
     }
     try{ if(typeof saveReferralForNewUser==='function') saveReferralForNewUser(userData); }catch(e){ console.log('referral', e); }
+    try{ if(typeof recordReferralOnSignup==='function') recordReferralOnSignup(userData); }catch(e){ console.log('referral2', e); }
+    try{ localStorage.removeItem('patanisha_pendingRef'); }catch(e){}
     let msg = document.createElement('div');
     msg.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center';
     if(userData.gender==='Female'){
