@@ -60,6 +60,13 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
 </head>
 <body>
 <div id="appToast"></div>
+<!-- SUSPENDED OVERLAY -->
+<div id="suspendedOverlay" style="display:none;position:fixed;inset:0;background:#111;z-index:999999;align-items:center;justify-content:center;flex-direction:column;padding:24px;text-align:center;color:#fff">
+  <div style="font-size:60px">⛔</div>
+  <h2 style="color:#fff;margin:12px 0 8px">Account Suspended</h2>
+  <p style="color:#bbb;line-height:1.6">Your account has been suspended by Patanisha Admin.<br>Contact support to appeal.</p>
+  <button onclick="document.getElementById('suspendedOverlay').style.display='none'" style="margin-top:22px;background:#FF5252;color:#fff;border:none;padding:14px 26px;border-radius:12px;font-weight:800;cursor:pointer">OK</button>
+</div>
 <div class="top-bg"><div class="float-avatars" id="randomAvatars"></div></div>
 <div class="container">
   <h1>Welcome to Patanisha</h1>
@@ -116,6 +123,12 @@ const firebaseConfig = {
 };
 try{ if(typeof firebase!=='undefined' && !firebase.apps.length) firebase.initializeApp(firebaseConfig); window.PatanishaDB = firebase.database(); }catch(e){ console.log('Firebase init',e); }
 function getDB(){ if(window.PatanishaDB) return window.PatanishaDB; try{ if(typeof firebase!=='undefined' && firebase.database){ window.PatanishaDB=firebase.database(); return window.PatanishaDB; } }catch(e){} return null; }
+// === SUSPEND CHECK ===
+function isSuspendedUser(v){ return v && (v.banned===true || v.verificationStatus==='banned' || v.suspended===true); }
+function showSuspended(){
+  let o=document.getElementById('suspendedOverlay');
+  if(o) o.style.display='flex';
+}
 </script>
 <script src="../referral.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
@@ -274,6 +287,12 @@ async function doSignIn(){
   }
   if(!savedProfile){ showToast('No account for this email. Please Sign Up.'); return; }
   if(savedProfile.password !== pass){ showToast('Wrong password - ask Admin to reset it'); return; }
+  // === SUSPENDED CHECK - BLOCK LOGIN ===
+  if(isSuspendedUser(savedProfile)){
+    showToast('⛔ Your account is suspended by Admin. Contact support.');
+    showSuspended();
+    return;
+  }
   if(savedProfile.gender==='Female' && savedProfile.verificationStatus && savedProfile.verificationStatus!=='approved'){
     showToast(savedProfile.verificationStatus==='rejected' ? '❌ Your selfie was rejected by Admin. Contact Admin.' : '⏳ Your selfie is waiting for Admin approval. Try again after approval.');
     return;
@@ -327,6 +346,11 @@ async function goToStep2(){
       var snap=await db.ref('users').orderByChild('email').equalTo(_email).once('value');
       var found=null; snap.forEach(c=>{ found=c.val(); });
       if(found){
+        // Block re-signup with suspended email
+        if(isSuspendedUser(found)){
+          showToast('⛔ This email is suspended by Admin.');
+          return;
+        }
         showToast('❌ This email is already used for a '+(found.gender||'')+' account. Use a different email or Sign In.');
         return;
       }
