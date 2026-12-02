@@ -587,7 +587,7 @@ const ChatManager = {
   },
   openInbox(){
     let old=document.getElementById('chatInboxPopup'); if(old) old.remove();
-    let html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Men</h3><button onclick="checkMissedCalls()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">📞 Log</button><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
+    let html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Men</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
     document.body.insertAdjacentHTML('beforeend', html);
     let talked=getTalkedTo();
     let all=this.getChatUsers();
@@ -943,3 +943,42 @@ window.showPendingBanner = showPendingBanner;
 try{ _listenForIncomingCalls(); }catch(e){}
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
 try{ setTimeout(function(){ if(typeof pruneOldIncome==='function') pruneOldIncome(); }, 3000); }catch(e){}
+// PHONE BACK KEY - Female Chat - Back goes to Inbox / Home, never logout
+(function(){
+  function closeTopPopups(){
+    var closed = false;
+    ['giftPanelPopup','missedPopup','incomePopup','voiceRecBar','emojiPanel'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el){ if(id==='emojiPanel'){ el.style.display='none'; } else { el.remove(); } closed = true; }
+    });
+    return closed;
+  }
+  try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+  window.addEventListener('popstate', function(){
+    if(closeTopPopups()){
+      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+      return;
+    }
+    var chat = document.getElementById('chatPopup');
+    if(chat){
+      try{ if(window.ChatManager) window.ChatManager.closeChat(); }catch(e){ chat.remove(); }
+      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+      return;
+    }
+    var inbox = document.getElementById('chatInboxPopup');
+    if(inbox){
+      inbox.remove();
+      if(typeof showPage === 'function') showPage('home');
+      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+      return;
+    }
+    var call = document.getElementById('callScreen');
+    if(call){
+      try{ if(window.ChatManager) window.ChatManager.endCall(); }catch(e){ call.remove(); }
+      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+      return;
+    }
+    if(typeof showPage === 'function') showPage('home');
+    try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+  });
+})();
