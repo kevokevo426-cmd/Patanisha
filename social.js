@@ -11,8 +11,6 @@ function _realAvatar(v){
   if(Array.isArray(v.photos) && v.photos[0]) return v.photos[0];
   return 'https://via.placeholder.com/80';
 }
-
-// ===== 1. VISITOR =====
 function recordProfileVisit(owner){
   let me = _me(), db = _sdb();
   if(!me || !db || !owner || !owner.id || owner.id === me.id) return;
@@ -30,8 +28,6 @@ function recordProfileVisit(owner){
     localStorage.setItem(k, JSON.stringify(arr.slice(0, 200)));
   }catch(e){}
 }
-
-// ===== 2. FOLLOW / UNFOLLOW =====
 async function toggleFollow(target){
   let me = _me(), db = _sdb();
   if(!me || !target || !target.id){
@@ -93,8 +89,6 @@ async function updateFollowButton(targetId){
   btn.textContent = f ? '✓ Following' : '+ Follow';
   btn.style.background = f ? '#666' : '#2196F3';
 }
-
-// ===== 3. FRIEND REQUEST =====
 async function sendFriendRequest(target){
   let me = _me(), db = _sdb();
   if(!me || !db || !target || !target.id) return false;
@@ -136,8 +130,6 @@ async function declineFriendRequest(from){
   if(typeof showToast !== 'undefined') showToast('Request declined');
   return true;
 }
-
-// ===== 4. COUNTS =====
 async function refreshSocialCounts(){
   let me = _me(), db = _sdb();
   if(!me) return {friends: 0, following: 0, followers: 0, visitors: 0};
@@ -155,7 +147,6 @@ async function refreshSocialCounts(){
   set('meFollowing', counts.following); set('countFollowing', counts.following);
   set('meFollowers', counts.followers); set('countFollowers', counts.followers);
   set('meVisitors', counts.visitors); set('countVisitors', counts.visitors);
-  // FIX: also update Female View-tab numbers
   set('viewFriends', counts.friends); set('viewFollowing', counts.following);
   set('viewFollowers', counts.followers); set('viewVisitors', counts.visitors);
   return counts;
@@ -175,8 +166,6 @@ async function getFollowersCountFor(userId){
   let db = _sdb(); if(!db || !userId) return 0;
   try{ let s = await db.ref('followers/' + userId).once('value'); return s.numChildren(); }catch(e){ return 0; }
 }
-
-// ===== 5. LIST POPUP - FIXED: enrich true -> real name/avatar =====
 async function openSocialList(type){
   let me = _me(), db = _sdb();
   if(!me || !db) return;
@@ -189,14 +178,11 @@ async function openSocialList(type){
   let list = [];
   snap.forEach(c => {
     var val = c.val();
-    // FIX: follows/followers store `true`, not an object
     if(val === true) val = {};
     if(typeof val !== 'object' || val === null) val = {};
     list.push({id: c.key, ...val});
   });
   list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-
-  // FIX: fill missing name/avatar from local users[] or Firebase users/<id>
   for(let k=0;k<list.length;k++){
     let u = list[k];
     if(u.name && u.name !== 'User') continue;
@@ -212,7 +198,6 @@ async function openSocialList(type){
     }catch(e){}
     if(!u.name) u.name = 'User '+String(u.id||'').slice(0,6);
   }
-
   let old = document.getElementById('socialListPopup'); if(old) old.remove();
   let title = type === 'friends' ? '👥 Friends'
     : type === 'following' ? '➡️ Following'
@@ -220,13 +205,26 @@ async function openSocialList(type){
     : type === 'requests' ? '🤝 Friend Requests'
     : '👁️ Visitors';
   let isRequests = (type === 'requests');
-
-  let html = `<div id="socialListPopup" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:999999;display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:600px;max-height:85vh;background:#161B22;color:#fff;border-radius:20px 20px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:16px;display:flex;justify-content:space-between;align-items:center"><b>${title} (${list.length})</b><button onclick="document.getElementById('socialListPopup').remove()" style="background:#333;color:#fff;border:none;width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer">×</button></div><div style="padding:0 14px 8px;font-size:12px;color:#8B949E">Tap any person to open their profile</div><div style="flex:1;overflow-y:auto;padding:0 14px 20px">` +
-    (list.length ? list.map((u, i) => `<div onclick="openSocialProfile('${u.id}')" style="display:flex;align-items:center;gap:12px;padding:10px;background:#21262D;border-radius:12px;margin-bottom:8px;cursor:pointer"><img src="${_realAvatar(u)}" onerror="this.onerror=null;this.src='https://via.placeholder.com/80'" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0"><div style="flex:1;min-width:0"><b>${String(u.name || 'User').replace(/</g, '')}</b><div style="font-size:11px;color:#888">${type === 'visitors' ? 'Viewed your profile • Tap to view' : type === 'friends' ? 'Friend 🤝 • Tap to view' : type === 'requests' ? 'Wants to be your friend • Tap to view' : 'Tap to view profile'}</div></div>` +
-    (isRequests ? `<button onclick="event.stopPropagation();acceptFriendRequestFromList(${i})" style="background:#25D366;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:700;cursor:pointer">Accept</button><button onclick="event.stopPropagation();declineFriendRequestFromList(${i})" style="background:#333;color:#fff;border:none;padding:8px 12px;border-radius:20px;cursor:pointer">✕</button>` : `<button onclick="event.stopPropagation();openSocialProfile('${u.id}')" style="background:#2196F3;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:700;cursor:pointer">View →</button>`) +
-    `</div>`).join('') : `<div style="text-align:center;color:#888;padding:30px">No ${type} yet</div>`) +
-    `</div></div></div>`;
-
+  var subText = '';
+  if(type === 'visitors') subText = 'Viewed your profile • Tap to view';
+  else if(type === 'friends') subText = 'Friend 🤝 • Tap to view';
+  else if(type === 'requests') subText = 'Wants to be your friend • Tap to view';
+  else subText = 'Tap to view profile';
+  var listHtml = '';
+  if(list.length){
+    listHtml = list.map(function(u, i){
+      var btnHtml = '';
+      if(isRequests){
+        btnHtml = '<button onclick="event.stopPropagation();acceptFriendRequestFromList('+i+')" style="background:#25D366;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:700;cursor:pointer">Accept</button><button onclick="event.stopPropagation();declineFriendRequestFromList('+i+')" style="background:#333;color:#fff;border:none;padding:8px 12px;border-radius:20px;cursor:pointer">✕</button>';
+      } else {
+        btnHtml = '<button onclick="event.stopPropagation();openSocialProfile(\''+u.id+'\')" style="background:#2196F3;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:700;cursor:pointer">View →</button>';
+      }
+      return '<div onclick="openSocialProfile(\''+u.id+'\')" style="display:flex;align-items:center;gap:12px;padding:10px;background:#21262D;border-radius:12px;margin-bottom:8px;cursor:pointer"><img src="'+_realAvatar(u)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex-shrink:0"><div style="flex:1;min-width:0"><b>'+String(u.name || 'User').replace(/</g, '')+'</b><div style="font-size:11px;color:#888">'+subText+'</div></div>' + btnHtml + '</div>';
+    }).join('');
+  } else {
+    listHtml = '<div style="text-align:center;color:#888;padding:30px">No '+type+' yet</div>';
+  }
+  let html = '<div id="socialListPopup" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:999999;display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:600px;max-height:85vh;background:#161B22;color:#fff;border-radius:20px 20px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:16px;display:flex;justify-content:space-between;align-items:center"><b>'+title+' ('+list.length+')</b><button onclick="document.getElementById(\'socialListPopup\').remove()" style="background:#333;color:#fff;border:none;width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer">×</button></div><div style="padding:0 14px 8px;font-size:12px;color:#8B949E">Tap any person to open their profile</div><div style="flex:1;overflow-y:auto;padding:0 14px 20px">' + listHtml + '</div></div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
   window._lastSocialList = list;
   window._lastSocialType = type;
@@ -245,8 +243,6 @@ async function declineFriendRequestFromList(i){
   document.getElementById('socialListPopup')?.remove();
   openSocialList('requests');
 }
-
-// ===== 6. TAP ROW -> OPEN FULL PROFILE - FIXED: DO NOT DESTROY HOME LIST =====
 async function openSocialProfile(id){
   if(!id) return;
   var pop = document.getElementById('socialListPopup'); if(pop) pop.remove();
@@ -272,7 +268,6 @@ async function openSocialProfile(id){
     photos: Array.isArray(full.photos) && full.photos.length ? full.photos.filter(Boolean) : [_realAvatar(full)],
     friends: full.friends||[], online: full.online, lastSeen: full.lastSeen||full.onlineAt||0
   };
-  // Detect Female page: it has openBoyProfile AND bottom-nav / page-home
   var isFemalePage = (typeof openBoyProfile === 'function') && !!document.getElementById('page-home');
   if(isFemalePage){
     try{
@@ -284,10 +279,8 @@ async function openSocialProfile(id){
       }
     }catch(e){}
   }
-  // Male page
   try{
     if(typeof openProfile === 'function'){
-      // FIX: SAVE home list, restore after profile opens - do NOT leave filteredUsers = [u]
       var _saved = null;
       try{ if(typeof filteredUsers !== 'undefined' && Array.isArray(filteredUsers)) _saved = filteredUsers.slice(); }catch(e){}
       if(typeof filteredUsers !== 'undefined') filteredUsers = [u];
@@ -296,7 +289,6 @@ async function openSocialProfile(id){
         if(ex2) Object.assign(ex2, u); else users.push(u);
       }
       openProfile(0);
-      // Restore home list after openProfile reads it
       if(_saved){
         setTimeout(function(){
           try{ if(typeof filteredUsers !== 'undefined') filteredUsers = _saved; }catch(e){}
@@ -307,9 +299,7 @@ async function openSocialProfile(id){
   }catch(e){}
   if(typeof showToast!=='undefined') showToast(u.name);
 }
-// Alias used by old code
 function openUserProfileById(uid){ return openSocialProfile(uid); }
-
 window.recordProfileVisit = recordProfileVisit;
 window.toggleFollow = toggleFollow;
 window.isFollowingUser = isFollowingUser;
