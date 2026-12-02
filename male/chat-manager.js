@@ -78,7 +78,6 @@ function refundCoins(amount, reason){
   let hc=document.getElementById('chatHeaderCoins'); if(hc) hc.textContent='🪙 '+(myProfile.coins||0);
   if(typeof syncTopCoins === 'function') syncTopCoins();
 }
-// ===== ESCROW - Male side: create HELD, refund after 60 min if lady never replies =====
 async function createPendingEarning(toUser, amount, reason){
   try{
     const db=getDB(); if(!db || !toUser || !toUser.id || !amount) return null;
@@ -103,7 +102,6 @@ async function refundExpiredPending(toUser, pendingKey, amount, reason){
     if(typeof showToast!=='undefined') showToast('⏳ '+(Number(amount)||0)+' coins refunded - '+toUser.name+' did not reply in 60 min');
   }catch(e){}
 }
-// ===== BLOCK - Male side (matches female) =====
 async function isBlocked(otherId){
   if(!myProfile || !otherId) return false;
   try{ const db=getDB(); if(!db) return false; const s=await db.ref('blocks/'+myProfile.id+'/'+otherId).once('value'); return !!s.val(); }catch(e){ return false; }
@@ -134,7 +132,6 @@ async function toggleBlockUser(){
   updateBlockUI();
 }
 window.toggleBlockUser = toggleBlockUser;
-// ===== CALL EVENTS: Missed / Rejected / Insufficient / Ended - DEDUPED =====
 function formatCallTime(s){ s=Math.floor(s||0); if(s<60) return s+' sec'; return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 const _recordedCallEvents = new Set();
 function recordCallEvent(toUser, type, status, seconds){
@@ -191,19 +188,19 @@ function showMissedCallsPopup(list){
   if(!show.length) return;
   var html=show.map(function(m,i){
     var when=new Date(m.ts||Date.now()).toLocaleString();
-    return `<div style="display:flex;gap:10px;align-items:center;background:#fff;padding:12px;border-radius:12px;margin-bottom:8px">
-      <div style="font-size:28px">${callEventIcon(m)}</div>
-      <div style="flex:1;min-width:0"><b style="display:block">${callEventIcon(m)} ${callEventTitle(m)} - ${m.type==='video'?'Video':'Voice'}</b><span style="font-size:13px;color:#333">${String(m.text||'').replace(/</g,'&lt;')}</span><br><span style="font-size:12px;color:#888">${when}</span></div>
-      <button onclick="callBackMissed(${i})" style="background:#25D366;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:800;cursor:pointer;white-space:nowrap">Call Back</button>
-    </div>`;
+    return '<div style="display:flex;gap:10px;align-items:center;background:#fff;padding:12px;border-radius:12px;margin-bottom:8px">'
+            + '<div style="font-size:28px">'+callEventIcon(m)+'</div>'
+            + '<div style="flex:1;min-width:0"><b style="display:block">'+callEventIcon(m)+' '+callEventTitle(m)+' - '+(m.type==='video'?'Video':'Voice')+'</b><span style="font-size:13px;color:#333">'+String(m.text||'').replace(/</g,'&lt;')+'</span><br><span style="font-size:12px;color:#888">'+when+'</span></div>'
+            + '<button onclick="callBackMissed('+i+')" style="background:#25D366;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:800;cursor:pointer;white-space:nowrap">Call Back</button>'
+            + '</div>';
   }).join('');
   var div=document.createElement('div'); div.id='missedPopup';
   div.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999999;display:flex;align-items:flex-end;justify-content:center';
-  div.innerHTML=`<div style="width:100%;max-width:650px;background:#f5f5f5;border-radius:25px 25px 0 0;padding:16px;max-height:85vh;overflow-y:auto">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:19px">📞 Call Log (${show.length})</b><button onclick="closeMissedPopup()" style="border:none;background:none;font-size:28px;cursor:pointer">×</button></div>
-    ${html}
-    <button onclick="closeMissedPopup()" style="width:100%;padding:14px;border:none;border-radius:14px;background:#eee;font-weight:800;cursor:pointer;margin-top:4px">Dismiss</button>
-  </div>`;
+  div.innerHTML='<div style="width:100%;max-width:650px;background:#f5f5f5;border-radius:25px 25px 0 0;padding:16px;max-height:85vh;overflow-y:auto">'
+        + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:19px">📞 Call Log ('+show.length+')</b><button onclick="closeMissedPopup()" style="border:none;background:none;font-size:28px;cursor:pointer">×</button></div>'
+        + html
+        + '<button onclick="closeMissedPopup()" style="width:100%;padding:14px;border:none;border-radius:14px;background:#eee;font-weight:800;cursor:pointer;margin-top:4px">Dismiss</button>'
+        + '</div>';
   document.body.appendChild(div); window._missedList=show;
 }
 function closeMissedPopup(){ var el=document.getElementById('missedPopup'); if(el) el.remove(); clearMissedCalls(); }
@@ -329,21 +326,20 @@ function _showCallUI(user, status, isIncoming){
   let cs=document.createElement('div'); cs.id='callScreen';
   cs.style.cssText='position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column;color:#fff;overflow:hidden';
   document.body.appendChild(cs);
-  cs.innerHTML=`
-  <video id="remoteVideo" autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none;filter:brightness(1.1) contrast(1.05)"></video>
-  <div id="callTopInfo" style="position:absolute;top:0;left:0;right:0;padding:18px;text-align:center;z-index:3;background:linear-gradient(to bottom,rgba(0,0,0,0.7),transparent)">
-    <img src="${getAvatarUrl(user)}" onerror="this.onerror=null;this.src='https://via.placeholder.com/80'" style="width:80px;height:80px;border-radius:50%;border:3px solid #25D366;object-fit:cover;margin:0 auto">
-    <div style="font-size:22px;font-weight:700;margin-top:8px">${getDisplayName(user)}</div>
-    <div id="callStatusText" style="color:#fff;font-size:15px;margin-top:4px">${status}</div>
-    <div id="callCoinText" style="color:#F59E0B;font-size:14px;font-weight:700;margin-top:4px">Coins: ${myProfile?myProfile.coins||0:0}</div>
-  </div>
-  <video id="localVideo" autoplay muted playsinline style="position:absolute;bottom:110px;right:14px;width:120px;height:170px;object-fit:cover;border-radius:14px;border:2px solid #fff;display:none;z-index:4;background:#222;filter:brightness(1.25) contrast(1.1)"></video>
-  <div style="position:absolute;bottom:0;left:0;right:0;padding:18px;display:flex;gap:16px;justify-content:center;z-index:5;background:linear-gradient(to top,rgba(0,0,0,0.8),transparent)">
-    ${isIncoming?`<button onclick="ChatManager.acceptCall()" style="width:70px;height:70px;background:green;border:none;border-radius:50%;font-size:30px;cursor:pointer">📞</button>`:''}
-    <button onclick="ChatManager.toggleMute()" style="width:60px;height:60px;background:#333;color:#fff;border:none;border-radius:50%;font-size:20px;cursor:pointer">🎤</button>
-    <button onclick="ChatManager.endCall()" style="width:70px;height:70px;background:red;border:none;border-radius:50%;font-size:30px;cursor:pointer">📵</button>
-  </div>
-  <div style="position:absolute;bottom:96px;left:0;right:0;text-align:center;font-size:12px;color:#ccc;z-index:4">${_currentCallType==='video'?'Video: 100 coins/min • Auto-ends below 50 coins':'Voice: 50 coins/min • Auto-ends below 50 coins'}</div>`;
+  cs.innerHTML='<video id="remoteVideo" autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none;filter:brightness(1.1) contrast(1.05)"></video>'
+    + '<div id="callTopInfo" style="position:absolute;top:0;left:0;right:0;padding:18px;text-align:center;z-index:3;background:linear-gradient(to bottom,rgba(0,0,0,0.7),transparent)">'
+    + '<img src="'+getAvatarUrl(user)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:80px;height:80px;border-radius:50%;border:3px solid #25D366;object-fit:cover;margin:0 auto">'
+    + '<div style="font-size:22px;font-weight:700;margin-top:8px">'+getDisplayName(user)+'</div>'
+    + '<div id="callStatusText" style="color:#fff;font-size:15px;margin-top:4px">'+status+'</div>'
+    + '<div id="callCoinText" style="color:#F59E0B;font-size:14px;font-weight:700;margin-top:4px">Coins: '+(myProfile?myProfile.coins||0:0)+'</div>'
+    + '</div>'
+    + '<video id="localVideo" autoplay muted playsinline style="position:absolute;bottom:110px;right:14px;width:120px;height:170px;object-fit:cover;border-radius:14px;border:2px solid #fff;display:none;z-index:4;background:#222;filter:brightness(1.25) contrast(1.1)"></video>'
+    + '<div style="position:absolute;bottom:0;left:0;right:0;padding:18px;display:flex;gap:16px;justify-content:center;z-index:5;background:linear-gradient(to top,rgba(0,0,0,0.8),transparent)">'
+    + (isIncoming?'<button onclick="ChatManager.acceptCall()" style="width:70px;height:70px;background:green;border:none;border-radius:50%;font-size:30px;cursor:pointer">📞</button>':'')
+    + '<button onclick="ChatManager.toggleMute()" style="width:60px;height:60px;background:#333;color:#fff;border:none;border-radius:50%;font-size:20px;cursor:pointer">🎤</button>'
+    + '<button onclick="ChatManager.endCall()" style="width:70px;height:70px;background:red;border:none;border-radius:50%;font-size:30px;cursor:pointer">📵</button>'
+    + '</div>'
+    + '<div style="position:absolute;bottom:96px;left:0;right:0;text-align:center;font-size:12px;color:#ccc;z-index:4">'+(_currentCallType==='video'?'Video: 100 coins/min • Auto-ends below 50 coins':'Voice: 50 coins/min • Auto-ends below 50 coins')+'</div>';
   cs.style.display='flex';
 }
 function _cleanupCall(){
@@ -461,14 +457,14 @@ const ChatManager = {
     let content=document.getElementById('inboxContent'); if(!content) return;
     this._inboxList=list;
     if(!list.length){
-      content.innerHTML=`<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Tap a lady on Home → Chat to start<br>1st message FREE</span><br><br><button onclick="ChatManager.openInbox()" style="background:#2196F3;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer">↻ Retry</button></div>`;
+      content.innerHTML='<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Tap a lady on Home → Chat to start<br>1st message FREE</span><br><br><button onclick="ChatManager.openInbox()" style="background:#2196F3;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer">↻ Retry</button></div>';
       return;
     }
-    content.innerHTML=list.map((u,i)=>`<div onclick="ChatManager.openInboxChat(${i})" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer"><img src="${getAvatarUrl(u)}" onerror="this.onerror=null;this.src='https://via.placeholder.com/80'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid #2196F3"><div style="flex:1;min-width:0"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#fff">${getDisplayName(u)} ♀</b><div style="font-size:12px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.lastMsg ? String(u.lastMsg).replace(/</g,'&lt;') : '📍 '+(u.city||'Ruiru')}</div></div><span style="font-size:22px">💬</span></div>`).join('');
+    content.innerHTML=list.map((u,i)=>'<div onclick="ChatManager.openInboxChat('+i+')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer"><img src="'+getAvatarUrl(u)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid #2196F3"><div style="flex:1;min-width:0"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#fff">'+getDisplayName(u)+' ♀</b><div style="font-size:12px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(u.lastMsg ? String(u.lastMsg).replace(/</g,'&lt;') : '📍 '+(u.city||'Ruiru'))+'</div></div><span style="font-size:22px">💬</span></div>').join('');
   },
   openInbox(){
     let old=document.getElementById('chatInboxPopup'); if(old) old.remove();
-    let html=`<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#2196F3;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Ladies</h3><button onclick="checkMissedCalls()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">📞 Log</button><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>`;
+    let html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#2196F3;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Ladies</h3><button onclick="checkMissedCalls()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">📞 Log</button><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
     document.body.insertAdjacentHTML('beforeend', html);
     let talked=getTalkedTo();
     let all=this.getChatUsers();
@@ -530,37 +526,38 @@ const ChatManager = {
     let isFirst = !hasSentBefore(user.id);
     const blocked = await isBlocked(user.id);
     const blockedBy = await isBlockedByOther(user.id);
-    let html=`<div id="chatPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;display:flex;flex-direction:column;color:#fff;height:100dvh">
-    <div style="display:flex;align-items:center;gap:6px;padding:8px;background:#2196F3;flex-shrink:0;width:100%;box-sizing:border-box;overflow:hidden">
-      <button onclick="ChatManager.closeChat()" style="background:#fff;color:#000;border:none;padding:8px 10px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex:0 0 auto">← Back</button>
-      <img src="${getAvatarUrl(user)}" onerror="this.onerror=null;this.src='https://via.placeholder.com/80'" style="width:42px;height:42px;min-width:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;flex:0 0 42px;background:#fff">
-      <div style="flex:1 1 auto;min-width:0;line-height:1.25">
-        <b title="${getDisplayName(user).replace(/"/g,'&quot;')}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:15px;max-width:100%">${getDisplayName(user).replace(/</g,'&lt;')}</b>
-        <div style="font-size:11px;color:#BBDEFB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">● Online • ${isFirst?'1st message FREE':'10 coins / msg'}</div>
-        <div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800;white-space:nowrap">🪙 ${myProfile?myProfile.coins||0:0}</div>
-      </div>
-      <button id="chatFollowBtn" onclick="toggleFollowInChat()" style="background:#2196F3;color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">+ Follow</button>
-      <button id="chatBlockBtn" onclick="toggleBlockUser()" style="background:${blocked?'#D32F2F':'#333'};color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">${blocked?'Unblock':'Block'}</button>
-    </div>
-    ${blocked||blockedBy?`<div style="background:#D32F2F;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700">${blocked?'🚫 You blocked this user. Unblock to chat again.':'🚫 This user blocked you.'}</div>`:''}
-    <div id="chatMessages" style="flex:1;min-height:0;overflow-y:auto;padding:15px 15px 10px;background:#0D1117"></div>
-    <div style="background:#161B22;border-top:1px solid #30363D;padding:8px 10px calc(8px + env(safe-area-inset-bottom));flex-shrink:0">
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-        <button onclick="ChatManager.startVoiceMessage(ChatManager.currentChatUser.name)" style="width:42px;height:42px;flex-shrink:0;border:none;border-radius:50%;background:#21262D;font-size:20px;cursor:pointer;line-height:1" title="Voice message">🎤</button>
-        <input id="chatInput" placeholder="${blocked||blockedBy?'Blocked':isFirst?'Type message... 1st FREE':'Type message... 10 coins'}" ${blocked||blockedBy?'disabled':''} style="flex:1;min-width:0;padding:13px 16px;border-radius:25px;border:none;background:#21262D;color:#fff;font-size:15px;outline:none">
-        <button onclick="ChatManager.toggleEmojiPanel()" style="width:42px;height:42px;flex-shrink:0;border:none;border-radius:50%;background:none;font-size:26px;cursor:pointer;line-height:1" title="Emoji">😊</button>
-        <button onclick="ChatManager.sendChatMessage()" style="width:42px;height:42px;flex-shrink:0;border:none;border-radius:50%;background:#2196F3;color:#fff;font-size:18px;cursor:pointer;line-height:1" title="Send">✈️</button>
-      </div>
-      <div id="emojiPanel" style="display:none;flex-wrap:wrap;gap:8px;padding:8px 4px;border-top:1px solid #30363D"><div style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:0 4px 4px"><b style="font-size:13px;color:#8B949E">Emojis</b><button onclick="ChatManager.closeEmojiPanel()" style="background:#21262D;border:none;padding:6px 14px;border-radius:20px;font-weight:700;cursor:pointer;color:#fff">← Back</button></div>${['😊','😂','❤️','😍','👋','🔥','😘','🥰','😉','👍','🙏','💋','😢','😎','🎉','💖','🌹','😇','🤗','😜'].map(e=>`<button onclick="ChatManager.insertEmoji('${e}')" style="background:none;border:none;font-size:26px;cursor:pointer;padding:4px">${e}</button>`).join('')}</div>
-      <div style="display:flex;justify-content:space-around;align-items:center;padding:6px 2px 2px">
-        <button onclick="sendFriendRequestInChat()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Friend Request">🤝</button>
-        <button onclick="ChatManager.startVoiceCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Voice call">📞</button>
-        <button onclick="ChatManager.startVideoCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Video call">📹</button>
-        <button onclick="ChatManager.openGiftPanel(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gift">🎁</button>
-        <button onclick="ChatManager.openGallery(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gallery">🖼️</button>
-        <button onclick="ChatManager.openCamera(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Camera">📷</button>
-      </div>
-    </div></div><input type="file" id="photoCameraInput_${user.name}" accept="image/*" capture="environment" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],'${user.name}')"><input type="file" id="photoGalleryInput_${user.name}" accept="image/*" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],'${user.name}')">`;
+    var emojiBtns = ['😊','😂','❤️','😍','👋','🔥','😘','🥰','😉','👍','🙏','💋','😢','😎','🎉','💖','🌹','😇','🤗','😜'].map(function(e){ return '<button onclick="ChatManager.insertEmoji(\''+e+'\')" style="background:none;border:none;font-size:26px;cursor:pointer;padding:4px">'+e+'</button>'; }).join('');
+    let html='<div id="chatPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;display:flex;flex-direction:column;color:#fff;height:100dvh">'
+        + '<div style="display:flex;align-items:center;gap:6px;padding:8px;background:#2196F3;flex-shrink:0;width:100%;box-sizing:border-box;overflow:hidden">'
+        + '<button onclick="ChatManager.closeChat()" style="background:#fff;color:#000;border:none;padding:8px 10px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex:0 0 auto">← Back</button>'
+        + '<img src="'+getAvatarUrl(user)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:42px;height:42px;min-width:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;flex:0 0 42px;background:#fff">'
+        + '<div style="flex:1 1 auto;min-width:0;line-height:1.25">'
+        + '<b title="'+getDisplayName(user).replace(/"/g,'&quot;')+'" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:15px;max-width:100%">'+getDisplayName(user).replace(/</g,'&lt;')+'</b>'
+        + '<div style="font-size:11px;color:#BBDEFB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">● Online • '+(isFirst?'1st message FREE':'10 coins / msg')+'</div>'
+        + '<div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800;white-space:nowrap">🪙 '+(myProfile?myProfile.coins||0:0)+'</div>'
+        + '</div>'
+        + '<button id="chatFollowBtn" onclick="toggleFollowInChat()" style="background:#2196F3;color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">+ Follow</button>'
+        + '<button id="chatBlockBtn" onclick="toggleBlockUser()" style="background:'+(blocked?'#D32F2F':'#333')+';color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">'+(blocked?'Unblock':'Block')+'</button>'
+        + '</div>'
+        + ((blocked||blockedBy)?'<div style="background:#D32F2F;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700">'+(blocked?'🚫 You blocked this user. Unblock to chat again.':'🚫 This user blocked you.')+'</div>':'')
+        + '<div id="chatMessages" style="flex:1;min-height:0;overflow-y:auto;padding:15px 15px 10px;background:#0D1117"></div>'
+        + '<div style="background:#161B22;border-top:1px solid #30363D;padding:8px 10px calc(8px + env(safe-area-inset-bottom));flex-shrink:0">'
+        + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">'
+        + '<button onclick="ChatManager.startVoiceMessage(ChatManager.currentChatUser.name)" style="width:42px;height:42px;flex-shrink:0;border:none;border-radius:50%;background:#21262D;font-size:20px;cursor:pointer;line-height:1" title="Voice message">🎤</button>'
+        + '<input id="chatInput" placeholder="'+(blocked||blockedBy?'Blocked':isFirst?'Type message... 1st FREE':'Type message... 10 coins')+'" '+(blocked||blockedBy?'disabled':'')+' style="flex:1;min-width:0;padding:13px 16px;border-radius:25px;border:none;background:#21262D;color:#fff;font-size:15px;outline:none">'
+        + '<button onclick="ChatManager.toggleEmojiPanel()" style="width:42px;height:42px;flex-shrink:0;border:none;border-radius:50%;background:none;font-size:26px;cursor:pointer;line-height:1" title="Emoji">😊</button>'
+        + '<button onclick="ChatManager.sendChatMessage()" style="width:42px;height:42px;flex-shrink:0;border:none;border-radius:50%;background:#2196F3;color:#fff;font-size:18px;cursor:pointer;line-height:1" title="Send">✈️</button>'
+        + '</div>'
+        + '<div id="emojiPanel" style="display:none;flex-wrap:wrap;gap:8px;padding:8px 4px;border-top:1px solid #30363D"><div style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:0 4px 4px"><b style="font-size:13px;color:#8B949E">Emojis</b><button onclick="ChatManager.closeEmojiPanel()" style="background:#21262D;border:none;padding:6px 14px;border-radius:20px;font-weight:700;cursor:pointer;color:#fff">← Back</button></div>'+emojiBtns+'</div>'
+        + '<div style="display:flex;justify-content:space-around;align-items:center;padding:6px 2px 2px">'
+        + '<button onclick="sendFriendRequestInChat()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Friend Request">🤝</button>'
+        + '<button onclick="ChatManager.startVoiceCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Voice call">📞</button>'
+        + '<button onclick="ChatManager.startVideoCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Video call">📹</button>'
+        + '<button onclick="ChatManager.openGiftPanel(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gift">🎁</button>'
+        + '<button onclick="ChatManager.openGallery(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gallery">🖼️</button>'
+        + '<button onclick="ChatManager.openCamera(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Camera">📷</button>'
+        + '</div>'
+        + '</div></div><input type="file" id="photoCameraInput_'+user.name+'" accept="image/*" capture="environment" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')"><input type="file" id="photoGalleryInput_'+user.name+'" accept="image/*" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')">';
     document.body.insertAdjacentHTML('beforeend', html);
     this.enableChatProtection();
     this.startListening();
@@ -626,11 +623,11 @@ const ChatManager = {
         var st=m.callStatus||m.status||'missed';
         var bg=st==='rejected'?'#D32F2F':st==='insufficient'?'#FF8C00':st==='ended'?'#25D366':st==='held'?'#FF9800':'#333';
         var icon=st==='rejected'?'📵':st==='insufficient'?'⚠️':st==='ended'?'✅':st==='held'?'⏳':'📞';
-        return `<div style="text-align:center;margin:10px 0"><span style="display:inline-block;background:${bg};color:#fff;padding:8px 14px;border-radius:20px;font-size:13px">${icon} ${String(m.text||'Call event').replace(/</g,'&lt;')}<div style="font-size:10px;color:#eee;margin-top:2px">${m.time||''}</div></span></div>`;
+        return '<div style="text-align:center;margin:10px 0"><span style="display:inline-block;background:'+bg+';color:#fff;padding:8px 14px;border-radius:20px;font-size:13px">'+icon+' '+String(m.text||'Call event').replace(/</g,'&lt;')+'<div style="font-size:10px;color:#eee;margin-top:2px">'+(m.time||'')+'</div></span></div>';
       }
       let mine=(m.fromId===myProfile.id);
-      let inner=m.type==='photo'?`<div style="position:relative;display:inline-block;max-width:200px"><img src="${m.photo}" draggable="false" style="max-width:200px;border-radius:10px;pointer-events:none;user-select:none"><div style="position:absolute;inset:0;background:transparent;z-index:2"></div><div style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:8px">🔒 Private</div></div>`:m.type==='voice'?`<audio controls controlsList="nodownload noplaybackrate" src="${m.audio}" style="max-width:200px"></audio>`:String(m.text||'').replace(/</g,'&lt;');
-      return `<div style="text-align:${mine?'right':'left'};margin:8px 0"><span style="display:inline-block;background:${mine?'#2196F3':'#161B22'};color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;box-shadow:0 1px 3px rgba(0,0,0,0.1);text-align:left;user-select:none">${inner}<div style="font-size:10px;color:#aaa;margin-top:3px">${m.time||''}</div></span></div>`;
+      let inner=m.type==='photo'?'<div style="position:relative;display:inline-block;max-width:200px"><img src="'+m.photo+'" draggable="false" style="max-width:200px;border-radius:10px;pointer-events:none;user-select:none"><div style="position:absolute;inset:0;background:transparent;z-index:2"></div><div style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:8px">🔒 Private</div></div>':m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;');
+      return '<div style="text-align:'+(mine?'right':'left')+';margin:8px 0"><span style="display:inline-block;background:'+(mine?'#2196F3':'#161B22')+';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;box-shadow:0 1px 3px rgba(0,0,0,0.1);text-align:left;user-select:none">'+inner+'<div style="font-size:10px;color:#aaa;margin-top:3px">'+(m.time||'')+'</div></span></div>';
     }).join('');
     box.scrollTop=box.scrollHeight;
   },
@@ -778,7 +775,7 @@ const ChatManager = {
       let old=document.getElementById('voiceRecBar'); if(old) old.remove();
       let bar=document.createElement('div'); bar.id='voiceRecBar';
       bar.style.cssText='position:fixed;bottom:110px;left:12px;right:12px;background:#D32F2F;color:#fff;padding:14px;border-radius:16px;z-index:999999;display:flex;align-items:center;gap:10px;justify-content:space-between';
-      bar.innerHTML=`<span>🔴 <b>Recording...</b> <span id="voiceRecTime">0:00</span></span><button onclick="ChatManager.stopVoiceMessage()" style="background:#fff;color:#000;border:none;padding:10px 16px;border-radius:20px;font-weight:800;cursor:pointer">✅ Send</button><button onclick="ChatManager.cancelVoiceMessage()" style="background:#333;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:700;cursor:pointer">✕ Cancel</button>`;
+      bar.innerHTML='<span>🔴 <b>Recording...</b> <span id="voiceRecTime">0:00</span></span><button onclick="ChatManager.stopVoiceMessage()" style="background:#fff;color:#000;border:none;padding:10px 16px;border-radius:20px;font-weight:800;cursor:pointer">✅ Send</button><button onclick="ChatManager.cancelVoiceMessage()" style="background:#333;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:700;cursor:pointer">✕ Cancel</button>';
       document.body.appendChild(bar);
       let sec=0; this._recTimer=setInterval(()=>{ sec++; let el=document.getElementById('voiceRecTime'); if(el) el.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); if(sec>=60) this.stopVoiceMessage(); },1000);
     }).catch(()=>showToast('Microphone permission required'));
@@ -813,7 +810,8 @@ const ChatManager = {
   giftList:[{name:'Heart',coins:50,icon:'❤️'},{name:'Flower',coins:100,icon:'🌸'},{name:'Butterfly',coins:200,icon:'🦋'},{name:'Star',coins:300,icon:'⭐'},{name:'Diamond',coins:500,icon:'💎'}],
   openGiftPanel(user){
     let giftId='giftPanelPopup'; if(document.getElementById(giftId)) document.getElementById(giftId).remove();
-    let html=`<div id="${giftId}" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁</div><button onclick="document.getElementById('${giftId}').remove()" style="width:40px;height:40px;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">${this.giftList.map((g,i)=>`<button onclick="ChatManager.selectGift(${i},'${giftId}')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">${g.icon}</div><div style="font-size:14px;font-weight:600;color:#F59E0B">${g.coins} coins</div><div style="margin-top:5px;font-size:14px">${g.name}</div></button>`).join('')}</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">${getDisplayName(user)}</strong> • Balance: ${myProfile?myProfile.coins||0:0} coins</div></div></div>`;
+    var giftBtns = this.giftList.map(function(g,i){ return '<button onclick="ChatManager.selectGift('+i+',\''+giftId+'\')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">'+g.icon+'</div><div style="font-size:14px;font-weight:600;color:#F59E0B">'+g.coins+' coins</div><div style="margin-top:5px;font-size:14px">'+g.name+'</div></button>'; }).join('');
+    let html='<div id="'+giftId+'" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁</div><button onclick="document.getElementById(\''+giftId+'\').remove()" style="width:40px;height:40px;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">'+giftBtns+'</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">'+getDisplayName(user)+'</strong> • Balance: '+(myProfile?myProfile.coins||0:0)+' coins</div></div></div>';
     document.body.insertAdjacentHTML('beforeend', html);
   },
   selectGift(index,giftPanelId){ let g=this.giftList[index]; if(!g) return; this.sendGift(g,this.currentChatUser,giftPanelId); },
