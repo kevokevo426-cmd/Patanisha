@@ -23,10 +23,10 @@ body{background:#f5f5f5;padding-bottom:88px;overflow-x:hidden}
 .topbar .me b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topbar .me span{font-size:12px;color:#333}
 .coin-pill{background:#fff;padding:8px 12px;border-radius:20px;font-weight:800;font-size:13px;white-space:nowrap}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;padding:10px}
-.tabs button{border:none;background:#fff;padding:10px 6px;border-radius:20px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;display:flex;align-items:center;gap:4px;justify-content:center;font-size:13px;min-width:0}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:4px;padding:8px 6px}
+.tabs button{border:none;background:#fff;padding:9px 2px;border-radius:20px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:1;display:flex;align-items:center;gap:2px;justify-content:center;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tabs button.active{background:#FF8C00;color:#fff}
-.search-btn{background:#FF8C00!important;color:#fff!important;padding:10px 12px!important}
+.search-btn{background:#FF8C00!important;color:#fff!important;padding:9px 8px!important;font-size:12px!important}
 .card{background:#fff;margin:10px;border-radius:15px;padding:12px;display:flex;gap:12px;align-items:center;box-shadow:0 2px 5px rgba(0,0,0,.05);cursor:pointer}
 .card img{width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700;flex-shrink:0}
 .avatar-wrap{position:relative;flex-shrink:0}
@@ -77,7 +77,7 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
 </div>
 <div id="homeTabsWrap">
 <div class="tabs">
-  <button class="active" onclick="filterFemaleTab('recommend',this)">⭐ Recommend</button>
+  <button class="active" onclick="filterFemaleTab('recommend',this)">Recommend</button>
   <button onclick="filterFemaleTab('nearby',this)">📍 Nearby</button>
   <button onclick="filterFemaleTab('online',this)">● Online</button>
   <button class="search-btn" onclick="openFemaleSearch()">🔍 Search</button>
@@ -122,6 +122,7 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
       <h2 id="profileViewName" style="text-align:center;margin-top:8px">Lady</h2>
       <p id="profileViewMeta" style="text-align:center;color:#888;font-size:14px"></p>
       <p id="profileViewBio" style="text-align:center;color:#333;margin:10px 0"></p>
+      <div id="profileViewHobbiesWrap" style="display:none;text-align:center;margin:6px 0 10px"><div style="font-size:12px;color:#888">🎯 My Hobbies</div><div id="profileViewHobbies" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px"></div></div>
       <div id="profileViewPhotos" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div>
       <div style="display:flex;gap:8px"><button class="btn btn-orange" style="flex:1" onclick="switchProfileTab('edit')">✏️ Edit / Change Photos</button></div>
     </div>
@@ -201,6 +202,7 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
     <div style="text-align:center;margin:14px 0"><img id="boyProfileAvatar" src="logo-192.png" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid #FFD700"></div>
     <p id="boyProfileCity" style="text-align:center;color:#888;font-size:14px"></p>
     <p id="boyProfileBio" style="text-align:center;color:#333;margin:10px 0"></p>
+    <div id="boyProfileHobbiesWrap" style="display:none;text-align:center;margin:6px 0 10px"><div style="font-size:12px;color:#888">🎯 Hobbies</div><div id="boyProfileHobbies" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px"></div></div>
     <div style="display:flex;gap:8px;margin:14px 0">
       <button id="boyFollowBtn" onclick="localToggleFollowFemale()" style="flex:1;background:#2196F3;color:#fff;border:none;padding:13px;border-radius:25px;font-weight:800;font-size:16px;cursor:pointer">+ Follow</button>
       <button onclick="sendFriendRequestFromBoyProfile()" style="background:#333;color:#fff;border:none;padding:13px 16px;border-radius:25px;font-weight:700;cursor:pointer">🤝 Friend</button>
@@ -260,6 +262,13 @@ function shortName(n){ if(!n) return 'User'; let p=String(n).trim().split(' '); 
 function fullName(u){ return (u && (u.name||u.displayName)) || 'User'; }
 function showToast(m){ let t=document.createElement('div'); t.textContent=m; t.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:20px;z-index:999999;font-size:14px;max-width:90%;text-align:center'; document.body.appendChild(t); setTimeout(()=>t.remove(),2500); }
 function copyMyId(){ var id = myProfile ? (myProfile.displayId||myProfile.id||'') : ''; if(!id) return; try{ navigator.clipboard.writeText(id); }catch(e){} showToast('✅ ID copied: '+id); }
+function getHobbiesText(u){
+  if(!u) return [];
+  var h = u.hobbies || u.hobby || u.interests || u.interest || u.likes || u.activities || u.hobbyList || u.interestList || '';
+  if(Array.isArray(h)) return h.filter(Boolean);
+  if(typeof h === 'string' && h.trim()) return h.split(',').map(function(x){ return x.trim(); }).filter(Boolean);
+  return [];
+}
 function localToggleFollowFemale(){
   var u=_currentBoy; if(!u) return;
   if(!myProfile.following) myProfile.following=[];
@@ -342,6 +351,9 @@ function renderProfileView(){
   document.getElementById('profileViewName').textContent = fullName(myProfile) + (myProfile.age ? ' • '+myProfile.age : '');
   document.getElementById('profileViewMeta').textContent = '📍 ' + (myProfile.city||'Ruiru') + ' • ID:' + (myProfile.displayId||myProfile.id||'');
   document.getElementById('profileViewBio').textContent = myProfile.bio || 'Say Hi 👋';
+  var _myH = getHobbiesText(myProfile);
+  var _myWrap = document.getElementById('profileViewHobbiesWrap');
+  if(_myWrap){ _myWrap.style.display = _myH.length ? 'block' : 'none'; var _myBox = document.getElementById('profileViewHobbies'); if(_myBox) _myBox.innerHTML = _myH.map(function(h){ return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h).replace(/</g,'')+'</span>'; }).join(''); }
   var box = document.getElementById('profileViewPhotos');
   if(!photos.length){ box.innerHTML='<p style="grid-column:1/-1;text-align:center;color:#888;font-size:13px">No photos yet — tap Edit to add</p>'; return; }
   box.innerHTML = photos.map(function(p){ return '<img src="'+p+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">'; }).join('');
@@ -503,8 +515,22 @@ function openBoyProfile(idx){
   if(typeof recordProfileVisit==='function') recordProfileVisit(u);
   document.getElementById('boyProfileName').textContent=fullName(u)+' ♂ '+(u.age||'');
   document.getElementById('boyProfileAvatar').src=u.avatar||'logo-192.png';
-  document.getElementById('boyProfileCity').textContent='📍 '+(u.city||'Ruiru')+' • ID:'+(u.displayId||u.id)+' • '+(isOnlineNow(u)?'● Online':'● '+formatLastSeen(u.lastSeen));
-  document.getElementById('boyProfileBio').textContent=u.bio||'Say Hi 👋';
+  var _on = isOnlineNow(u);
+  var _cityEl = document.getElementById('boyProfileCity');
+  _cityEl.innerHTML = '📍 '+(u.city||'Ruiru')+' • ID:'+(u.displayId||u.id)+' • <span style="color:'+(_on?'#2196F3':'#888')+';font-weight:'+(_on?'800':'400')+'">'+(_on?'● Online':'● '+formatLastSeen(u.lastSeen))+'</span>';
+  document.getElementById('boyProfileBio').textContent = (u.bio || u.about || '') ? (u.bio || u.about) : 'Say Hi 👋';
+  var _h = getHobbiesText(u);
+  var _wrap = document.getElementById('boyProfileHobbiesWrap');
+  var _box = document.getElementById('boyProfileHobbies');
+  if(_wrap && _box){
+    if(_h.length){
+      _wrap.style.display='block';
+      _box.innerHTML = _h.map(function(h){ return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h).replace(/</g,'')+'</span>'; }).join('');
+    } else {
+      _wrap.style.display='none';
+      _box.innerHTML='';
+    }
+  }
   document.getElementById('boyProfilePopup').style.display='flex';
   updateBoyFollowUI();
 }
@@ -695,6 +721,45 @@ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls
     updateProfileDownloadBtn();
     if(popup) popup.style.display = 'none';
     showToast('✅ App installed - check Home Screen');
+  });
+})();
+</script>
+<script>
+(function(){
+  function closeAllPopups(){
+    var closed = false;
+    var ids = ['boyProfilePopup','withdrawPopup','installPopup'];
+    ids.forEach(function(id){
+      var el = document.getElementById(id);
+      if(el && el.style.display !== 'none' && el.style.display !== ''){
+        el.style.display = 'none';
+        closed = true;
+      }
+    });
+    return closed;
+  }
+  function goHomeOnBack(){
+    try{
+      var homePage = document.getElementById('page-home');
+      var onHome = homePage && !homePage.classList.contains('hidden');
+      if(!onHome){
+        if(typeof showPage === 'function') showPage('home');
+        else if(homePage) homePage.classList.remove('hidden');
+        window.scrollTo(0,0);
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+  try{ history.pushState({patanishaHome:1}, ''); }catch(e){}
+  window.addEventListener('popstate', function(e){
+    var wasPopup = closeAllPopups();
+    if(wasPopup){
+      try{ history.pushState({patanishaHome:1}, ''); }catch(e){}
+      return;
+    }
+    goHomeOnBack();
+    try{ history.pushState({patanishaHome:1}, ''); }catch(e){}
   });
 })();
 </script>
