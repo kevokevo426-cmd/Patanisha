@@ -4,6 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>Patanisha - Female</title>
+<script>
+(function(){
+  try{
+    var f = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
+    var g = JSON.parse(localStorage.getItem('patanisha_myProfile') || 'null');
+    var p = f || g;
+    if(!p){ window.location.replace('/register/index.html'); return; }
+    if(String(p.gender||'').toLowerCase().startsWith('male')){
+      window.location.replace('/male/index.html');
+    }
+  }catch(e){}
+})();
+</script>
 <link rel="icon" href="logo-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="logo-180.png">
 <meta name="theme-color" content="#FFA4C7">
@@ -250,7 +263,7 @@ try{ if(!firebase.apps.length) firebase.initializeApp(firebaseConfig); window.Pa
 </script>
 <script src="social.js"></script>
 <script src="referral.js"></script>
-<script src="chat-manager/female.js?v=1006"></script>
+<script src="chat-manager/female.js?v=1007"></script>
 <script>
 const KES_PER_1000_COINS = 30;
 const FEE_RATE = 0.05;
@@ -409,7 +422,15 @@ function openSocialProfile(u){
   openBoyProfile(idx);
 }
 let myProfile = null, users = [], currentFilter='all';
-try{ myProfile = JSON.parse(localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'null'); }catch(e){}
+try{
+  myProfile = JSON.parse(localStorage.getItem('patanisha_myProfile_female')||'null');
+  if(myProfile && String(myProfile.gender||'').toLowerCase().startsWith('male')) myProfile = null;
+  if(!myProfile){
+    var _g = JSON.parse(localStorage.getItem('patanisha_myProfile')||'null');
+    if(_g && String(_g.gender||'').toLowerCase().startsWith('female')) myProfile = _g;
+    else if(_g && String(_g.gender||'').toLowerCase().startsWith('male')){ window.location.replace('/male/index.html'); }
+  }
+}catch(e){}
 if(!myProfile){ location.href='register/index.html'; }
 if(!myProfile.referralCode) { myProfile.referralCode = myProfile.displayId || myProfile.id; try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} }
 let myPin = localStorage.getItem('patanisha_pin_'+(myProfile&&myProfile.id))||'';
