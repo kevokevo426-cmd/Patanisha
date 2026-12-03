@@ -359,7 +359,7 @@ async function doSignIn(){
   try{ let all2=JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]'); let idx=all2.findIndex(a=>a.email===email); if(idx>=0) all2[idx]=Object.assign({}, all2[idx], savedProfile, {photos:[], verificationSelfie:''}); else all2.push(Object.assign({}, savedProfile, {photos:[], verificationSelfie:''})); localStorage.setItem('patanisha_allAccounts', JSON.stringify(all2)); }catch(e){}
   setTimeout(()=>{
     if(savedProfile.gender==='Male') window.location.replace('../male/index.html');
-    else window.location.replace('../female/index.html');
+    else window.location.replace('../index.html');
   }, 300);
 }
 function askGenderConfirm(gender){tempGender=gender;document.getElementById('confirmText').innerText='Are you sure you want to select '+gender+'?';document.getElementById('genderConfirm').style.display='flex';}
