@@ -1,10 +1,7 @@
-// ===== chat-manager/female.js - FEMALE = ROOT index.html - NO female/ FOLDER =====
-// Female lives at /index.html - Male lives at /male/index.html
-// FIXED: Log button REMOVED, Phone Back added, Male redirect uses /male/index.html
-// RULE: Lady calls Man = MAN PAYS. Lady gets coins ONLY when SHE REPLIES.
-// If no reply in 60 mins -> coins go BACK to male.
-// Female: Chat / Photo / Voice / Gifts = FREE to send, but she EARNS only on reply.
-// INCOME: Only last 7 days kept. Older auto-deleted. Swipe left to delete one entry.
+// ===== chat-manager/female.js - FEMALE = ROOT index.html =====
+// v1010 - FINAL: Coins NOT diamonds, Gifts vary, Reply Earn + Timeout + Ticks
+// RULE: Man pays. Lady earns ONLY when she replies. No reply in 60 mins -> coins go back to male.
+// INCOME: Only last 7 days kept.
 (function(){
   try{
     var p = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
@@ -654,7 +651,7 @@ const ChatManager = {
         + '<div style="flex:1 1 auto;min-width:0;line-height:1.25">'
         + '<b title="'+getDisplayName(user).replace(/"/g,'&quot;')+'" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:15px;max-width:100%">'+getDisplayName(user).replace(/</g,'&lt;')+'</b>'
         + '<div style="font-size:11px;color:#F8BBD0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">● Online • FREE for you • Reply to earn</div>'
-        + '<div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800;white-space:nowrap">💰 '+(myProfile?myProfile.earnings||0:0)+'</div>'
+        + '<div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800;white-space:nowrap">🪙 '+(myProfile?myProfile.earnings||0:0)+'</div>'
         + '</div>'
         + '<button id="chatFollowBtn" onclick="toggleFollowInChat()" style="background:#E91E63;color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">+ Follow</button>'
         + '<button id="chatBlockBtn" onclick="toggleBlockUser()" style="background:'+(blocked?'#D32F2F':'#333')+';color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">'+(blocked?'Unblock':'Block')+'</button>'
@@ -682,11 +679,27 @@ const ChatManager = {
     document.body.insertAdjacentHTML('beforeend', html);
     this.enableChatProtection();
     this.startListening();
+    this.markChatAsRead();
     updateChatFollowUI();
     updateBlockUI();
     showPendingBanner(user);
     checkMyExpiredPending();
     let inp=document.getElementById('chatInput'); if(inp) inp.addEventListener('keydown',e=>{if(e.key==='Enter') ChatManager.sendChatMessage();});
+  },
+  markChatAsRead(){
+    try{
+      var db=getDB(); if(!db||!this.currentChatId) return;
+      db.ref('chats/'+this.currentChatId+'/meta').update({readByFemale:Date.now(), readByFemaleTs:Date.now()}).catch(()=>{});
+      var self=this;
+      db.ref('chats/'+this.currentChatId+'/messages').once('value').then(function(snap){
+        snap.forEach(function(c){
+          var m=c.val()||{};
+          if(m.fromId!==myProfile.id && m.status!=='read'){
+            db.ref('chats/'+self.currentChatId+'/messages/'+c.key).update({status:'read'}).catch(()=>{});
+          }
+        });
+      });
+    }catch(e){}
   },
   _chatProtected:false,
   enableChatProtection(){
@@ -735,7 +748,14 @@ const ChatManager = {
       }
       return true;
     });
-    box.innerHTML=msgs.map(m=>{
+    function earnStateFor(boyMsg, boyIndex){
+      for(var i=boyIndex+1;i<msgs.length;i++){
+        if(msgs[i].fromId===myProfile.id && msgs[i].type!=='call-event') return 'replied';
+      }
+      if(Date.now() - (boyMsg.ts||0) > 60*60*1000) return 'timeout';
+      return 'pending';
+    }
+    box.innerHTML=msgs.map(function(m, idx){
       if(m.type==='missed' || m.type==='call-event'){
         var st=m.callStatus||m.status||'missed';
         var bg=st==='rejected'?'#D32F2F':st==='insufficient'?'#FF8C00':st==='ended'?'#25D366':st==='held'?'#FF9800':'#333';
@@ -744,8 +764,25 @@ const ChatManager = {
       }
       let mine=(m.fromId===myProfile.id);
       let inner=m.type==='photo'?'<div style="position:relative;display:inline-block;max-width:200px"><img src="'+m.photo+'" draggable="false" style="max-width:200px;border-radius:10px;pointer-events:none;user-select:none"><div style="position:absolute;inset:0;background:transparent;z-index:2"></div><div style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:8px">🔒 Private</div></div>':m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;');
-      return '<div style="text-align:'+(mine?'right':'left')+';margin:8px 0"><span style="display:inline-block;background:'+(mine?'#E91E63':'#161B22')+';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;box-shadow:0 1px 3px rgba(0,0,0,0.1);text-align:left;user-select:none">'+inner+'<div style="font-size:10px;color:#aaa;margin-top:3px">'+(m.time||'')+'</div></span></div>';
-    }).join('');
+      let earnHtml='';
+      if(!mine && m.type!=='call-event'){
+        var st2 = earnStateFor(m, idx);
+        if(st2==='replied') earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Replied, got 10 coins 🪙 ></div>';
+        else if(st2==='timeout') earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Timeout not replying,<br>Missed 30 coins 🪙</div>';
+        else earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Reply to get 10 coins 🪙 ></div>';
+      }
+      let tickHtml='';
+      if(mine){
+        if(m.status==='read') tickHtml='<span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#111;color:#FFD700;font-size:13px;font-weight:900;margin-right:6px;flex-shrink:0">✔</span>';
+        else if(m.status==='delivered') tickHtml='<span style="color:#888;font-size:13px;font-weight:900;margin-right:6px">✓✓</span>';
+        else tickHtml='<span style="color:#888;font-size:13px;margin-right:6px">✓</span>';
+      }
+      return '<div style="display:flex;align-items:flex-end;gap:6px;justify-content:'+(mine?'flex-end':'flex-start')+';margin:8px 0">'
+                + (mine ? tickHtml : '<img src="'+getAvatarUrl(this.currentChatUser)+'" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0">')
+                + '<span style="display:inline-block;background:'+(mine?'#E91E63':'#161B22')+';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;box-shadow:0 1px 3px rgba(0,0,0,0.1);text-align:left;user-select:none">'+inner+earnHtml+'<div style="font-size:10px;color:#aaa;margin-top:3px">'+(m.time||'')+'</div></span>'
+                + (mine ? '<img src="'+getAvatarUrl(myProfile)+'" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0">' : '')
+                + '</div>';
+    }.bind(this)).join('');
     box.scrollTop=box.scrollHeight;
   },
   renderChat(userName){ if(this._msgs) this.renderMessages(this._msgs); },
@@ -764,7 +801,7 @@ const ChatManager = {
     saveTalkedTo(to);
     let db=getDB(); if(!db){ showToast('Firebase not loaded - reload page'); return false; }
     let chatId=getChatId(myProfile.id, to.id);
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:to.id,to:to.name,text:message,type:'text',time:new Date().toLocaleTimeString(),ts:Date.now()};
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:to.id,to:to.name,text:message,type:'text',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent'};
     this._msgs = [...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs);
     db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:to.id,aName:myProfile.name,bName:to.name,lastMsg:message,lastTs:Date.now()}).catch(()=>{});
     db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
@@ -851,7 +888,7 @@ const ChatManager = {
     if(!myProfile) return false;
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'photo',photo:photoData,text:'📷 Photo',time:new Date().toLocaleTimeString(),ts:Date.now()};
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'photo',photo:photoData,text:'📷 Photo',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent'};
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
     db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:'📷 Photo',lastTs:Date.now()}).catch(()=>{});
     db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
@@ -897,14 +934,26 @@ const ChatManager = {
     if(typeof myProfile==='undefined'||!myProfile) return false;
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'voice',audio:audioData,text:'🎤 Voice',time:new Date().toLocaleTimeString(),ts:Date.now()};
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'voice',audio:audioData,text:'🎤 Voice',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent'};
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
     db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:'🎤 Voice message',lastTs:Date.now()}).catch(()=>{});
     db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
     releaseMyPending(toUser);
     return true;
   },
-  giftList:[{name:'Heart',coins:50,icon:'❤️'},{name:'Flower',coins:100,icon:'🌸'},{name:'Butterfly',coins:200,icon:'🦋'},{name:'Star',coins:300,icon:'⭐'},{name:'Diamond',coins:500,icon:'💎'}],
+  giftList:[
+    {name:'Rose',coins:20,icon:'🌹'},
+    {name:'Heart',coins:50,icon:'❤️'},
+    {name:'Teddy',coins:80,icon:'🧸'},
+    {name:'Flower',coins:100,icon:'🌸'},
+    {name:'Chocolate',coins:150,icon:'🍫'},
+    {name:'Butterfly',coins:200,icon:'🦋'},
+    {name:'Star',coins:300,icon:'⭐'},
+    {name:'Crown',coins:500,icon:'👑'},
+    {name:'Ring',coins:1000,icon:'💍'},
+    {name:'Car',coins:2000,icon:'🚗'},
+    {name:'House',coins:5000,icon:'🏠'}
+  ],
   openGiftPanel(user){
     let giftId='giftPanelPopup'; if(document.getElementById(giftId)) document.getElementById(giftId).remove();
     var giftBtns = this.giftList.map(function(g,i){ return '<button onclick="ChatManager.selectGift('+i+',\''+giftId+'\')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">'+g.icon+'</div><div style="font-size:14px;font-weight:600;color:#F59E0B">'+g.coins+' coins</div><div style="margin-top:5px;font-size:14px">'+g.name+'</div></button>'; }).join('');
@@ -916,7 +965,7 @@ const ChatManager = {
     if(typeof myProfile==='undefined'||!myProfile) return false;
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,text:gift.icon+' Sent '+gift.name+' gift',type:'text',time:new Date().toLocaleTimeString(),ts:Date.now()};
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,text:gift.icon+' Sent '+gift.name+' gift',type:'text',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent'};
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
     db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:gift.icon+' Gift',lastTs:Date.now()}).catch(()=>{});
     db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
