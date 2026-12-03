@@ -1,12 +1,10 @@
-// ===== chat-manager/female.js - FEMALE FREE + ESCROW + BLOCK + INCOME 7 DAYS =====
+// ===== chat-manager/female.js - FEMALE = ROOT index.html - NO female/ FOLDER =====
+// Female lives at /index.html - Male lives at /male/index.html
+// FIXED: Log button REMOVED, Phone Back added, Male redirect uses /male/index.html
 // RULE: Lady calls Man = MAN PAYS. Lady gets coins ONLY when SHE REPLIES.
-// If no reply in 60 mins -> coins go BACK to male. Female sees "Delayed reply - refunded"
+// If no reply in 60 mins -> coins go BACK to male.
 // Female: Chat / Photo / Voice / Gifts = FREE to send, but she EARNS only on reply.
 // INCOME: Only last 7 days kept. Older auto-deleted. Swipe left to delete one entry.
-// BLOCK: Block in chat header.
-// FIXED: Female-only profile (no flip to Lucus on refresh), 1 missed call = 1 bubble, clean Call Log
-// FIXED: Header - Full Name, Avatar fallback, Follow/Block fixed small, min-width:0, no shortName() truncation
-// FIXED: Last Seen - Online / 10min ago / 5hrs ago / 1day ago / 3days ago / 1week ago. Online = online==true OR <10min
 (function(){
   try{
     var p = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
@@ -15,7 +13,7 @@
       if(g && String(g.gender||'').toLowerCase().startsWith('female')) p = g;
     }
     if(p && String(p.gender||'').toLowerCase().startsWith('male')){
-      window.location.replace('../male/index.html');
+      window.location.replace('/male/index.html');
     }
   }catch(e){}
 })();
