@@ -291,12 +291,14 @@ function isOnlineNow(u){
   var ls = u.lastSeen || u.onlineAt || u.lastActive || u.lastTs || 0;
   return ls && (Date.now() - Number(ls) < 10*60*1000);
 }
+// PATCH 1 - DO NOT overwrite coins. Admin / Firebase is source of truth.
 function syncMyProfileToFirebase(){
   if(!myProfile || !myProfile.id || !window.PatanishaDB) return;
   if(String(myProfile.gender||'').toLowerCase().startsWith('female')) return;
   try{
     window.PatanishaDB.ref('users/'+myProfile.id).update({
-      id: myProfile.id, displayId: myProfile.displayId||myProfile.id, name: myProfile.name||'', email: myProfile.email||'', gender: myProfile.gender||'Male', city: myProfile.city||'', bio: myProfile.bio||'', avatar: getRealAvatar(myProfile)||myProfile.avatar||'', photo: getRealAvatar(myProfile)||myProfile.avatar||'', profilePic: getRealAvatar(myProfile)||myProfile.avatar||'', coins: Number(myProfile.coins||0), welcomeBonusGiven: true, verificationStatus: myProfile.verificationStatus||myProfile.verification||'approved', online: true, lastSeen: Date.now()
+      id: myProfile.id, displayId: myProfile.displayId||myProfile.id, name: myProfile.name||'', email: myProfile.email||'', gender: myProfile.gender||'Male', city: myProfile.city||'', bio: myProfile.bio||'', avatar: getRealAvatar(myProfile)||myProfile.avatar||'', photo: getRealAvatar(myProfile)||myProfile.avatar||'', profilePic: getRealAvatar(myProfile)||myProfile.avatar||'',
+      welcomeBonusGiven: true, verificationStatus: myProfile.verificationStatus||myProfile.verification||'approved', online: true, lastSeen: Date.now()
     });
   }catch(e){}
 }
@@ -338,6 +340,31 @@ function syncTopCoins(){
 }
 window.syncTopCoins = syncTopCoins;
 setInterval(function(){ try{ syncTopCoins(); }catch(e){} }, 2000);
+// PATCH 2 - Listen for Admin approval. Coins + recharge status from Firebase.
+function listenCoinsAndRecharges(){
+  if(!myProfile || !window.PatanishaDB) return;
+  window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){
+    var v = s.val();
+    if(v!=null && Number(v)!==Number(myProfile.coins||0)){
+      myProfile.coins = Number(v);
+      saveMyProfile();
+      syncTopCoins();
+      if(typeof refreshTopHeader==='function') refreshTopHeader();
+      if(document.getElementById('coinsPopup') && document.getElementById('coinsPopup').style.display==='block' && typeof openCoinsPage==='function') openCoinsPage();
+      showToast('✅ Coins updated: '+v+' 🪙');
+    }
+  });
+  window.PatanishaDB.ref('deposits').orderByChild('userId').equalTo(myProfile.id).on('value', function(snap){
+    var changed=false;
+    snap.forEach(function(c){
+      var d=c.val()||{};
+      if(!myProfile.recharges) myProfile.recharges=[];
+      var ex=myProfile.recharges.find(function(r){ return r.mpesaCode===d.mpesaCode || r.code===d.mpesaCode; });
+      if(ex && ex.status!==d.status){ ex.status=d.status; changed=true; }
+    });
+    if(changed){ saveMyProfile(); if(typeof renderRecharges==='function') renderRecharges(); if(document.getElementById('coinsPopup') && document.getElementById('coinsPopup').style.display==='block' && typeof openCoinsPage==='function') openCoinsPage(); }
+  });
+}
 function getFilteredUsers(){
   let base = users.filter(u => {
     if(!u) return false;
@@ -633,7 +660,8 @@ function submitRecharge(){
   let payments = JSON.parse(localStorage.getItem('payments')||'[]');
   payments.unshift({userId:myProfile.id, email:myProfile.email||'', txCode:mpesaCode, mpesaName:mpesaName, mpesaMessage:rawCode, amount:amt, coins:coins, status:'pending', createdAt:new Date().toLocaleString()});
   localStorage.setItem('payments', JSON.stringify(payments));
-  try{ let db=getDB(); if(db){ db.ref('deposits').push({userId:myProfile.id, name:myProfile.name, email:myProfile.email||'', phone:mpesaName, amount:amt, amountKES:amt, coins:coins, mpesaCode:mpesaCode, code:mpesaCode, mpesaMessage:rawCode, status:'pending', createdAt:Date.now()}); db.ref('users/'+myProfile.id).update({name:myProfile.name, email:myProfile.email||'', coins:Number(myProfile.coins||0), gender:'Male'}); } }catch(e){ console.log('deposit push',e); }
+  // PATCH 1 - Do NOT push coins here. Admin approval will set coins via approveDeposit.
+  try{ let db=getDB(); if(db){ db.ref('deposits').push({userId:myProfile.id, name:myProfile.name, email:myProfile.email||'', phone:mpesaName, amount:amt, amountKES:amt, coins:coins, mpesaCode:mpesaCode, code:mpesaCode, mpesaMessage:rawCode, status:'pending', createdAt:Date.now()}); db.ref('users/'+myProfile.id).update({name:myProfile.name, email:myProfile.email||'', gender:'Male'}); } }catch(e){ console.log('deposit push',e); }
   try{ if(typeof payReferralOnFirstPurchase==='function') payReferralOnFirstPurchase(myProfile); }catch(e){}
   closePopup('rechargePopup'); showToast('✅ Recharge submitted - wait for approval');
   renderRecharges();
@@ -675,12 +703,12 @@ function listenAdminMessages(){
     var box=document.getElementById('adminInbox');
     if(box){
       if(!list.length){ box.innerHTML='<p style="font-size:12px;color:#888">No messages from Admin</p>'; }
-      else { box.innerHTML=list.map(function(m){ return '<div style="background:#fff;padding:10px;border-radius:12px;margin:8px 0;color:#222"><b>Admin:</b> '+String(m.text||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+      else { box.innerHTML=list.map(function(m){ var isMe = (m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#fff;padding:10px;border-radius:12px;margin:8px 0;color:#222"><b>'+(isMe?'You':'Admin')+':</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
     }
     var hist=document.getElementById('adminChatHistory');
     if(hist){
       if(!list.length){ hist.innerHTML='<p style="font-size:12px;color:#888">No messages yet</p>'; }
-      else { hist.innerHTML=list.slice(-20).map(function(m){ return '<div style="background:#21262D;padding:10px;border-radius:12px;margin:6px 0;text-align:left"><b>Admin:</b> '+String(m.text||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+      else { hist.innerHTML=list.slice(-20).map(function(m){ var isMe2 = (m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#21262D;padding:10px;border-radius:12px;margin:6px 0;text-align:left"><b>'+(isMe2?'You':'Admin')+':</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
     }
   });
 }
@@ -688,12 +716,19 @@ function sendToAdmin(){
   let msg = document.getElementById('adminMessage').value.trim();
   if(!msg){ showToast('Type a message'); return; }
   try{
-    if(window.PatanishaDB) window.PatanishaDB.ref('adminMessages/'+myProfile.id).push({from:myProfile.name||'User', fromId:myProfile.id, to:'admin', text:msg, message:msg, date:new Date().toLocaleString(), ts:Date.now()});
+    if(window.PatanishaDB){
+      var payload = {from:myProfile.name||'User', fromId:myProfile.id, fromName:myProfile.name||'', to:'admin', text:msg, message:msg, date:new Date().toLocaleString(), ts:Date.now(), status:'unread'};
+      window.PatanishaDB.ref('adminMessages/'+myProfile.id).push(payload);
+      window.PatanishaDB.ref('adminInbox').push(payload);
+      window.PatanishaDB.ref('contactAdmin').push(payload);
+    }
   }catch(e){}
   let arr = JSON.parse(localStorage.getItem('adminMessages')||'[]');
   arr.unshift({from:myProfile.name, fromId:myProfile.id, message:msg, date:new Date().toLocaleString()});
   localStorage.setItem('adminMessages', JSON.stringify(arr));
-  document.getElementById('adminMessage').value=''; closePopup('adminChatPopup'); showToast('✅ Sent to Admin');
+  document.getElementById('adminMessage').value='';
+  showToast('✅ Sent to Admin - wait for reply here');
+  listenAdminMessages();
 }
 function askLogout(){ document.getElementById('logoutConfirm').style.display='flex'; }
 function closeLogoutConfirm(){ document.getElementById('logoutConfirm').style.display='none'; }
@@ -744,6 +779,7 @@ function loadUsersFromFirebase(){
 }
 renderUsers();
 refreshTopHeader();
+listenCoinsAndRecharges();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
