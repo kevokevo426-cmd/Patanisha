@@ -44,8 +44,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padd
 </div></div>
 <div class="card" id="verifyBox"><h3>📸 Female Verification / Register</h3><div class="tabs"><button class="tab active" onclick="switchVerifyTab('pending',this)">Pending</button><button class="tab" onclick="switchVerifyTab('approved',this)">Approved</button><button class="tab" onclick="switchVerifyTab('rejected',this)">Rejected</button><button class="tab" onclick="switchVerifyTab('all',this)">All</button></div><div id="verifyList"><p class="mini">Loading...</p></div></div>
 <div class="card" id="depositBox"><h3>💳 Deposits — <button class="btn btn-b" onclick="loadDeposits(true)">Load</button> <button class="btn btn-r" onclick="deleteAllTx('deposits')">🗑 Delete All Deposits</button></h3><input placeholder="🔍 Search Name / ID / M-Pesa" onkeyup="document.getElementById('depositSearch').value=this.value;renderDeposits()"><input type="hidden" id="depositSearch"><div class="tabs"><button class="tab" onclick="switchDepositTab('pending',this)">Pending</button><button class="tab" onclick="switchDepositTab('approved',this)">Approved</button><button class="tab" onclick="switchDepositTab('rejected',this)">Rejected</button><button class="tab active" onclick="switchDepositTab('all',this)">All</button></div><div id="depositList"><p class="mini">Loading...</p></div><p class="mini">Total Income (Approved): <b id="totalIncome">—</b></p></div>
-<div class="card" id="referralBox"><h3>🎁 Referrals — <button class="btn btn-b" onclick="loadReferralStats(true)">Load</button></h3><div class="tabs"><button class="tab active" onclick="switchRefTab('all',this)">All</button><button class="tab" onclick="switchRefTab('paid',this)">Paid</button><button class="tab" onclick="switchRefTab('unpaid',this)">Unpaid</button><button class="tab" onclick="switchRefTab('leaders',this)">Leaders</button></div><div id="referralList"><p class="mini">Loading...</p></div><p class="mini">Total: <b id="totalReferrals">—</b> • Bonus: <b id="totalBonusPaid">—</b></p></div>
+<div class="card" id="referralBox"><h3>🎁 Referrals — <button class="btn btn-b" onclick="loadReferralStats(true)">Load</button> <button class="btn btn-r" onclick="deleteAllReferrals()">🗑 Delete All Referrals</button></h3><div class="tabs"><button class="tab active" onclick="switchRefTab('all',this)">All</button><button class="tab" onclick="switchRefTab('paid',this)">Paid</button><button class="tab" onclick="switchRefTab('unpaid',this)">Unpaid</button><button class="tab" onclick="switchRefTab('leaders',this)">Leaders</button></div><div id="referralList"><p class="mini">Loading...</p></div><p class="mini">Total: <b id="totalReferrals">—</b> • Bonus: <b id="totalBonusPaid">—</b></p></div>
 <div class="card" id="withdrawBox"><h3>💰 Withdrawals — <button class="btn btn-b" onclick="loadWithdrawalsFirebase(true)">Load</button> <button class="btn btn-r" onclick="deleteAllTx('withdrawals')">🗑 Delete All Withdrawals</button></h3><div id="withdrawList"><p class="mini">Loading...</p></div><p class="mini">Pending: <b id="pendingWithdrawalsCount">—</b></p></div>
+<div class="card" id="adminInboxBox"><h3>💬 Messages from Users — <button class="btn btn-b" onclick="loadAdminInbox()">Load</button></h3><div id="adminInboxList"><p class="mini">Tap Load to see who messaged you. No need to open each user.</p></div></div>
 <div class="card"><h3>💎 Credit Male Accounts — ID Only</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="creditMaleId" placeholder="ID * - e.g. 12345" style="flex:2"><input id="creditMaleCoins" placeholder="Coins * e.g. 500" type="number" style="flex:1"><input id="creditMaleName" placeholder="Name (optional)" style="flex:1"><button class="btn btn-p" onclick="sendCoinsToMale()">📤 Send</button></div><p class="mini">Enter ID + Coins only. Name is optional - we find the user by ID.</p></div>
 <div class="card" id="anchorBox"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h3>👥 Anchor data — <span id="listCount">Hidden</span></h3><p class="mini">Female = Income • Male = Coins • Tap a tab to show users, tap ✕ Exit to hide them.</p></div><button class="btn btn-r" id="exitAnchorBtn" onclick="exitAnchors()" style="display:none">✕ Exit</button></div>
 <div class="toolbar"><input id="anchorSearch" placeholder="🔍 Search Name / ID / Email" onkeyup="onSearch()"><select id="sortSel" onchange="renderAnchors()"><option value="coinsDesc">Sort: Coins High → Low</option><option value="coinsAsc">Sort: Coins Low → High</option><option value="name">Sort: Name A-Z</option><option value="newest">Sort: Newest</option></select><button class="btn btn-b" onclick="downloadCurrent()">⬇ Download Current List</button></div>
@@ -163,7 +164,11 @@ async function loadAdminMsgHistory(uid){
   list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
   var box=$('adminMsgHistory');
   if(!list.length){ box.innerHTML='<p class="mini">No messages yet</p>'; return; }
-  box.innerHTML=list.slice(-20).map(function(m){ return '<div style="background:#FFF7E6;padding:8px;border-radius:10px;margin:6px 0"><b>Admin:</b> ' + esc(m.text||'') + '<div style="font-size:11px;color:#888">' + new Date(m.ts||Date.now()).toLocaleString() + '</div></div>'; }).join('');
+  box.innerHTML=list.slice(-20).map(function(m){
+    var isAdmin = (m.from==='admin' || m.fromId==='admin' || m.from==='Admin');
+    var who = isAdmin ? 'Admin' : ('User ' + esc(m.from||m.fromName||m.fromId||''));
+    return '<div style="background:'+(isAdmin?'#FFF7E6':'#E3F2FD')+';padding:8px;border-radius:10px;margin:6px 0"><b>'+who+':</b> ' + esc(m.text||m.message||'') + '<div style="font-size:11px;color:#888">' + new Date(m.ts||Date.now()).toLocaleString() + '</div></div>';
+  }).join('');
 }
 async function sendAdminMessageToUser(userId, text){
   text=(text||'').trim();
@@ -171,11 +176,50 @@ async function sendAdminMessageToUser(userId, text){
   if(!text) return showAlert('Type a message','error');
   let db=getDB();if(!db) return showAlert('No Firebase','error');
   try{
-    await db.ref('adminMessages/'+userId).push({from:'admin', to:String(userId), text:text, ts:Date.now(), read:false});
+    await db.ref('adminMessages/'+userId).push({from:'admin', fromId:'admin', to:String(userId), text:text, message:text, ts:Date.now(), read:false});
     $('adminMsgText').value='';
     showAlert('✅ Message sent to user','success');
     loadAdminMsgHistory(userId);
   }catch(e){ showAlert(e.message,'error'); }
+}
+async function loadAdminInbox(){
+  let box=$('adminInboxList'); box.innerHTML='Loading...';
+  let snap=await fbOnce('adminMessages');
+  if(!snap){ box.innerHTML='No messages'; return; }
+  let all=[];
+  snap.forEach(function(userSnap){
+    let uid=userSnap.key;
+    userSnap.forEach(function(c){
+      let v=c.val()||{};
+      if(v.from!=='admin' && v.fromId!=='admin'){
+        all.push({uid:uid, key:c.key, from:v.from||v.fromName||uid, text:v.text||v.message||'', ts:v.ts||0});
+      }
+    });
+  });
+  // Also check flat adminInbox / contactAdmin written by new male file
+  try{
+    let s2=await fbOnce('adminInbox');
+    if(s2) s2.forEach(function(c){ let v=c.val()||{}; all.push({uid:v.fromId||v.from||'', key:c.key, from:v.from||v.fromName||'', text:v.text||v.message||'', ts:v.ts||0, flat:true}); });
+  }catch(e){}
+  all.sort((a,b)=>b.ts-a.ts);
+  if(!all.length){ box.innerHTML='<p class="mini">No messages from users yet.</p>'; return; }
+  box.innerHTML = all.slice(0,50).map(function(m){
+    let u = findUserById(m.uid);
+    let name = u ? (u.name||m.uid) : (m.from||m.uid);
+    let safeUid = String(m.uid).replace(/'/g,'');
+    return '<div class="tx"><div><b>'+esc(name)+' • '+esc(m.uid)+'</b><br><small>'+esc(m.text)+'<br>'+new Date(m.ts||Date.now()).toLocaleString()+'</small></div><div style="display:flex;gap:6px"><button class="btn btn-y" onclick="openUserDetail(\''+safeUid+'\')">Open User</button><button class="btn btn-b" onclick="replyFromInbox(\''+safeUid+'\', this)">↩ Reply</button></div><div style="width:100%;display:none" class="replyBox"><div style="display:flex;gap:6px;margin-top:6px"><input placeholder="Reply..." class="replyInput" style="flex:1"><button class="btn btn-g" onclick="sendReplyFromInbox(\''+safeUid+'\', this)">Send</button></div></div></div>';
+  }).join('');
+}
+function replyFromInbox(uid, btn){
+  let box = btn.closest('.tx').querySelector('.replyBox');
+  if(box) box.style.display = box.style.display==='none' ? 'block' : 'none';
+}
+async function sendReplyFromInbox(uid, btn){
+  let inp = btn.closest('.replyBox').querySelector('.replyInput');
+  let txt = (inp.value||'').trim(); if(!txt) return;
+  await sendAdminMessageToUser(uid, txt);
+  inp.value='';
+  loadAdminInbox();
 }
 async function loadDetailHistory(uid,isMaleUser){
   $('detailWithdrawalsWrap').style.display=isMaleUser?'none':'block';
@@ -204,15 +248,15 @@ async function adjustCoinsDetail(){
   let u=_detailUser||C.users.find(x=>String(x.id)===String(_detailId))||{};
   let male=isMale(u);
   let field=male?'coins':'earnings';
-  let snap=await fbOnce('users/'+_detailId+'/'+field);
+  let snap=await fbOnce('users/'+_DetailId+'/'+field);
   let cur=Number((snap&&snap.val())||coinsOf(u)||0);
   let next=cur+amt;
   let upd={}; upd[field]=next; if(!male) upd['coins']=next;
-  await db.ref('users/'+_detailId).update(upd);
+  await db.ref('users/'+_DetailId).update(upd);
   $('detailResetMsg').textContent='✅ '+field+': '+cur+' → '+next;
   _cacheAt=0;await loadUsers(true);if(S.tab)renderAnchors();openUserDetail(_detailId);
 }
-async function resetLoginPassword(){let np=$('detailNewPassword').value.trim();if(!np||np.length<6)return showAlert('Password min 6 chars','error');if(!confirm('Reset password for '+_detailId+' to '+np+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_detailId+'/password').set(np);}catch(e){}$('detailResetMsg').textContent='✅ Password reset to: '+np;showAlert('Password reset','success');}
+async function resetLoginPassword(){let np=$('detailNewPassword').value.trim();if(!np||np.length<6)return showAlert('Password min 6 chars','error');if(!confirm('Reset password for '+_detailId+' to '+np+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_DetailId+'/password').set(np);}catch(e){}$('detailResetMsg').textContent='✅ Password reset to: '+np;showAlert('Password reset','success');}
 async function resetWithdrawalPin(){let pin=$('detailNewPin').value.trim();if(!/^\d{4,6}$/.test(pin))return showAlert('PIN 4-6 digits','error');if(!confirm('Reset PIN for '+_detailId+' to '+pin+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_DetailId+'/withdrawalPin').set(pin);await db.ref('users/'+_DetailId+'/pin').set(pin);}catch(e){}$('detailResetMsg').textContent='✅ PIN reset to: '+pin;showAlert('PIN reset','success');}
 async function toggleBan(id){
   id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error');
@@ -338,7 +382,7 @@ async function loadReferralStats(force){
     let ts=v.ts||v.createdAt||v.time||0;
     if(C.refs.find(r=>String(r.referrerId)===String(referrerId)&&String(r.referredId)===String(referredId))) return;
     if(paid)total+=100;
-    C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts,source:source||''});
+    C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts,source:source||'', _key: String(referrerId)+'_'+String(referredId)});
     if(!C.bonus[referrerId])C.bonus[referrerId]={count:0,coins:0};
     C.bonus[referrerId].count++;if(paid)C.bonus[referrerId].coins+=100;
   }
@@ -378,7 +422,7 @@ function renderReferralList(){
   if(!list.length){ box.innerHTML='<p class="mini">No referrals in '+S.ref+' — total found: '+C.refs.length+'. If you tested a link, check that signup saves referredBy.</p>'; return; }
   box.innerHTML=list.slice(0,50).map(function(r,idx){
     let payBtn = r.paid ? '<span>✅ +100 paid</span>' : '<button class="btn btn-g" onclick="payReferralBonus(this)" data-referrer="'+r.referrerId+'" data-referred="'+r.referredId+'">💰 Pay +100</button>';
-    return '<div class="tx"><b>👤 '+esc(r.name)+' • '+esc(r.referredId)+'</b><span>Referrer: '+esc(r.referrerId)+' • '+(r.paid?'✅ +100':'⏳ NOT YET')+'</span>'+payBtn+'</div>';
+    return '<div class="tx"><b>👤 '+esc(r.name)+' • '+esc(r.referredId)+'</b><span>Referrer: '+esc(r.referrerId)+' • '+(r.paid?'✅ +100':'⏳ NOT YET')+'</span><div style="display:flex;gap:6px">'+payBtn+'<button class="btn btn-gr" onclick="deleteReferral(\''+r.referrerId+'\',\''+r.referredId+'\')">🗑 Delete</button></div></div>';
   }).join('');
 }
 async function payReferralBonus(btn){
@@ -403,6 +447,28 @@ async function payReferralBonus(btn){
     showAlert('✅ +100 paid to '+ (u.name||referrerId),'success');
     _loaded.referral=false; _cacheAt=0; await loadReferralStats(true); await loadUsers(true);
   }catch(e){ showAlert(e.message,'error'); }
+}
+async function deleteReferral(referrerId, referredId){
+  if(!confirm('Delete this referral?\nReferrer: '+referrerId+'\nReferred: '+referredId+'\nThis does NOT take back +100 already paid.')) return;
+  let db=getDB(); if(!db) return;
+  try{
+    await db.ref('referrals/'+referrerId+'/'+referredId).remove();
+    await db.ref('referralBonuses/'+referrerId+'/'+referredId).remove();
+    await db.ref('users/'+referredId+'/referredBy').remove();
+    await db.ref('users/'+referredId+'/referralPaid').remove();
+  }catch(e){}
+  C.refs = C.refs.filter(r=> !(String(r.referrerId)===String(referrerId) && String(r.referredId)===String(referredId)));
+  showAlert('🗑 Referral deleted','success');
+  renderReferralList();
+}
+async function deleteAllReferrals(){
+  if(!confirm('Delete ALL referrals? Cannot be undone. Bonuses already paid will NOT be taken back.')) return;
+  let db=getDB(); if(!db) return;
+  await db.ref('referrals').remove();
+  await db.ref('referralBonuses').remove();
+  C.refs=[]; C.bonus={};
+  showAlert('🗑 All referrals deleted','success');
+  renderReferralList();
 }
 async function loadWithdrawalsFirebase(force){if(_loaded.withdraw&&!force){renderWithdrawals();return;}C.withdrawals=[];let snap=await fbOnce('withdrawals');if(snap)snap.forEach(c=>{let v=c.val()||{}; C.withdrawals.push({key:c.key, userId:v.userId||v.uid||v.id||'', name:v.name||'', coins:v.coins||0, netKES:v.netKES||0, phone:v.phone||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0});});C.withdrawals.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));_loaded.withdraw=true;renderWithdrawals();}
 function renderWithdrawals(){
