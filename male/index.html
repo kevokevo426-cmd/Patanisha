@@ -234,10 +234,11 @@ try{
   }
 }catch(e){ myProfile=null; }
 if(!myProfile){ window.location.href = '../register/index.html'; }
+// ===== GENDER GUARD - MALE PAGE ONLY - FIXED =====
 if(myProfile && String(myProfile.gender||'').toLowerCase().startsWith('female')){
-  try{ localStorage.removeItem('patanisha_myProfile'); }catch(e){}
-  window.location.href = '../register/index.html';
-  throw new Error('Female on male page');
+  try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); }catch(e){}
+  window.location.href = '../index.html';
+  throw new Error('Female on male page - redirect to female page');
 }
 if(myProfile && myProfile.displayId && !myProfile.id) myProfile.id = myProfile.displayId;
 if(myProfile && myProfile.id && !myProfile.displayId) myProfile.displayId = myProfile.id;
@@ -292,6 +293,7 @@ function isOnlineNow(u){
 }
 function syncMyProfileToFirebase(){
   if(!myProfile || !myProfile.id || !window.PatanishaDB) return;
+  if(String(myProfile.gender||'').toLowerCase().startsWith('female')) return;
   try{
     window.PatanishaDB.ref('users/'+myProfile.id).update({
       id: myProfile.id, displayId: myProfile.displayId||myProfile.id, name: myProfile.name||'', email: myProfile.email||'', gender: myProfile.gender||'Male', city: myProfile.city||'', bio: myProfile.bio||'', avatar: getRealAvatar(myProfile)||myProfile.avatar||'', photo: getRealAvatar(myProfile)||myProfile.avatar||'', profilePic: getRealAvatar(myProfile)||myProfile.avatar||'', coins: Number(myProfile.coins||0), welcomeBonusGiven: true, verificationStatus: myProfile.verificationStatus||myProfile.verification||'approved', online: true, lastSeen: Date.now()
