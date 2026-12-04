@@ -408,9 +408,15 @@ function openSocialProfile(u){
   else { users[idx]=u; }
   openBoyProfile(idx);
 }
+// ===== GENDER GUARD - FEMALE PAGE ONLY =====
 let myProfile = null, users = [], currentFilter='all';
 try{ myProfile = JSON.parse(localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'null'); }catch(e){}
 if(!myProfile){ location.href='register/index.html'; }
+if(myProfile && myProfile.gender && String(myProfile.gender).toLowerCase() !== 'female'){
+  try{ localStorage.setItem('patanisha_myProfile_male', JSON.stringify(myProfile)); }catch(e){}
+  location.href='male/index.html';
+  throw new Error('Redirecting male to male page');
+}
 if(!myProfile.referralCode) { myProfile.referralCode = myProfile.displayId || myProfile.id; try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} }
 let myPin = localStorage.getItem('patanisha_pin_'+(myProfile&&myProfile.id))||'';
 function refreshMe(){
@@ -449,6 +455,7 @@ function saveProfile(){
   myProfile.mpesa=document.getElementById('editMpesa').value.trim();
   let pin=document.getElementById('editPin').value.trim();
   if(pin){ if(pin.length<4||pin.length>6){ alert('PIN must be 4-6 digits'); return; } myPin=pin; localStorage.setItem('patanisha_pin_'+myProfile.id, pin); }
+  myProfile.gender='Female';
   localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile));
   localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile));
   if(window.PatanishaDB && myProfile.id){ window.PatanishaDB.ref('users/'+myProfile.id).update({name:myProfile.name,city:myProfile.city,age:myProfile.age,bio:myProfile.bio,mpesa:myProfile.mpesa,photos:myProfile.photos||[],avatar:myProfile.avatar,withdrawalPin:pin||myPin||'',pin:pin||myPin||'',gender:'Female'}); }
@@ -457,11 +464,12 @@ function saveProfile(){
 function syncMyProfileToFirebase(){
   try{
     if(!window.PatanishaDB || !myProfile || !myProfile.id) return;
+    if(String(myProfile.gender||'').toLowerCase() !== 'female') return;
     myProfile.gender='Female';
     window.PatanishaDB.ref('users/'+myProfile.id).update({id:myProfile.id, name:myProfile.name||'', email:myProfile.email||'', city:myProfile.city||'', age:myProfile.age||'', bio:myProfile.bio||'', mpesa:myProfile.mpesa||'', photos:myProfile.photos||[], avatar:myProfile.avatar||'', coins:Number(myProfile.coins||0), gender:'Female', displayId:myProfile.displayId||myProfile.id, verificationStatus:myProfile.verificationStatus||myProfile.verification||'approved', online:true, lastSeen:Date.now()});
   }catch(e){}
 }
-function logout(){ if(confirm('Log out?')){ localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_female'); location.href='register/index.html'; } }
+function logout(){ if(confirm('Log out?')){ localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_female'); localStorage.removeItem('patanisha_myProfile_male'); location.href='register/index.html'; } }
 function showPage(p,btn){
   ['home','income','profile'].forEach(x=>document.getElementById('page-'+x).classList.toggle('hidden', x!==p));
   var _tabs=document.getElementById('homeTabsWrap'); if(_tabs) _tabs.style.display = (p==='home' ? 'block' : 'none');
