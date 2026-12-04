@@ -158,11 +158,17 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
     </div>
   </div>
   <div class="section">
+    <h3>💬 Messages from Admin</h3>
+    <div id="adminInboxFemale" style="max-height:180px;overflow-y:auto"><p style="font-size:12px;color:#888">No messages from Admin</p></div>
+    <button class="btn btn-orange" style="width:100%;margin-top:10px" onclick="openAdminChatFemale()">💬 Contact Admin</button>
+  </div>
+  <div class="section">
     <h3>⚙️ Settings</h3>
     <div style="display:flex;gap:8px">
       <button class="btn btn-grey" style="flex:1" onclick="window.location='about.html#terms'">📄 Terms</button>
       <button class="btn btn-grey" style="flex:1" onclick="window.location='about.html#privacy'">🔒 Privacy</button>
     </div>
+    <button class="btn btn-grey" style="width:100%;margin-top:10px" onclick="openAdminChatFemale()">💬 Contact Admin</button>
     <div id="profileDownloadBox" style="background:linear-gradient(135deg,#FF8C00,#FF5252);border-radius:16px;padding:14px;margin-top:12px;display:flex;gap:12px;align-items:center">
       <img src="logo-192.png" style="width:48px;height:48px;border-radius:12px;object-fit:cover;background:#fff;flex-shrink:0">
       <div style="flex:1;min-width:0;text-align:left">
@@ -231,6 +237,15 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
     <input id="withdrawPin" type="password" inputmode="numeric" placeholder="Enter 4-6 digit PIN">
     <p style="margin:10px 0;color:#888;font-size:13px">1000 Coins = KES 30. Fee: KES 100 = KES 5. Min 5000 Coins.</p>
     <button onclick="submitWithdraw()" style="width:100%;padding:16px;border:none;border-radius:16px;background:#C86BFF;color:#fff;font-size:18px;font-weight:700;cursor:pointer">Submit Request</button>
+  </div>
+</div>
+<div id="adminChatPopupFemale" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;align-items:flex-end;justify-content:center">
+  <div style="width:100%;max-width:650px;background:#fff;border-radius:25px 25px 0 0;padding:20px;max-height:92vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:22px">Contact Admin</b><button onclick="closeAdminChatFemale()" style="border:none;background:none;font-size:30px;cursor:pointer">×</button></div>
+    <p style="font-size:12px;color:#888;margin:6px 0">For withdrawal / account help</p>
+    <div id="adminChatHistoryFemale" style="max-height:180px;overflow-y:auto;margin-bottom:10px"></div>
+    <label>Your Message</label><input id="adminMessageFemale" placeholder="Type message to Admin...">
+    <button class="btn btn-orange" style="width:100%;margin-top:12px" onclick="sendToAdminFemale()">Send to Admin</button>
   </div>
 </div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -333,7 +348,43 @@ function syncFromFirebase(){
     window.PatanishaDB.ref('users/'+myProfile.id+'/withdrawalPin').on('value', function(s){ if(s.val()){ myPin=String(s.val()); try{ localStorage.setItem('patanisha_pin_'+myProfile.id, myPin); }catch(e){} var _p=document.getElementById('editPin'); if(_p) _p.value=myPin; } });
     window.PatanishaDB.ref('users/'+myProfile.id+'/password').on('value', function(s){ if(s.val() && s.val()!==myProfile.password){ myProfile.password=s.val(); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} showToast('🔑 Admin updated your login password'); } });
     window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){ var v=s.val(); if(v!=null && Number(v)!==Number(myProfile.coins||0)){ myProfile.coins=Number(v); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} refreshMe(); } });
+    window.PatanishaDB.ref('users/'+myProfile.id+'/earnings').on('value', function(s){ var v=s.val(); if(v!=null && Number(v)!==Number(myProfile.coins||0)){ myProfile.coins=Number(v); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} refreshMe(); } });
   }catch(e){}
+}
+// ===== ADMIN MESSAGES - FEMALE =====
+function listenAdminMessagesFemale(){
+  if(!myProfile || !window.PatanishaDB) return;
+  window.PatanishaDB.ref('adminMessages/'+myProfile.id).on('value', function(snap){
+    var list=[]; snap.forEach(function(c){ var v=c.val()||{}; list.push(v); });
+    list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+    var box=document.getElementById('adminInboxFemale');
+    if(box){
+      if(!list.length){ box.innerHTML='<p style="font-size:12px;color:#888">No messages from Admin</p>'; }
+      else { box.innerHTML=list.map(function(m){ var isMe=(m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#FFF7E6;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe?'You':'Admin')+':</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+    }
+    var hist=document.getElementById('adminChatHistoryFemale');
+    if(hist){
+      if(!list.length){ hist.innerHTML='<p style="font-size:12px;color:#888">No messages yet</p>'; }
+      else { hist.innerHTML=list.slice(-20).map(function(m){ var isMe2=(m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#f5f5f5;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe2?'You':'Admin')+':</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+    }
+  });
+}
+function openAdminChatFemale(){ document.getElementById('adminChatPopupFemale').style.display='flex'; listenAdminMessagesFemale(); }
+function closeAdminChatFemale(){ document.getElementById('adminChatPopupFemale').style.display='none'; }
+function sendToAdminFemale(){
+  var msg=(document.getElementById('adminMessageFemale').value||'').trim();
+  if(!msg){ showToast('Type a message'); return; }
+  try{
+    if(window.PatanishaDB){
+      var payload={from:myProfile.name||'User', fromId:myProfile.id, fromName:myProfile.name||'', to:'admin', text:msg, message:msg, date:new Date().toLocaleString(), ts:Date.now(), status:'unread'};
+      window.PatanishaDB.ref('adminMessages/'+myProfile.id).push(payload);
+      window.PatanishaDB.ref('adminInbox').push(payload);
+      window.PatanishaDB.ref('contactAdmin').push(payload);
+    }
+  }catch(e){}
+  document.getElementById('adminMessageFemale').value='';
+  showToast('✅ Sent to Admin - wait for reply here');
+  listenAdminMessagesFemale();
 }
 function switchProfileTab(tab){
   document.getElementById('profileViewTab').classList.toggle('hidden', tab!=='view');
@@ -466,7 +517,7 @@ function syncMyProfileToFirebase(){
     if(!window.PatanishaDB || !myProfile || !myProfile.id) return;
     if(String(myProfile.gender||'').toLowerCase() !== 'female') return;
     myProfile.gender='Female';
-    window.PatanishaDB.ref('users/'+myProfile.id).update({id:myProfile.id, name:myProfile.name||'', email:myProfile.email||'', city:myProfile.city||'', age:myProfile.age||'', bio:myProfile.bio||'', mpesa:myProfile.mpesa||'', photos:myProfile.photos||[], avatar:myProfile.avatar||'', coins:Number(myProfile.coins||0), gender:'Female', displayId:myProfile.displayId||myProfile.id, verificationStatus:myProfile.verificationStatus||myProfile.verification||'approved', online:true, lastSeen:Date.now()});
+    window.PatanishaDB.ref('users/'+myProfile.id).update({id:myProfile.id, name:myProfile.name||'', email:myProfile.email||'', city:myProfile.city||'', age:myProfile.age||'', bio:myProfile.bio||'', mpesa:myProfile.mpesa||'', photos:myProfile.photos||[], avatar:myProfile.avatar||'', gender:'Female', displayId:myProfile.displayId||myProfile.id, verificationStatus:myProfile.verificationStatus||myProfile.verification||'approved', online:true, lastSeen:Date.now()});
   }catch(e){}
 }
 function logout(){ if(confirm('Log out?')){ localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_female'); localStorage.removeItem('patanisha_myProfile_male'); location.href='register/index.html'; } }
@@ -646,6 +697,7 @@ refreshMe();
 syncMyProfileToFirebase();
 startPresence();
 syncFromFirebase();
+listenAdminMessagesFemale();
 loadBoys();
 loadFemaleEarnings();
 setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000);
@@ -736,7 +788,7 @@ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls
 (function(){
   function closeAllPopups(){
     var closed = false;
-    var ids = ['boyProfilePopup','withdrawPopup','installPopup'];
+    var ids = ['boyProfilePopup','withdrawPopup','installPopup','adminChatPopupFemale'];
     ids.forEach(function(id){
       var el = document.getElementById(id);
       if(el && el.style.display !== 'none' && el.style.display !== ''){
