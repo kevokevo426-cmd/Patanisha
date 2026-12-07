@@ -91,7 +91,7 @@ label{display:block;margin-top:12px;font-weight:700;font-size:14px}
 </div>
 </div>
 <div id="page-home">
-  <div class="notice">💡 <b>How you earn:</b> Boys pay to chat you. You get coins. <b>1000 coins = KES 30.</b> Withdraw min 5000 coins. Fee: KES 100 = KES 5.</div>
+  <div class="notice">💡 <b>How you earn:</b> Boys pay to chat you. You get coins. <b>1000 coins = KES 30.</b> Withdraw min 5000 coins. Fee: KES 100 = KES 5.<br>💬 Reply = <b>+10 coins</b> • 🎁 Gift = <b>+full gift value instantly</b> (e.g. Heart = +100) • Reply after gift = +10 more.</div>
   <div id="boysList"></div>
   <div id="noBoys" class="section hidden" style="text-align:center;color:#888">No boys yet. Pull to refresh.<br><br><button class="btn btn-orange" onclick="location.reload()">↻ Reload</button></div>
 </div>
@@ -342,13 +342,84 @@ function startPresence(){
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) markOnline(); });
   window.addEventListener('beforeunload', function(){ try{ ref.update({online:false, lastSeen:Date.now()}); }catch(e){} });
 }
+// ===== FIX: coins only ever go UP from Firebase (was downgrading 30 -> 20) =====
 function syncFromFirebase(){
   if(!myProfile || !window.PatanishaDB) return;
   try{
     window.PatanishaDB.ref('users/'+myProfile.id+'/withdrawalPin').on('value', function(s){ if(s.val()){ myPin=String(s.val()); try{ localStorage.setItem('patanisha_pin_'+myProfile.id, myPin); }catch(e){} var _p=document.getElementById('editPin'); if(_p) _p.value=myPin; } });
     window.PatanishaDB.ref('users/'+myProfile.id+'/password').on('value', function(s){ if(s.val() && s.val()!==myProfile.password){ myProfile.password=s.val(); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} showToast('🔑 Admin updated your login password'); } });
-    window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){ var v=s.val(); if(v!=null && Number(v)!==Number(myProfile.coins||0)){ myProfile.coins=Number(v); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} refreshMe(); } });
-    window.PatanishaDB.ref('users/'+myProfile.id+'/earnings').on('value', function(s){ var v=s.val(); if(v!=null && Number(v)!==Number(myProfile.coins||0)){ myProfile.coins=Number(v); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} refreshMe(); } });
+    window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){ var v=s.val(); if(v!=null && Number(v)>Number(myProfile.coins||0)){ myProfile.coins=Number(v); try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){} refreshMe(); } });
+    // NOTE: removed earnings->coins overwrite - earnings is history, not balance
+  }catch(e){}
+}
+// ===== FIX: SINGLE source of truth for earning - Reply +10, Gift +full value =====
+function creditLadyCoins(amount, reason, dedupeKey){
+  amount=Number(amount||0); if(!amount||!myProfile||!window.PatanishaDB) return false;
+  if(dedupeKey){
+    try{
+      var seen=JSON.parse(localStorage.getItem('patanisha_credited_gifts')||'[]');
+      if(seen.indexOf(dedupeKey)>=0) return false;
+      seen.push(dedupeKey); if(seen.length>300) seen=seen.slice(-300);
+      localStorage.setItem('patanisha_credited_gifts', JSON.stringify(seen));
+    }catch(e){}
+  }
+  var entry={amount:amount, coins:amount, earned:amount, reason:reason||'Chat reply', type:reason||'Chat reply', ts:Date.now(), date:new Date().toLocaleString(), from:'chat'};
+  try{
+    window.PatanishaDB.ref('users/'+myProfile.id+'/coins').transaction(function(cur){ return (Number(cur||0)+amount); });
+    window.PatanishaDB.ref('earnings/'+myProfile.id).push(entry);
+    window.PatanishaDB.ref('coinHistory/'+myProfile.id).push(entry);
+    window.PatanishaDB.ref('users/'+myProfile.id+'/coinHistory').push(entry);
+  }catch(e){}
+  myProfile.coins=Number(myProfile.coins||0)+amount;
+  try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){}
+  refreshMe(); loadFemaleEarnings();
+  return true;
+}
+window.creditLadyCoins=creditLadyCoins;
+// Called by chat-manager/female.js when a gift arrives - do NOT also credit on reply
+function onGiftReceived(msg){
+  if(!msg) return;
+  var giftVal=Number(msg.giftCoins||msg.giftValue||msg.coins||msg.value||100);
+  var giftName=msg.giftName||msg.gift||msg.giftType||'Heart';
+  var key='gift_'+(msg.id||msg.key||msg.ts||JSON.stringify(msg).slice(0,80));
+  var credited=creditLadyCoins(giftVal, 'Gift - '+giftName, key);
+  if(credited) showToast('🎁 You got +'+giftVal+' coins gift! Reply to get +10 more');
+  else showToast('🎁 Gift +'+giftVal+' already added • Reply to get +10 more');
+}
+window.onGiftReceived=onGiftReceived;
+// ===== FIX: Auto-credit gifts chat-manager missed (scans chats/messages once) =====
+var _giftAutoStarted=false;
+function startGiftAutoCredit(){
+  if(_giftAutoStarted||!myProfile||!window.PatanishaDB) return; _giftAutoStarted=true;
+  function scanMsg(chatKey, msgKey, m){
+    if(!m||typeof m!=='object') return;
+    var isGift=!!(m.gift||m.giftName||m.giftType||m.isGift||m.type==='gift');
+    if(!isGift) return;
+    var toId=m.toId||m.receiverId||m.to||'';
+    var fromId=m.fromId||m.senderId||m.from||'';
+    if(toId && String(toId)!==String(myProfile.id)) return;
+    if(fromId && String(fromId)===String(myProfile.id)) return;
+    // If chat key contains my id, assume it's for me even if toId missing
+    if(!toId && chatKey && String(chatKey).indexOf(String(myProfile.id))<0) return;
+    var giftVal=Number(m.giftCoins||m.giftValue||m.coins||m.value||100);
+    var giftName=m.giftName||m.gift||m.giftType||'Heart';
+    var key='gift_'+(m.id||msgKey||m.ts||'');
+    var credited=creditLadyCoins(giftVal, 'Gift - '+giftName, key);
+    if(credited) showToast('🎁 Missed gift fixed: +'+giftVal+' coins');
+  }
+  try{
+    window.PatanishaDB.ref('chats').once('value').then(function(snap){
+      snap.forEach(function(chatSnap){
+        var chatKey=chatSnap.key; var chatVal=chatSnap.val()||{};
+        // shape 1: chats/{chatId}/messages/{msgId}
+        if(chatVal.messages && typeof chatVal.messages==='object'){ Object.keys(chatVal.messages).forEach(function(k){ scanMsg(chatKey,k,chatVal.messages[k]); }); }
+        // shape 2: chats/{chatId}/{msgId}
+        else if(typeof chatVal==='object'){ Object.keys(chatVal).forEach(function(k){ var v=chatVal[k]; if(v&&typeof v==='object') scanMsg(chatKey,k,v); }); }
+      });
+    }).catch(function(){});
+    window.PatanishaDB.ref('messages').once('value').then(function(snap){
+      snap.forEach(function(chatSnap){ var chatVal=chatSnap.val()||{}; if(chatVal&&typeof chatVal==='object'){ Object.keys(chatVal).forEach(function(k){ scanMsg(chatSnap.key,k,chatVal[k]); }); } });
+    }).catch(function(){});
   }catch(e){}
 }
 // ===== ADMIN MESSAGES - FEMALE =====
@@ -647,15 +718,25 @@ function renderBoys(){
       + '</div>';
   }).join('');
 }
+// ===== FIX: Earnings reads ALL places + shows Balance if history missing =====
 function loadFemaleEarnings(){
   if(!myProfile || !window.PatanishaDB) return Promise.resolve();
-  var paths=['earnings/'+myProfile.id, 'coinHistory/'+myProfile.id, 'income/'+myProfile.id];
-  return Promise.all(paths.map(function(p){ return window.PatanishaDB.ref(p).once('value').then(function(s){ var a=[]; s.forEach(function(c){ var v=c.val()||{}; v.ts=v.ts||v.createdAt||v.date||0; if(typeof v.ts==='string') v.ts=Date.parse(v.ts)||0; v.amount=v.amount||v.coins||v.earned||0; v.reason=v.reason||v.type||'Chat'; a.push(v); }); return a; }).catch(function(){ return []; }); })).then(function(groups){
+  var paths=['earnings/'+myProfile.id, 'coinHistory/'+myProfile.id, 'income/'+myProfile.id, 'users/'+myProfile.id+'/coinHistory', 'users/'+myProfile.id+'/earningsList', 'users/'+myProfile.id+'/earnings'];
+  return Promise.all(paths.map(function(p){ return window.PatanishaDB.ref(p).once('value').then(function(s){
+    var v=s.val(); if(v==null) return [];
+    if(typeof v==='number') return [{amount:v, reason:'Balance', ts:Date.now()}];
+    if(Array.isArray(v)) return v;
+    var a=[]; s.forEach(function(c){ var vv=c.val()||{}; vv.ts=vv.ts||vv.createdAt||vv.date||0; if(typeof vv.ts==='string') vv.ts=Date.parse(vv.ts)||0; vv.amount=vv.amount||vv.coins||vv.earned||0; vv.reason=vv.reason||vv.type||'Chat'; a.push(vv); }); return a;
+  }).catch(function(){ return []; }); })).then(function(groups){
     var all=[].concat.apply([], groups);
     if(!all.length && myProfile.income && myProfile.income.length) all=myProfile.income;
     all.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
     var box=document.getElementById('incomeList'); if(!box) return;
-    if(!all.length){ box.innerHTML='<p style="color:#888;font-size:13px">No earnings yet. Chat with boys to earn.</p>'; return; }
+    if(!all.length){
+      var bal=Number(myProfile.coins||0);
+      if(bal>0){ box.innerHTML='<div class="row"><span>Chat replies • Total earned</span><b>+'+bal+' coins = KES '+coinsToKES(bal).toFixed(2)+'</b></div><p style="font-size:12px;color:#888;margin-top:8px">History was not saved by old chat version - fixed from now. New replies will show one-by-one below.</p>'; return; }
+      box.innerHTML='<p style="color:#888;font-size:13px">No earnings yet. Chat with boys to earn.</p>'; return;
+    }
     box.innerHTML=all.slice(0,50).map(function(x){ return '<div class="row"><span>'+(x.reason||'Chat')+' • '+new Date(x.ts||Date.now()).toLocaleDateString()+'</span><b>+'+(x.amount||0)+' coins = KES '+coinsToKES(x.amount||0).toFixed(2)+'</b></div>'; }).join('');
   });
 }
@@ -700,6 +781,7 @@ syncFromFirebase();
 listenAdminMessagesFemale();
 loadBoys();
 loadFemaleEarnings();
+startGiftAutoCredit();
 setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000);
 </script>
 <div id="installPopup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:999999;align-items:flex-end;justify-content:center">
