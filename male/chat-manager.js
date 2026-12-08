@@ -8,7 +8,7 @@
 // NEW: ESCROW - Male pays -> HELD in pendingEarnings/{ladyId} 60 min. Lady earns ONLY on reply.
 //      No reply in 60 min -> REFUNDED to male.
 // NEW: Call events - Missed / Rejected / Insufficient / Ended - deduped, saved to chat + Call Log popup
-// v1010: Coins NOT diamonds, Gifts vary 20-5000, markChatAsRead + Ticks + Earn line, FREE msg hides earn line
+// v1011: Coins NOT diamonds, Gifts vary 20-5000, markChatAsRead + Ticks, NO earn line on Male, Global Top Popup
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(aId,bId){ return [String(aId),String(bId)].sort().join('_'); }
 function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
@@ -75,6 +75,40 @@ function refundCoins(amount, reason){
   let hc=document.getElementById('chatHeaderCoins'); if(hc) hc.textContent='🪙 '+(myProfile.coins||0);
   if(typeof syncTopCoins === 'function') syncTopCoins();
 }
+// ===== GLOBAL TOP POPUP - works anywhere, not just chats =====
+function showTopPopup(text, bg){
+  var old=document.getElementById('globalTopPopup');
+  if(old) old.remove();
+  var d=document.createElement('div'); d.id='globalTopPopup';
+  d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999999;background:'+(bg||'#25D366')+';color:#fff;padding:14px 16px;text-align:center;font-weight:800;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.3);cursor:pointer';
+  d.textContent=text;
+  d.onclick=function(){ d.remove(); };
+  document.body.appendChild(d);
+  setTimeout(function(){ if(d.parentNode) d.remove(); }, 8000);
+}
+window.showTopPopup=showTopPopup;
+function _listenGlobalNotifs(){
+  var db=getDB(); if(!db||!myProfile||!myProfile.id) return;
+  if(window._globalNotifsOn) return; window._globalNotifsOn=true;
+  try{
+    db.ref('refundNotifications/'+myProfile.id).on('child_added', function(snap){
+      var v=snap.val()||{};
+      if(v._seen) return;
+      db.ref('refundNotifications/'+myProfile.id+'/'+snap.key+'/_seen').set(1).catch(function(){});
+      if(v.type==='refund'){
+        showTopPopup('⏰ '+(v.toName||'She')+" didn't reply, your "+v.amount+" coins is back 💰", '#FF9800');
+      }
+    });
+    db.ref('missedCalls/'+myProfile.id).on('child_added', function(snap){
+      var v=snap.val()||{};
+      if(document.getElementById('callScreen')||document.getElementById('chatPopup')) return;
+      if(v._topShown) return;
+      db.ref('missedCalls/'+myProfile.id+'/'+snap.key+'/_topShown').set(1).catch(function(){});
+      showTopPopup('📞 Missed '+(v.type==='video'?'Video':'Voice')+' Call from '+(v.fromName||'Someone'), '#2196F3');
+    });
+  }catch(e){}
+}
+window._listenGlobalNotifs=_listenGlobalNotifs;
 async function createPendingEarning(toUser, amount, reason){
   try{
     const db=getDB(); if(!db || !toUser || !toUser.id || !amount) return null;
@@ -82,20 +116,19 @@ async function createPendingEarning(toUser, amount, reason){
     const ref=db.ref('pendingEarnings/'+toUser.id).push();
     const expiresAt=Date.now()+ESCROW_MS;
     await ref.set({fromId:myProfile.id,fromName:myProfile.name,toId:toUser.id,chatId:chatId,amount:Number(amount),reason:reason,status:'pending',ts:Date.now(),expiresAt:expiresAt});
-    setTimeout(function(){ refundExpiredPending(toUser, ref.key, amount, reason); }, ESCROW_MS + 5000);
+    // M3: NO setTimeout refund here. Female is sole refunder - prevents double-pay.
     return ref.key;
   }catch(e){ return null; }
 }
 async function refundExpiredPending(toUser, pendingKey, amount, reason){
+  // Fallback only - normally Female refunds. Kept for safety, never double-pays because it checks status==='pending'.
   try{
     const db=getDB(); if(!db || !toUser) return;
     const snap=await db.ref('pendingEarnings/'+toUser.id+'/'+pendingKey).once('value');
     const v=snap.val(); if(!v || v.status!=='pending') return;
     await db.ref('pendingEarnings/'+toUser.id+'/'+pendingKey+'/status').set('refunded');
     refundCoins(Number(amount)||0, 'Refund - no reply: '+(reason||'Chat'));
-    const chatId=getChatId(myProfile.id, toUser.id);
-    const rKey=('escrow_refund_'+myProfile.id+'_'+toUser.id+'_'+pendingKey).replace(/[.$#\[\]\/]/g,'_');
-    await db.ref('chats/'+chatId+'/messages/'+rKey).set({fromId:'system',from:'System',toId:toUser.id,text:'⏳ Delayed reply - '+(Number(amount)||0)+' coins refunded to you',type:'call-event',callType:'escrow',callStatus:'ended',seconds:0,ts:Date.now(),time:new Date().toLocaleTimeString(),callId:rKey});
+    // M2: DELETED - no system message to shared chats/.../messages. Boy gets toast + top popup only.
     if(typeof showToast!=='undefined') showToast('⏳ '+(Number(amount)||0)+' coins refunded - '+toUser.name+' did not reply in 60 min');
   }catch(e){}
 }
@@ -617,13 +650,7 @@ const ChatManager = {
       }
       return true;
     });
-    function earnStateFor(myMsg, myIndex){
-      for(var i=myIndex+1;i<msgs.length;i++){
-        if(msgs[i].fromId!==myProfile.id && msgs[i].type!=='call-event') return 'replied';
-      }
-      if(Date.now() - (myMsg.ts||0) > 60*60*1000) return 'timeout';
-      return 'pending';
-    }
+    // M1: DELETED earnStateFor + earnHtml. Male NEVER sees She replied / Held / Refunded.
     box.innerHTML=msgs.map(function(m, idx){
       if(m.type==='missed' || m.type==='call-event'){
         var st=m.callStatus||m.status||'missed';
@@ -634,17 +661,6 @@ const ChatManager = {
       let mine=(m.fromId===myProfile.id);
       let inner=m.type==='photo'?'<div style="position:relative;display:inline-block;max-width:200px"><img src="'+m.photo+'" draggable="false" style="max-width:200px;border-radius:10px;pointer-events:none;user-select:none"><div style="position:absolute;inset:0;background:transparent;z-index:2"></div><div style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:8px">🔒 Private</div></div>':m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;');
       let earnHtml='';
-      if(mine && m.type!=='call-event'){
-        var amt = Number(m.cost||0);
-        var isFree = (m.cost===0);
-        if(!isFree){
-          var st2 = earnStateFor(m, idx);
-          var showAmt = amt>0 ? amt : 10;
-          if(st2==='replied') earnHtml='<div style="font-size:13px;color:#FFD700;font-weight:700;margin-top:6px;border-top:1px solid #444;padding-top:6px">She replied, she got '+showAmt+' coins 🪙</div>';
-          else if(st2==='timeout') earnHtml='<div style="font-size:13px;color:#FFD700;font-weight:700;margin-top:6px;border-top:1px solid #444;padding-top:6px">Timeout, refunded '+showAmt+' coins 🪙</div>';
-          else earnHtml='<div style="font-size:13px;color:#FFD700;font-weight:700;margin-top:6px;border-top:1px solid #444;padding-top:6px">Held '+showAmt+' coins 🪙 - waiting reply</div>';
-        }
-      }
       let tickHtml='';
       if(mine){
         if(m.status==='read') tickHtml='<span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#111;color:#FFD700;font-size:13px;font-weight:900;margin-right:6px;flex-shrink:0">✔</span>';
@@ -782,7 +798,7 @@ const ChatManager = {
     };
     reader.readAsDataURL(file);
   },
-  sendPhoto(toUser, photoData){
+  async sendPhoto(toUser, photoData){
     if(!myProfile) return false;
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
@@ -791,7 +807,7 @@ const ChatManager = {
     if(cost>0){
       if((myProfile.coins||0) < cost){ showToast('⚠️ Not enough coins - Top up (10 coins)'); return false; }
       deductCoins(cost, 'Photo to '+toUser.name, toUser);
-      createPendingEarning(toUser, cost, 'Photo reply');
+      await createPendingEarning(toUser, cost, 'Photo reply');
     }
     let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'photo',photo:photoData,text:'📷 Photo',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',cost:cost};
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
@@ -835,7 +851,7 @@ const ChatManager = {
     if(!audioBlob||audioBlob.size===0){showToast('No voice recording captured.');return;}
     let reader=new FileReader(); reader.onload=e=>{ this.sendVoiceMessage(this.currentChatUser, e.target.result); }; reader.readAsDataURL(audioBlob);
   },
-  sendVoiceMessage(toUser,audioData){
+  async sendVoiceMessage(toUser,audioData){
     if(typeof myProfile==='undefined'||!myProfile) return false;
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
@@ -844,7 +860,7 @@ const ChatManager = {
     if(cost>0){
       if((myProfile.coins||0) < cost){ showToast('⚠️ Not enough coins - Top up (10 coins)'); return false; }
       deductCoins(cost, 'Voice to '+toUser.name, toUser);
-      createPendingEarning(toUser, cost, 'Voice reply');
+      await createPendingEarning(toUser, cost, 'Voice reply');
     }
     let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'voice',audio:audioData,text:'🎤 Voice',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',cost:cost};
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
@@ -902,10 +918,11 @@ window.sendFriendRequestInChat = sendFriendRequestInChat;
 window.createPendingEarning = createPendingEarning;
 try{ _listenForIncomingCalls(); }catch(e){}
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
+try{ setTimeout(function(){ if(typeof _listenGlobalNotifs==='function') _listenGlobalNotifs(); }, 1500); }catch(e){}
 (function(){
   function closeTopPopups(){
     var closed = false;
-    ['giftPanelPopup','missedPopup','voiceRecBar'].forEach(function(id){
+    ['giftPanelPopup','missedPopup','voiceRecBar','globalTopPopup'].forEach(function(id){
       var el = document.getElementById(id);
       if(el){ el.remove(); closed = true; }
     });
