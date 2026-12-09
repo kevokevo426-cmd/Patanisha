@@ -234,7 +234,6 @@ try{
   }
 }catch(e){ myProfile=null; }
 if(!myProfile){ window.location.href = '../register/index.html'; }
-// ===== GENDER GUARD - MALE PAGE ONLY - FIXED =====
 if(myProfile && String(myProfile.gender||'').toLowerCase().startsWith('female')){
   try{ localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); }catch(e){}
   window.location.href = '../index.html';
@@ -291,7 +290,6 @@ function isOnlineNow(u){
   var ls = u.lastSeen || u.onlineAt || u.lastActive || u.lastTs || 0;
   return ls && (Date.now() - Number(ls) < 10*60*1000);
 }
-// PATCH 1 - DO NOT overwrite coins. Admin / Firebase is source of truth.
 function syncMyProfileToFirebase(){
   if(!myProfile || !myProfile.id || !window.PatanishaDB) return;
   if(String(myProfile.gender||'').toLowerCase().startsWith('female')) return;
@@ -340,18 +338,19 @@ function syncTopCoins(){
 }
 window.syncTopCoins = syncTopCoins;
 setInterval(function(){ try{ syncTopCoins(); }catch(e){} }, 2000);
-// PATCH 2 - Listen for Admin approval. Coins + recharge status from Firebase.
+// PATCH 2 - Listen for Admin approval. Coins + recharge status from Firebase. v1012: toast only on increase
 function listenCoinsAndRecharges(){
   if(!myProfile || !window.PatanishaDB) return;
   window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){
     var v = s.val();
     if(v!=null && Number(v)!==Number(myProfile.coins||0)){
+      var old = Number(myProfile.coins||0);
       myProfile.coins = Number(v);
       saveMyProfile();
       syncTopCoins();
       if(typeof refreshTopHeader==='function') refreshTopHeader();
       if(document.getElementById('coinsPopup') && document.getElementById('coinsPopup').style.display==='block' && typeof openCoinsPage==='function') openCoinsPage();
-      showToast('✅ Coins updated: '+v+' 🪙');
+      if(Number(v) > old) showToast('✅ Coins updated: '+v+' 🪙');
     }
   });
   window.PatanishaDB.ref('deposits').orderByChild('userId').equalTo(myProfile.id).on('value', function(snap){
@@ -466,7 +465,7 @@ function openPhotoViewer(photos, startIdx){
     var border = (ti===idx ? '3px solid #2196F3' : '2px solid #333');
     thumbs += '<img src="'+tp+'" onclick="photoViewerGo('+ti+')" style="width:50px;height:50px;object-fit:cover;border-radius:8px;border:'+border+';cursor:pointer">';
   }
-  let html='<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column">'
+let html='<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column">'
     + '<div style="display:flex;justify-content:space-between;align-items:center;padding:12px;color:#fff">'
     + '<button onclick="document.getElementById(\'photoViewer\').remove()" style="background:#333;color:#fff;border:none;padding:10px 16px;border-radius:20px;font-weight:700;cursor:pointer">← Back</button>'
     + '<b id="pvCount">'+(idx+1)+' / '+photos.length+'</b><span style="width:70px"></span>'
@@ -660,7 +659,6 @@ function submitRecharge(){
   let payments = JSON.parse(localStorage.getItem('payments')||'[]');
   payments.unshift({userId:myProfile.id, email:myProfile.email||'', txCode:mpesaCode, mpesaName:mpesaName, mpesaMessage:rawCode, amount:amt, coins:coins, status:'pending', createdAt:new Date().toLocaleString()});
   localStorage.setItem('payments', JSON.stringify(payments));
-  // PATCH 1 - Do NOT push coins here. Admin approval will set coins via approveDeposit.
   try{ let db=getDB(); if(db){ db.ref('deposits').push({userId:myProfile.id, name:myProfile.name, email:myProfile.email||'', phone:mpesaName, amount:amt, amountKES:amt, coins:coins, mpesaCode:mpesaCode, code:mpesaCode, mpesaMessage:rawCode, status:'pending', createdAt:Date.now()}); db.ref('users/'+myProfile.id).update({name:myProfile.name, email:myProfile.email||'', gender:'Male'}); } }catch(e){ console.log('deposit push',e); }
   try{ if(typeof payReferralOnFirstPurchase==='function') payReferralOnFirstPurchase(myProfile); }catch(e){}
   closePopup('rechargePopup'); showToast('✅ Recharge submitted - wait for approval');
@@ -783,7 +781,7 @@ listenCoinsAndRecharges();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1011"></script>
+<script src="chat-manager.js?v=1012"></script>
 <script>
 loadUsersFromFirebase();
 if(typeof startPresence==='function') startPresence();
