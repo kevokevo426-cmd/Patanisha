@@ -338,7 +338,7 @@ function syncTopCoins(){
 }
 window.syncTopCoins = syncTopCoins;
 setInterval(function(){ try{ syncTopCoins(); }catch(e){} }, 2000);
-// PATCH 2 - Listen for Admin approval. Coins + recharge status from Firebase. v1012: toast only on increase
+// v1013: toast only on increase
 function listenCoinsAndRecharges(){
   if(!myProfile || !window.PatanishaDB) return;
   window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){
@@ -777,11 +777,22 @@ function loadUsersFromFirebase(){
 }
 renderUsers();
 refreshTopHeader();
+// v1013: push local coins FIRST, so listener doesn't restore stale higher Firebase value
+try{
+  var _db2 = window.PatanishaDB;
+  if(_db2 && myProfile && myProfile.id){
+    _db2.ref('users/'+myProfile.id+'/coins').once('value').then(function(s){
+      var fb = Number(s.val()||0);
+      var local = Number(myProfile.coins||0);
+      if(local < fb){ _db2.ref('users/'+myProfile.id+'/coins').set(local); }
+    });
+  }
+}catch(e){}
 listenCoinsAndRecharges();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1012"></script>
+<script src="chat-manager.js?v=1013"></script>
 <script>
 loadUsersFromFirebase();
 if(typeof startPresence==='function') startPresence();
