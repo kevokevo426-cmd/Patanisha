@@ -1,14 +1,6 @@
 // ===== male/chat-manager.js - MALE PAID - HD VIDEO 720p + RINGTONE + AUTO-CUT <50 + VOICE RECORDER =====
-// Male: 1st message FREE, then 10 coins/msg, Voice 50/min, Video 100/min
-// RULE: Lady calls Man = MAN PAYS. If man <50 coins, incoming call is auto-rejected with "insufficient_coins"
-// FIX: Inbox NEVER waits for Firebase. Shows instantly.
-// FIX: Inbox ALSO discovers chats from Firebase - even if never talked on THIS phone
-// FIX: End call removes ALL #callScreen elements, stops tracks + ringtone
-// FIX: Chat header CLEAN - only Back, Photo, Name, Coins, Follow, Block on top. All other buttons at bottom.
-// NEW: ESCROW - Male pays -> HELD in pendingEarnings/{ladyId} 60 min. Lady earns ONLY on reply.
-//      No reply in 60 min -> REFUNDED to male.
-// NEW: Call events - Missed / Rejected / Insufficient / Ended - deduped, saved to chat + Call Log popup
-// v1011: Coins NOT diamonds, Gifts vary 20-5000, markChatAsRead + Ticks, NO earn line on Male, Global Top Popup
+// v1013: ONLY 3 fixes - 1) _listenForIncomingCalls filters by id+displayId (Male->Female calls work) 2) _startCallBilling always on Male even when Female calls 3) deductCoins writes to Firebase (no free coins)
+// Everything else = v1012
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(aId,bId){ return [String(aId),String(bId)].sort().join('_'); }
 function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
@@ -60,6 +52,7 @@ function deductCoins(amount, reason, toUser){
   if(!myProfile.usage) myProfile.usage=[];
   myProfile.usage.unshift({coins:amount, reason:reason||'Chat', to:toUser?toUser.name:'', date:new Date().toLocaleString()});
   saveMyProfileMale();
+  try{ var db=getDB(); if(db && myProfile.id) db.ref('users/'+myProfile.id+'/coins').set(myProfile.coins); }catch(e){}
   let el=document.getElementById('meCoins'); if(el) el.innerText=myProfile.coins;
   let hc=document.getElementById('chatHeaderCoins'); if(hc) hc.textContent='🪙 '+(myProfile.coins||0);
   if(typeof syncTopCoins === 'function') syncTopCoins();
@@ -71,11 +64,11 @@ function refundCoins(amount, reason){
   if(!myProfile.usage) myProfile.usage=[];
   myProfile.usage.unshift({coins:amount, reason:reason||'Refund', date:new Date().toLocaleString()});
   saveMyProfileMale();
+  try{ var db=getDB(); if(db && myProfile.id) db.ref('users/'+myProfile.id+'/coins').set(myProfile.coins); }catch(e){}
   let el=document.getElementById('meCoins'); if(el) el.innerText=myProfile.coins;
   let hc=document.getElementById('chatHeaderCoins'); if(hc) hc.textContent='🪙 '+(myProfile.coins||0);
   if(typeof syncTopCoins === 'function') syncTopCoins();
 }
-// ===== GLOBAL TOP POPUP - works anywhere, not just chats =====
 function showTopPopup(text, bg){
   var old=document.getElementById('globalTopPopup');
   if(old) old.remove();
@@ -116,19 +109,16 @@ async function createPendingEarning(toUser, amount, reason){
     const ref=db.ref('pendingEarnings/'+toUser.id).push();
     const expiresAt=Date.now()+ESCROW_MS;
     await ref.set({fromId:myProfile.id,fromName:myProfile.name,toId:toUser.id,chatId:chatId,amount:Number(amount),reason:reason,status:'pending',ts:Date.now(),expiresAt:expiresAt});
-    // M3: NO setTimeout refund here. Female is sole refunder - prevents double-pay.
     return ref.key;
   }catch(e){ return null; }
 }
 async function refundExpiredPending(toUser, pendingKey, amount, reason){
-  // Fallback only - normally Female refunds. Kept for safety, never double-pays because it checks status==='pending'.
   try{
     const db=getDB(); if(!db || !toUser) return;
     const snap=await db.ref('pendingEarnings/'+toUser.id+'/'+pendingKey).once('value');
     const v=snap.val(); if(!v || v.status!=='pending') return;
     await db.ref('pendingEarnings/'+toUser.id+'/'+pendingKey+'/status').set('refunded');
     refundCoins(Number(amount)||0, 'Refund - no reply: '+(reason||'Chat'));
-    // M2: DELETED - no system message to shared chats/.../messages. Boy gets toast + top popup only.
     if(typeof showToast!=='undefined') showToast('⏳ '+(Number(amount)||0)+' coins refunded - '+toUser.name+' did not reply in 60 min');
   }catch(e){}
 }
@@ -382,6 +372,7 @@ function _cleanupCall(){
   window._activeCallIdForEvent = _currentCallId;
   _currentCallId=null; _callConnected=false; _callAnswered=false; _billingStarted=false;
 }
+// v1013 FIX: Male always pays, even when Female called. Don't depend on currentChatUser (can be null on incoming).
 function _startCallBilling(){
   if(_billingStarted) return; _billingStarted=true;
   _callSeconds=0;
@@ -391,9 +382,10 @@ function _startCallBilling(){
     let ct=document.getElementById('callCoinText'); if(ct) ct.textContent='Coins: '+(myProfile?myProfile.coins||0:0)+' 🪙 • '+formatCallTime(_callSeconds);
     if(_callSeconds % 60 === 0){
       let cost = _currentCallType==='video' ? VIDEO_COST_PER_MIN : VOICE_COST_PER_MIN;
-      if(!deductCoins(cost, (_currentCallType==='video'?'Video Call':'Voice Call'), ChatManager.currentChatUser)){
+      var other = (window.ChatManager && ChatManager.currentChatUser) || {id:'', name:''};
+      if(!deductCoins(cost, (_currentCallType==='video'?'Video Call':'Voice Call'), other)){
         if(typeof showToast!=='undefined') showToast('⚠️ Low coins - call ended');
-        if(!_callEventRecorded){ _callEventRecorded=true; window._activeCallIdForEvent=_currentCallId; recordCallEvent(ChatManager.currentChatUser||{id:'',name:''}, _currentCallType, 'insufficient', _callSeconds); }
+        if(!_callEventRecorded){ _callEventRecorded=true; window._activeCallIdForEvent=_currentCallId; recordCallEvent(other, _currentCallType, 'insufficient', _callSeconds); }
         ChatManager.endCall();
       }
     }
@@ -417,7 +409,8 @@ async function _startRealCall(user, type){
   _peerConn.ontrack=e=>{ _stopRingtone(); _callConnected=true; _callAnswered=true; const rv=document.getElementById('remoteVideo'); if(rv){ rv.srcObject=e.streams[0]; rv.style.display='block'; } const st=document.getElementById('callStatusText'); if(st) st.textContent='✅ Connected'; _startCallBilling(); };
   _peerConn.onicecandidate=e=>{ if(e.candidate) db.ref('calls/'+_currentCallId+'/callerCandidates').push(e.candidate.toJSON()); };
   const offer=await _peerConn.createOffer(); await _peerConn.setLocalDescription(offer);
-  await db.ref('calls/'+_currentCallId).set({from:myProfile.id,to:user.id,fromName:myProfile.name,fromAvatar:myProfile.avatar||'',type,offer:{type:offer.type,sdp:offer.sdp},status:'ringing',createdAt:Date.now()});
+  // v1013 FIX: store both id + displayId so callee can match either
+  await db.ref('calls/'+_currentCallId).set({from:myProfile.id, fromDisplayId:myProfile.displayId||myProfile.id, to:user.id, toDisplayId:user.displayId||user.id, fromName:myProfile.name,fromAvatar:myProfile.avatar||'',type,offer:{type:offer.type,sdp:offer.sdp},status:'ringing',createdAt:Date.now()});
   var _thisCallId=_currentCallId;
   setTimeout(async function(){
     if(_thisCallId!==window._activeCallIdForEvent) return;
@@ -453,13 +446,18 @@ async function _startRealCall(user, type){
   });
   return true;
 }
+// v1013 FIX: listen to all calls, filter by id OR displayId in JS. Old .equalTo(myProfile.id) missed calls when displayId != id.
 function _listenForIncomingCalls(){
   if(_callListening) return; _callListening=true;
   const db=_callDB(); if(!db||!myProfile) return;
   try{
-    db.ref('calls').orderByChild('to').equalTo(myProfile.id).on('child_added', snap=>{
+    db.ref('calls').on('child_added', snap=>{
       const call=snap.val(); if(!call||call.status!=='ringing') return;
-      if(call.from===myProfile.id) return;
+      var myIds=[myProfile.id, myProfile.displayId].filter(Boolean);
+      var fromIds=[call.from, call.fromDisplayId].filter(Boolean);
+      if(fromIds.some(function(x){ return myIds.indexOf(x)>=0; })) return;
+      var toIds=[call.to, call.toDisplayId].filter(Boolean);
+      if(!toIds.some(function(x){ return myIds.indexOf(x)>=0; })) return;
       if((myProfile.coins||0) < 50){
         db.ref('calls/'+snap.key+'/status').set('ended').catch(()=>{});
         db.ref('calls/'+snap.key+'/rejectReason').set('insufficient_coins').catch(()=>{});
@@ -650,7 +648,6 @@ const ChatManager = {
       }
       return true;
     });
-    // M1: DELETED earnStateFor + earnHtml. Male NEVER sees She replied / Held / Refunded.
     box.innerHTML=msgs.map(function(m, idx){
       if(m.type==='missed' || m.type==='call-event'){
         var st=m.callStatus||m.status||'missed';
@@ -745,6 +742,8 @@ const ChatManager = {
     const answer=await _peerConn.createAnswer(); await _peerConn.setLocalDescription(answer);
     await db.ref('calls/'+_currentCallId+'/answer').set({type:answer.type, sdp:answer.sdp});
     const s2=document.getElementById('callStatusText'); if(s2) s2.textContent='✅ Connected';
+    // v1013 FIX: start billing immediately on accept, don't wait only for ontrack
+    _startCallBilling();
     db.ref('calls/'+_currentCallId+'/callerCandidates').on('child_added', s=>{ if(_peerConn) _peerConn.addIceCandidate(new RTCIceCandidate(s.val())).catch(()=>{}); });
   },
   async endCall(){
