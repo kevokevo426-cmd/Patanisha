@@ -1,6 +1,7 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1011 - CLEAN: Reply Earn + 60min Refund + Global Top Popup
+// v1012 - CLEAN: Reply Earn + 60min Refund + Global Top Popup
 // RULE: Man pays. Lady earns ONLY when she replies. No reply in 60 mins -> coins go back to male.
+// FIX v1012: releaseMyPending() now also credits users/{lady}/coins in Firebase, not just earnings + local. Male never sees earn.
 (function(){
   try{
     var p = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
@@ -64,7 +65,6 @@ function saveCachedMsgs(chatId, msgs){
   try{ localStorage.setItem('patanisha_msgs_'+chatId, JSON.stringify((msgs||[]).slice(-100))); }catch(e){}
 }
 const ESCROW_MS = 60 * 60 * 1000;
-// ===== GLOBAL TOP POPUP - works anywhere, not just chats =====
 function showTopPopup(text, bg){
   var old=document.getElementById('globalTopPopup');
   if(old) old.remove();
@@ -113,6 +113,8 @@ async function releaseMyPending(fromUser){
     for(const item of toRelease){
       await db.ref('pendingEarnings/'+myProfile.id+'/'+item.key+'/status').set('released');
       await db.ref('users/'+myProfile.id+'/earnings').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
+      // v1012 FIX: also credit real coins balance in Firebase, else reload loses it
+      await db.ref('users/'+myProfile.id+'/coins').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
       await db.ref('earnings/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
       await db.ref('coinHistory/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
     }
@@ -994,7 +996,7 @@ const ChatManager = {
   openGiftPanel(user){
     let giftId='giftPanelPopup'; if(document.getElementById(giftId)) document.getElementById(giftId).remove();
     var giftBtns = this.giftList.map(function(g,i){ return '<button onclick="ChatManager.selectGift('+i+',\''+giftId+'\')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">'+g.icon+'</div><div style="font-size:14px;font-weight:600;color:#F59E0B">'+g.coins+' coins</div><div style="margin-top:5px;font-size:14px">'+g.name+'</div></button>'; }).join('');
-    let html='<div id="'+giftId+'" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - FREE</div><button onclick="document.getElementById(\''+giftId+'\').remove()" style="width:40px;height:40px;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">'+giftBtns+'</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">'+getDisplayName(user)+'</strong> • FREE for you</div></div></div>';
+    let html='<div id="'+giftId+'" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - FREE</div><button onclick="document.getElementById(\''+giftId+'\').remove()" style="background:#21262D;color:#fff;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">'+giftBtns+'</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">'+getDisplayName(user)+'</strong> • FREE for you</div></div></div>';
     document.body.insertAdjacentHTML('beforeend', html);
   },
   selectGift(index,giftPanelId){ let g=this.giftList[index]; if(!g) return; this.sendGift(g,this.currentChatUser,giftPanelId); },
