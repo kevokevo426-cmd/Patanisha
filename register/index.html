@@ -45,7 +45,7 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
 .photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:15px}
 .photo-box{width:100%;aspect-ratio:1;border:2px dashed #ddd;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:30px;color:#ccc;cursor:pointer;position:relative;overflow:hidden}
 .photo-box img{width:100%;height:100%;object-fit:cover}
-.photo-box.remove{position:absolute;top:2px;right:4px;background:red;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;display:flex;align-items:center;justify-content:center}
+.photo-box .remove{position:absolute;top:2px;right:4px;background:red;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;display:flex;align-items:center;justify-content:center}
 .confirm-popup{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:999;align-items:center;justify-content:center}
 .confirm-box{background:#fff;border-radius:20px;padding:25px;text-align:center;width:85%}
 .confirm-btns{display:flex;gap:10px;margin-top:15px}
@@ -85,7 +85,10 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
     <div class="form-group password-wrapper"><label>Password</label><input type="password" id="password" placeholder="Min 6 characters"><span class="eye-icon" onclick="togglePassword('password', this)">👁️</span></div>
     <div class="form-group password-wrapper"><label>Confirm Password</label><input type="password" id="confirmPassword" placeholder="Re-enter password"><span class="eye-icon" onclick="togglePassword('confirmPassword', this)">👁️</span></div>
     <label>Select Gender</label>
-    <div class="gender-box"><div class="gender-card" onclick="askGenderConfirm('Male')"><div class="peacock male">👑🦚</div><div>♂ Male</div></div><div class="gender-card" onclick="askGenderConfirm('Female')"><div class="peacock female">🎀🦚</div><div>♀ Female</div></div></div>
+    <div class="gender-box">
+      <div class="gender-card" id="cardMale" onclick="askGenderConfirm('Male')"><div class="peacock male">👑🦚</div><div>♂ Male</div></div>
+      <div class="gender-card" id="cardFemale" onclick="askGenderConfirm('Female')"><div class="peacock female">🎀🦚</div><div>♀ Female</div></div>
+    </div>
     <div class="form-group"><label>Referral Code <small>(Optional)</small></label><input type="text" id="referralCodeInput" placeholder="e.g. PT477241" style="text-transform:uppercase"></div>
     <div id="referralHint" style="font-size:13px;color:#25D366;font-weight:600;margin:-8px 0 10px"></div>
     <button class="btn" onclick="goToStep2()">Next</button>
@@ -93,7 +96,7 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
   </div>
   <div class="step" id="step2"><h1>Introduce Yourself</h1><div class="form-group"><label>Full Name</label><input type="text" id="name"></div><div class="form-group"><label>Date of Birth</label><input type="date" id="dob"></div><div class="form-group"><label>City</label><input type="text" id="city" placeholder="Ruiru, Nairobi"></div><div class="form-group"><label>Bio</label><textarea id="bio" rows="2"></textarea></div><div class="btn-row"><button class="btn btn-outline" onclick="goBack(1)">← Back</button><button class="btn" onclick="goToStep3()">Next</button></div></div>
   <div class="step" id="step3"><div class="hobbies-header"><h1>Choose Hobbies</h1><div class="hobbies-counter" id="hobbyCounter">0/5</div></div><p class="hobbies-instruct">Please pick exactly 5 hobbies</p><div id="hobbiesList"></div><div class="btn-row"><button class="btn btn-yellow" onclick="skipHobbies()">Skip</button><button class="btn" onclick="goToStep4()">Next</button></div></div>
-  <div class="step" id="step4"><h1>Verification</h1><p class="verify-instruct">Choose Avatar + Upload up to 3 photos (0 photos is OK). Photos are auto-compressed. No naked / sexual photos.</p><div class="form-group"><label>Profile Avatar</label><img id="avatarPrev" src="https://via.placeholder.com/120/FFD600/000?text=Tap" class="avatar-preview"><input type="file" id="avatar" accept="image/*" style="display:none"></div><div class="form-group"><label>Upload Photos <small id="photoCount">0/3</small> — optional</label><div class="photo-grid" id="photoGrid"><div class="photo-box" onclick="addPhoto()">+</div></div></div><div class="btn-row"><button class="btn btn-outline" onclick="goBack(3)">← Back</button><button class="btn" id="finishBtn" onclick="goToStep5OrFinish()">Next</button></div></div>
+  <div class="step" id="step4"><h1>Verification</h1><p class="verify-instruct">Choose Avatar + Upload up to 3 photos (0 photos is OK). Photos are auto-compressed. No naked / sexual photos.</p><div class="form-group"><label>Profile Avatar</label><img id="avatarPrev" src="https://via.placeholder.com/120/FFD600/000?text=Tap" class="avatar-preview" onclick="document.getElementById('avatar').click()"><input type="file" id="avatar" accept="image/*" style="display:none"></div><div class="form-group"><label>Upload Photos <small id="photoCount">0/3</small> — optional</label><div class="photo-grid" id="photoGrid"><div class="photo-box" onclick="addPhoto()">+</div></div></div><div class="btn-row"><button class="btn btn-outline" onclick="goBack(3)">← Back</button><button class="btn" id="finishBtn" onclick="goToStep5OrFinish()">Next</button></div></div>
   <div class="step" id="step5">
     <h1>📸 Last Step — Real Selfie Verification</h1>
     <p class="verify-instruct">Ladies only. Take a clear selfie, face visible, no filter. No naked photos. Admin will check it and approve you.</p>
@@ -123,10 +126,7 @@ const firebaseConfig = {
 try{ if(typeof firebase!=='undefined' && !firebase.apps.length) firebase.initializeApp(firebaseConfig); window.PatanishaDB = firebase.database(); }catch(e){ console.log('Firebase init',e); }
 function getDB(){ if(window.PatanishaDB) return window.PatanishaDB; try{ if(typeof firebase!=='undefined' && firebase.database){ window.PatanishaDB=firebase.database(); return window.PatanishaDB; } }catch(e){} return null; }
 function isSuspendedUser(v){ return v && (v.banned===true || v.verificationStatus==='banned' || v.suspended===true); }
-function showSuspended(){
-  let o=document.getElementById('suspendedOverlay');
-  if(o) o.style.display='flex';
-}
+function showSuspended(){ let o=document.getElementById('suspendedOverlay'); if(o) o.style.display='flex'; }
 function getReferralFromURL(){
   try{
     var p = new URLSearchParams(window.location.search);
@@ -156,14 +156,8 @@ function getPendingReferralCode(){
     return getReferralFromURL();
   }catch(e){ return ''; }
 }
-function saveReferralForNewUser(newUser){
-  if(typeof recordReferralOnSignup==='function') return recordReferralOnSignup(newUser);
-  return null;
-}
 </script>
 <script src="../referral.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/nsfwjs@4.2.1/dist/index.umd.js"></script>
 <script>
 const avatarPool = ["https://i.pravatar.cc/60?img=11","https://i.pravatar.cc/60?img=12","https://i.pravatar.cc/60?img=13","https://i.pravatar.cc/60?img=14","https://i.pravatar.cc/60?img=15"];
 function shuffleAvatars(){let shuffled=[...avatarPool].sort(()=>0.5-Math.random());let selected=shuffled.slice(0,4);let html='';selected.forEach(src=>{html+='<img src="'+src+'">';});document.getElementById('randomAvatars').innerHTML=html;}
@@ -172,10 +166,12 @@ window.addEventListener('load',function(){
   try{ if(typeof captureReferralFromURL==='function') captureReferralFromURL(); }catch(e){}
   var rc=document.getElementById('referralCodeInput');
   if(rc){ rc.addEventListener('input',function(){ var v=rc.value.trim().toUpperCase(); document.getElementById('referralHint').textContent = v ? '✅ Referral code entered: '+v+' — referrer earns +100 on your 1st purchase' : ''; }); }
+  renderHobbies();
+  bindPhotoInputs();
 });
 let userData={},selectedGender='',tempGender='',selectedHobbies=[],uploadedPhotos=[];
 const MAX_HOBBIES=5,MAX_PHOTOS=3;
-const hobbiesData={"Creativity":["Painting","Singing"],"Sports":["Ping pong","Volleyball"],"Outdoor":["Hiking","Camping"],"At home":["Cooking","Reading"],"Movies and TV shows":["Comedy","Drama"],"Reading":["Fiction","Self-help"],"Music":["Pop","Rock"],"Food":["Baking","Coffee"],"Pets":["Dogs","Cats"],"Values and Personality":["Honesty","Kindness"]};
+const hobbiesData={"Creativity":["Painting","Singing","Dancing","Drawing"],"Sports":["Ping pong","Volleyball","Football","Running"],"Outdoor":["Hiking","Camping","Swimming","Travel"],"At home":["Cooking","Reading","Gaming","Movies"],"Music":["Pop","Rock","Gospel","Afrobeats"],"Food":["Baking","Coffee","Nyama Choma","Pizza"],"Pets":["Dogs","Cats"],"Values":["Honesty","Kindness","Loyalty"]};
 function showToast(msg){
   let t=document.getElementById('appToast');
   t.innerText=msg; t.style.display='block';
@@ -183,6 +179,92 @@ function showToast(msg){
 }
 function togglePassword(id,el){const input=document.getElementById(id);if(input.type==="password"){input.type="text";el.innerText="🙈";}else{input.type="password";el.innerText="👁️";}}
 function switchAuth(type){document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));document.querySelectorAll('.tab-auth').forEach(t=>t.classList.remove('active'));if(type==='signin'){document.getElementById('signinStep').classList.add('active');document.getElementById('tabSignIn').classList.add('active');}else{document.getElementById('step1').classList.add('active');document.getElementById('tabSignUp').classList.add('active');}}
+function showStep(n){
+  document.querySelectorAll('.step').forEach(s=>s.classList.remove('active'));
+  var el=document.getElementById('step'+n);
+  if(el) el.classList.add('active');
+  window.scrollTo(0,0);
+}
+function goBack(n){ showStep(n); }
+// ===== GENDER - THIS WAS MISSING, SO TAPS DID NOTHING =====
+function askGenderConfirm(g){
+  tempGender = g;
+  var p=document.getElementById('genderConfirm');
+  document.getElementById('confirmText').innerHTML = 'You selected <b>'+(g==='Male'?'♂ Male':'♀ Female')+'</b><br><br>Gender <b>cannot be modified</b> after submission.<br>Are you sure?';
+  p.style.display='flex';
+}
+function closeConfirm(){ document.getElementById('genderConfirm').style.display='none'; tempGender=''; }
+function confirmGender(){
+  if(!tempGender){ closeConfirm(); return; }
+  selectedGender = tempGender;
+  userData.gender = tempGender;
+  document.getElementById('cardMale').classList.toggle('selected', tempGender==='Male');
+  document.getElementById('cardFemale').classList.toggle('selected', tempGender==='Female');
+  try{ localStorage.setItem('patanisha_pending_gender', tempGender); }catch(e){}
+  closeConfirm();
+  showToast('✅ Gender: '+tempGender+' selected');
+}
+// ===== STEPS =====
+function goToStep2(){
+  var email=(document.getElementById('email').value||'').trim().toLowerCase();
+  var pw=document.getElementById('password').value||'';
+  var cpw=document.getElementById('confirmPassword').value||'';
+  if(!email || email.indexOf('@')<0){ showToast('Enter a valid email'); return; }
+  if(pw.length<6){ showToast('Password must be at least 6 characters'); return; }
+  if(pw!==cpw){ showToast('Passwords do not match'); return; }
+  if(!selectedGender){ showToast('⚠️ Select Gender first - tap Male or Female'); return; }
+  userData.email=email; userData.password=pw;
+  userData.gender=selectedGender;
+  userData.referredBy=getPendingReferralCode();
+  showStep(2);
+}
+function goToStep3(){
+  var name=(document.getElementById('name').value||'').trim();
+  var dob=document.getElementById('dob').value||'';
+  var city=(document.getElementById('city').value||'').trim();
+  var bio=(document.getElementById('bio').value||'').trim();
+  if(!name){ showToast('Enter your Full Name'); return; }
+  if(!dob){ showToast('Select Date of Birth'); return; }
+  var age=calcAge(dob);
+  if(age<18){ showToast('You must be 18+ to join'); return; }
+  userData.name=name; userData.dob=dob; userData.age=age;
+  userData.city=city||'Ruiru'; userData.bio=bio||'Say Hi 👋';
+  showStep(3);
+}
+function renderHobbies(){
+  var box=document.getElementById('hobbiesList'); if(!box) return;
+  var html='';
+  Object.keys(hobbiesData).forEach(function(cat){
+    html+='<div class="hobby-category"><div class="category-title">'+cat+'</div><div class="hobby-tags">';
+    hobbiesData[cat].forEach(function(h){
+      html+='<span class="hobby-tag" data-h="'+h+'" onclick="toggleHobby(this,\''+h.replace(/'/g,'')+'\')">'+h+'</span>';
+    });
+    html+='</div></div>';
+  });
+  box.innerHTML=html;
+}
+function toggleHobby(el,h){
+  var i=selectedHobbies.indexOf(h);
+  if(i>=0){ selectedHobbies.splice(i,1); el.classList.remove('selected'); }
+  else {
+    if(selectedHobbies.length>=MAX_HOBBIES){ showToast('Pick exactly 5 hobbies'); return; }
+    selectedHobbies.push(h); el.classList.add('selected');
+  }
+  document.getElementById('hobbyCounter').textContent=selectedHobbies.length+'/5';
+  userData.hobbies=selectedHobbies.slice();
+}
+function skipHobbies(){ selectedHobbies=[]; userData.hobbies=[]; goToStep4(); }
+function goToStep4(){
+  if(selectedHobbies.length>0 && selectedHobbies.length!==5){ showToast('Pick exactly 5 hobbies or tap Skip'); return; }
+  userData.hobbies=selectedHobbies.slice();
+  showStep(4);
+}
+function goToStep5OrFinish(){
+  // Male: no selfie step, go straight to save. Female: go to selfie step.
+  if(userData.gender==='Female'){ showStep(5); }
+  else { saveProfile(); }
+}
+// ===== PHOTOS =====
 function compressImage(dataUrl, maxSize){
   return new Promise(function(resolve){
     try{
@@ -203,6 +285,63 @@ function compressImage(dataUrl, maxSize){
     }catch(e){ resolve(dataUrl); }
   });
 }
+function bindPhotoInputs(){
+  var av=document.getElementById('avatar');
+  if(av) av.addEventListener('change', function(){
+    var f=av.files[0]; if(!f) return;
+    var r=new FileReader();
+    r.onload=async function(e){
+      var comp=await compressImage(e.target.result, 400);
+      userData.avatar=comp;
+      document.getElementById('avatarPrev').src=comp;
+    };
+    r.readAsDataURL(f);
+  });
+  var pi=document.getElementById('photoInput');
+  if(pi) pi.addEventListener('change', async function(){
+    var f=pi.files[0]; if(!f) return;
+    if(uploadedPhotos.length>=MAX_PHOTOS){ showToast('Max 3 photos'); return; }
+    var r=new FileReader();
+    r.onload=async function(e){
+      var comp=await compressImage(e.target.result, 600);
+      uploadedPhotos.push(comp);
+      renderPhotoGrid();
+    };
+    r.readAsDataURL(f);
+    pi.value='';
+  });
+  var si=document.getElementById('selfieInput');
+  if(si) si.addEventListener('change', function(){
+    var f=si.files[0]; if(!f) return;
+    var r=new FileReader();
+    r.onload=async function(e){
+      var comp=await compressImage(e.target.result, 600);
+      userData.verificationSelfie=comp;
+      document.getElementById('selfiePrev').src=comp;
+      showToast('✅ Selfie captured');
+    };
+    r.readAsDataURL(f);
+  });
+}
+function addPhoto(){ document.getElementById('photoInput').click(); }
+function renderPhotoGrid(){
+  var grid=document.getElementById('photoGrid');
+  document.getElementById('photoCount').textContent=uploadedPhotos.length+'/3';
+  var html='';
+  uploadedPhotos.forEach(function(p,i){
+    html+='<div class="photo-box"><img src="'+p+'"><span class="remove" onclick="removePhoto('+i+')">×</span></div>';
+  });
+  if(uploadedPhotos.length<MAX_PHOTOS) html+='<div class="photo-box" onclick="addPhoto()">+</div>';
+  grid.innerHTML=html;
+}
+function removePhoto(i){ uploadedPhotos.splice(i,1); renderPhotoGrid(); }
+function calcAge(dobStr){
+  if(!dobStr) return 20;
+  const b = new Date(dobStr), now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  if(now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
+  return age;
+}
 function saveGenderKey(profile){
   try{
     if(profile.gender==='Male') localStorage.setItem('patanisha_myProfile_male', JSON.stringify(profile));
@@ -210,85 +349,18 @@ function saveGenderKey(profile){
   }catch(e){}
 }
 function safeSetProfile(profile){
-  var str=JSON.stringify(profile);
-  try{ localStorage.setItem('patanisha_myProfile', str); saveGenderKey(profile); return true; }catch(e){ console.log('quota 1', e); }
+  try{ localStorage.setItem('patanisha_myProfile', JSON.stringify(profile)); saveGenderKey(profile); return true; }catch(e){}
   try{
     var p2=Object.assign({}, profile, {photos:[]});
-    localStorage.setItem('patanisha_myProfile', JSON.stringify(p2));
-    saveGenderKey(p2);
-    showToast('⚠️ Photos too large - saved without gallery photos. Use smaller photos.');
+    localStorage.setItem('patanisha_myProfile', JSON.stringify(p2)); saveGenderKey(p2);
+    showToast('⚠️ Photos too large - saved without gallery photos.');
     profile.photos=[]; return true;
-  }catch(e){ console.log('quota 2', e); }
+  }catch(e){}
   try{
     var p3=Object.assign({}, profile, {photos:[], verificationSelfie:'', avatar:'https://via.placeholder.com/120/FFD600/000?text=Tap'});
-    localStorage.setItem('patanisha_myProfile', JSON.stringify(p3));
-    saveGenderKey(p3);
-    showToast('⚠️ Photos too large - saved without photos. Use camera photo, not screenshot.');
+    localStorage.setItem('patanisha_myProfile', JSON.stringify(p3)); saveGenderKey(p3);
     profile.photos=[]; profile.verificationSelfie=''; profile.avatar=p3.avatar; return true;
-  }catch(e){
-    try{
-      Object.keys(localStorage).forEach(function(k){ if(k.indexOf('patanisha_msgs_')===0 || k.indexOf('patanisha_missed_')===0) localStorage.removeItem(k); });
-      var p4=Object.assign({}, profile, {photos:[], verificationSelfie:''});
-      localStorage.setItem('patanisha_myProfile', JSON.stringify(p4));
-      saveGenderKey(p4);
-      profile.photos=[]; profile.verificationSelfie=''; return true;
-    }catch(e2){ return false; }
-  }
-}
-let _nsfwModel=null, _nsfwLoading=null, _photoChecking=false;
-function setChecking(on){
-  _photoChecking=on;
-  var b1=document.getElementById('finishBtn'); if(b1) b1.disabled=on;
-  var b2=document.getElementById('finishBtn2'); if(b2) b2.disabled=on;
-  if(b1) b1.style.opacity=on?'0.5':'1';
-  if(b2) b2.style.opacity=on?'0.5':'1';
-}
-window.addEventListener('load', function(){
-  setTimeout(function(){
-    try{
-      if(typeof nsfwjs!=='undefined' && !_nsfwLoading){
-        _nsfwLoading = nsfwjs.load().then(function(m){ _nsfwModel=m; console.log('NSFW model ready'); }).catch(function(e){ console.log('NSFW preload failed', e); });
-      }
-    }catch(e){}
-  }, 1000);
-});
-async function scanForNudity(dataUrl){
-  try{
-    if(typeof nsfwjs==='undefined') return false;
-    if(!_nsfwModel){
-      var timeout = new Promise(function(res){ setTimeout(function(){ res('timeout'); }, 8000); });
-      var loaded = _nsfwLoading || nsfwjs.load().then(function(m){ _nsfwModel=m; return 'ok'; });
-      var r = await Promise.race([loaded, timeout]);
-      if(r==='timeout' || !_nsfwModel){ console.log('NSFW timeout - skip check'); return false; }
-    }
-    let img = new Image();
-    img.src = dataUrl;
-    await new Promise((res,rej)=>{ img.onload=res; img.onerror=rej; });
-    let preds = await _nsfwModel.classify(img);
-    let score = 0;
-    preds.forEach(p=>{ if(p.className==='Porn' || p.className==='Hentai') score += p.probability; });
-    console.log('NSFW check:', preds, 'pornScore:', score);
-    return score > 0.70;
-  }catch(e){ console.log('NSFW scan failed - let Admin check', e); return false; }
-}
-async function isPhotoSafe(dataUrl){
-  if(_photoChecking) return false;
-  setChecking(true);
-  showToast('⏳ Checking photo... (max 8s)');
-  try{
-    if(await scanForNudity(dataUrl)){
-      showToast('❌ Naked / sexual photo rejected. Use a normal clothed photo.');
-      return false;
-    }
-    return true;
-  } finally { setChecking(false); }
-}
-function calcAge(dobStr){
-  if(!dobStr) return 20;
-  const b = new Date(dobStr), now = new Date();
-  let age = now.getFullYear() - b.getFullYear();
-  if(now.getMonth() < b.getMonth() || (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
-  return age;
+  }catch(e){ return false; }
 }
 async function doSignIn(){
   const email=document.getElementById('loginEmail').value.trim().toLowerCase();
@@ -318,13 +390,9 @@ async function doSignIn(){
   }
   if(!savedProfile){ showToast('No account for this email. Please Sign Up.'); return; }
   if(savedProfile.password !== pass){ showToast('Wrong password - ask Admin to reset it'); return; }
-  if(isSuspendedUser(savedProfile)){
-    showToast('⛔ Your account is suspended by Admin. Contact support.');
-    showSuspended();
-    return;
-  }
+  if(isSuspendedUser(savedProfile)){ showToast('⛔ Your account is suspended by Admin.'); showSuspended(); return; }
   if(savedProfile.gender==='Female' && savedProfile.verificationStatus && savedProfile.verificationStatus!=='approved'){
-    showToast(savedProfile.verificationStatus==='rejected' ? '❌ Your selfie was rejected by Admin. Contact Admin.' : '⏳ Your selfie is waiting for Admin approval. Try again after approval.');
+    showToast(savedProfile.verificationStatus==='rejected' ? '❌ Your selfie was rejected by Admin. Contact Admin.' : '⏳ Your selfie is waiting for Admin approval.');
     return;
   }
   if(savedProfile.dob){
@@ -361,25 +429,23 @@ async function doSignIn(){
       localStorage.setItem('patanisha_allAccounts', JSON.stringify(_all));
     }catch(e){}
   }catch(e){}
-  // v1015 FIX: Sign In NEVER gives welcome bonus. Only saveProfile() for a truly new email gives it, checked in Firebase.
+  // v1016: Sign In NEVER gives welcome bonus.
   if(savedProfile.gender==='Male'){ window.location.replace('../male/index.html'); }
   else { window.location.replace('../index.html'); }
 }
 async function saveProfile(){
   try{
-    // ... your existing steps 1-4 code that fills userData (gender, name, dob, city, bio, hobbies, avatar, photos, selfie) stays exactly as before ...
-    // v1015 FIX START - everything below replaces ONLY the old bonus block
+    // v1016 FIX: Firebase is source of truth for duplicates. Local check alone misses new devices.
     var _all0=JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]');
     var _dup=_all0.find(a=>a.email && a.email.toLowerCase()===(userData.email||'').toLowerCase());
     if(_dup){ showToast('⚠️ This email already has an account. Please Sign In.'); switchAuth('signin'); document.getElementById('loginEmail').value=userData.email||''; return; }
-    // v1015: Firebase is source of truth, not localStorage. New device has empty localStorage, so MUST check Firebase here.
     let _dbCheck = getDB();
     if(_dbCheck){
       const s=await _dbCheck.ref('users').orderByChild('email').equalTo((userData.email||'').toLowerCase()).once('value');
       let exists=false; s.forEach(()=>{ exists=true; });
       if(exists){ showToast('❌ This email already has an account. Please Sign In - no new bonus.'); switchAuth('signin'); document.getElementById('loginEmail').value=userData.email||''; return; }
     }
-    if(userData.gender==='Female' && !userData.verificationSelfie){ showToast('📸 Please take a selfie for verification'); document.getElementById('step4').classList.remove('active'); document.getElementById('step5').classList.add('active'); return; }
+    if(userData.gender==='Female' && !userData.verificationSelfie){ showToast('📸 Please take a selfie for verification'); showStep(5); return; }
     userData.photos = uploadedPhotos || [];
     userData.id = userData.id || ('PT'+Math.floor(Math.random()*900000+100000));
     userData.displayId = userData.id;
@@ -388,11 +454,9 @@ async function saveProfile(){
     if(userData.referredBy){ userData.referrerCode = userData.referredBy; userData.ref = userData.referredBy; }
     if(userData.referredBy && String(userData.referredBy)===String(userData.id)){ userData.referredBy=''; userData.referrerCode=''; userData.ref=''; }
     userData.level = 1;
-    // v1015 FIX: This is the ONLY place bonus is given, and ONLY because we just proved email does NOT exist in Firebase above.
-    // Old code checked userData.welcomeBonusGiven on a fresh object - always true, so every re-signup gave 100 again.
+    // v1016: ONLY here, ONLY because Firebase just proved email does NOT exist.
     userData.coins = userData.gender === 'Male' ? 100 : 20;
     userData.welcomeBonusGiven = true;
-    // v1015 FIX END
     if(userData.gender==='Female'){
       userData.verificationStatus='pending';
       userData.verificationSubmittedAt=Date.now();
@@ -411,10 +475,6 @@ async function saveProfile(){
     if(!userData.city) userData.city = "Ruiru";
     if(!userData.avatar) userData.avatar = document.getElementById('avatarPrev').src;
     if(!safeSetProfile(userData)){ showToast('❌ Storage full - clear browser data and try with 1 small photo'); return; }
-    try{
-      if(userData.gender === 'Male') localStorage.setItem('patanisha_myProfile_male', JSON.stringify(userData));
-      else localStorage.setItem('patanisha_myProfile_female', JSON.stringify(userData));
-    }catch(e){}
     try{
       let all = JSON.parse(localStorage.getItem('patanisha_allAccounts') || '[]');
       all = all.filter(a => a.email !== userData.email);
@@ -446,17 +506,16 @@ async function saveProfile(){
         let reqs=JSON.parse(localStorage.getItem('patanisha_verificationRequests')||'[]');
         reqs.unshift({userId:userData.id,email:userData.email,name:userData.name,avatar:userData.avatar,selfie:userData.verificationSelfie,status:'pending',createdAt:Date.now()});
         localStorage.setItem('patanisha_verificationRequests', JSON.stringify(reqs));
-      }catch(e){ console.log('verification save', e); }
+      }catch(e){}
     }
-    try{ if(typeof saveReferralForNewUser==='function') saveReferralForNewUser(userData); }catch(e){ console.log('referral', e); }
-    try{ if(typeof recordReferralOnSignup==='function') recordReferralOnSignup(userData); }catch(e){ console.log('referral2', e); }
+    try{ if(typeof recordReferralOnSignup==='function') recordReferralOnSignup(userData); }catch(e){ console.log('referral', e); }
     try{ localStorage.removeItem('patanisha_pendingRef'); }catch(e){}
     let msg = document.createElement('div');
     msg.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center';
     if(userData.gender==='Female'){
-      msg.innerHTML = '<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px"><h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">⏳ Selfie Sent for Approval</h2><p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: '+userData.id+'</p><p style="font-size:13px;color:#666;margin-top:6px">Admin will check your selfie. You can Sign In after approval. You will NOT get in before approval.</p><button onclick="this.parentElement.parentElement.remove();switchAuth(\'signin\')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Go to Sign In</button></div>';
+      msg.innerHTML = '<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px"><h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">⏳ Selfie Sent for Approval</h2><p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: '+userData.id+'</p><p style="font-size:13px;color:#666;margin-top:6px">Admin will check your selfie. You can Sign In after approval.</p><button onclick="this.parentElement.parentElement.remove();switchAuth(\'signin\')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Go to Sign In</button></div>';
     } else {
-      msg.innerHTML = '<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px"><h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">Account created successfully</h2><p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: '+userData.id+'</p><p style="font-size:13px;color:#666;margin-top:6px">Welcome Bonus: <b style="color:#000">100 coins - First registration only</b></p><p style="font-size:13px;color:#666;margin-top:6px">Your Referral Code: <b style="color:#000">'+userData.referralCode+'</b> - Share it & earn 100 coins per male first purchase</p><p style="font-size:13px;color:#666;margin-top:6px">Meet and socialize</p><button onclick="window.location.replace(\'../male/index.html\')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Enter App</button></div>';
+      msg.innerHTML = '<div style="background:#fff;padding:30px;border-radius:20px;text-align:center;max-width:300px"><h2 style="font-weight:bold;font-size:18px;color:#000;margin-bottom:10px">Account created successfully</h2><p style="font-weight:bold;font-size:16px;color:#FF8F00">Your ID: '+userData.id+'</p><p style="font-size:13px;color:#666;margin-top:6px">Welcome Bonus: <b style="color:#000">100 coins - First registration only</b></p><p style="font-size:13px;color:#666;margin-top:6px">Your Referral Code: <b style="color:#000">'+userData.referralCode+'</b></p><button onclick="window.location.replace(\'../male/index.html\')" style="margin-top:20px;padding:12px 30px;background:linear-gradient(135deg,#FFD600,#FF8F00);border:none;border-radius:12px;font-weight:bold;cursor:pointer">OK - Enter App</button></div>';
     }
     document.body.appendChild(msg);
     setTimeout(()=>{
@@ -465,8 +524,7 @@ async function saveProfile(){
     }, 2500);
   }catch(err){
     console.log('saveProfile error', err);
-    showToast('❌ Error: ' + (err && err.message ? err.message : err) + ' - try with 1 small photo');
-    alert('Save failed: ' + (err && err.message ? err.message : err));
+    showToast('❌ Error: ' + (err && err.message ? err.message : err));
   }
 }
 function approveLady(userId){
