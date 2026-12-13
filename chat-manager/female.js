@@ -1123,7 +1123,6 @@ const ChatManager = {
     try{
       this._listener=ref.on('value', snap=>{
         let msgs2=[]; snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; msgs2.push(v); });
-        // v1021k: Heal stuck 'sending' videos from Firebase
         msgs2.forEach(function(mm){ if(mm && (mm.type==='video' || mm.type==='videoMsg') && mm.status==='sending' && (mm.video || mm.url || mm.media)) mm.status='sent'; });
         var pending = (this._msgs||[]).filter(function(m){ return m && (m.status==='sending' || m.status==='failed') && m._tempId && !msgs2.find(function(s){ return s.ts===m.ts && s.fromId===m.fromId; }); });
         msgs2 = msgs2.concat(pending);
@@ -1186,8 +1185,7 @@ const ChatManager = {
       let mine=(m.fromId===myProfile.id);
       let mediaHtml = _mediaHtml(m, mine);
       let inner = mediaHtml ? mediaHtml : (m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;'));
-      // v1021k: If video data is present, it IS sent - old Firebase rows stuck on 'sending' must not show Sending
-      if(m.status==='sending' && (m.type==='video' || m.type==='videoMsg') && (m.video || m.url || m.media)) { /* already sent, show nothing */ }
+      if(m.status==='sending' && (m.type==='video' || m.type==='videoMsg') && (m.video || m.url || m.media)) { }
       else if(m.status==='sending') inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">⏳ Sending video...</div>';
       if(m.status==='failed') inner += '<div style="font-size:11px;color:#F44336;margin-top:4px">❌ Failed to send - try shorter video (&lt;5MB)</div>';
       if(mine && m.lockedForMale && (m.type==='photo' || m.type==='video' || m.type==='videoMsg')){
@@ -1407,7 +1405,6 @@ const ChatManager = {
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
     releaseMyPending(toUser).catch(()=>{});
-    // v1021k: NEVER push status:'sending' to Firebase - it sticks forever. Push 'sent', show sending only locally via _tempId
     let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins to watch',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',lockedForMale:true,viewCost:VIDEO_VIEW_COST,viewedBy:{},_tempId:'tmp_'+Date.now()+'_'+Math.random().toString(36).slice(2)};
     this._msgs=[...(this._msgs||[]), newMsg]; this.renderMessages(this._msgs);
     try{
@@ -1531,7 +1528,6 @@ try{ setInterval(function(){ if(typeof checkMyExpiredPending==='function') check
       if(el){ el.remove(); closed = true; }
     });
     var ep=document.getElementById('emojiPanel'); if(ep && ep.style.display!=='none'){ ep.style.display='none'; closed=true; }
-    return closed```js
     return closed;
   }
   try{ history.pushState({patanisha:'home'}, ''); }catch(e){}
@@ -1539,13 +1535,29 @@ try{ setInterval(function(){ if(typeof checkMyExpiredPending==='function') check
     if(_handlingBack) return;
     _handlingBack = true;
     setTimeout(function(){ _handlingBack = false; }, 100);
-    // 1. Top popup open? Close it, stay where you are
     if(closeTopPopups()){
       try{ history.pushState({patanisha:'stay'}, ''); }catch(e){}
       return;
     }
-    // 2. Call screen open? End call, stay in chat/inbox
     var call = document.getElementById('callScreen');
     if(call){
       try{ if(window.ChatManager) window.ChatManager.endCall(); }catch(e){ call.remove(); }
-      try{ history.push
+      try{ history.pushState({patanisha:'stay'}, ''); }catch(e){}
+      return;
+    }
+    var chat = document.getElementById('chatPopup');
+    if(chat){
+      try{ if(window.ChatManager) window.ChatManager.closeChat(); }catch(e){ chat.remove(); }
+      return;
+    }
+    var inbox = document.getElementById('chatInboxPopup');
+    if(inbox){
+      inbox.remove();
+      if(typeof showPage === 'function') showPage('home');
+      try{ history.pushState({patanisha:'home'}, ''); }catch(e){}
+      return;
+    }
+    if(typeof showPage === 'function') showPage('home');
+    try{ history.pushState({patanisha:'home'}, ''); }catch(e){}
+  });
+})();
