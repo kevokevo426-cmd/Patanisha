@@ -1,5 +1,5 @@
 // ===== male/chat-manager.js - MALE PAID - HD VIDEO 720p + RINGTONE + AUTO-CUT <50 + VOICE RECORDER =====
-// v1017: 1) Per-second call billing, Male settles ONCE at end, Female gets exactly what Male paid 2) Incoming listener on load + scan ringing 3) Both sides listen for ended, both stop timer 4) Male sends photo -20/video -30, Female +20/+30 immediately 5) Female photo 20 to view, video 30 to watch
+// v1018: 1) Per-second call billing, Male settles ONCE at end 2) Incoming on load + scan ringing 3) Both sides listen for ended 4) Male sends photo -20/video -30, Female +20/+30 immediately 5) No FREE wording - "She earned 20" 6) Inbox unread badges 1,2,3 + NEW
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(aId,bId){ return [String(aId),String(bId)].sort().join('_'); }
 function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
@@ -148,7 +148,6 @@ async function checkExpiredPendingsOnLoad(){
     localStorage.setItem(k, JSON.stringify(kept));
   }catch(e){}
 }
-// ===== PAY-TO-VIEW MEDIA =====
 function _msgKeyFor(m){ return m._key || m.key || m.id || ('ts_'+(m.ts||0)+'_'+(m.fromId||'')); }
 function _isMediaUnlockedForMe(m){
   if(!m) return true;
@@ -410,6 +409,29 @@ async function sendFriendRequestInChat(){
   let u=(window.ChatManager && ChatManager.currentChatUser); if(!u) return;
   if(typeof sendFriendRequest==='function'){ sendFriendRequest(u); return; }
 }
+// v1018: Unread helpers
+function getLastReadTs(chatId){ try{ return Number(localStorage.getItem('patanisha_read_'+chatId)||0); }catch(e){ return 0; } }
+function setLastReadTs(chatId){ try{ localStorage.setItem('patanisha_read_'+chatId, String(Date.now())); }catch(e){} }
+async function loadUnreadCounts(list){
+  var db=getDB(); if(!db||!myProfile||!list) return list;
+  for(var i=0;i<list.length;i++){
+    var u=list[i];
+    try{
+      var chatId=getChatId(myProfile.id, u.id);
+      var lastRead=getLastReadTs(chatId);
+      var snap=await db.ref('chats/'+chatId+'/messages').orderByChild('ts').startAt(lastRead+1).once('value');
+      var count=0; var lastTs=u.lastTs||0; var lastMsg=u.lastMsg||'';
+      snap.forEach(function(c){
+        var m=c.val()||{};
+        if(m.fromId && m.fromId!==myProfile.id && m.type!=='call-event') count++;
+        if((m.ts||0)>lastTs){ lastTs=m.ts||0; if(m.text) lastMsg=m.text; }
+      });
+      u.unread=count;
+      if(lastTs>(u.lastTs||0)){ u.lastTs=lastTs; if(lastMsg) u.lastMsg=lastMsg; }
+    }catch(e){ u.unread=u.unread||0; }
+  }
+  return list;
+}
 let _peerConn=null, _localStream=null, _currentCallId=null, _currentCallType='voice', _isMuted=false, _callListening=false, _callTimer=null, _callSeconds=0;
 let _ringtoneTimer=null, _ringCtx=null;
 let _callConnected=false, _callAnswered=false, _callEventRecorded=false;
@@ -505,7 +527,6 @@ function _startCallBilling(){
     let ct=document.getElementById('callCoinText'); if(ct) ct.textContent='Coins: '+(myProfile?myProfile.coins||0:0)+' 🪙 • '+formatCallTime(_callSeconds);
   },1000);
 }
-// v1017: Male (payer) settles ONCE, per-second. Female never settles.
 async function _settleCallBilling(otherUser, type, seconds){
   try{
     if(!_currentCallId || !seconds || seconds<1) return 0;
@@ -536,7 +557,6 @@ async function _settleCallBilling(otherUser, type, seconds){
     return amount;
   }catch(e){ console.log('settle',e); return 0; }
 }
-// v1017: Both sides listen for ended - if other side ends, we settle + cleanup too
 function _attachCallStatusListener(user, type){
   const db=_callDB(); if(!db || !_currentCallId) return;
   if(_callStatusListener){ try{ db.ref('calls/'+_currentCallId+'/status').off('value', _callStatusListener); }catch(e){} }
@@ -620,7 +640,6 @@ function _listenForIncomingCalls(){
   if(_callListening) return; _callListening=true;
   const db=_callDB(); if(!db||!myProfile) return;
   try{
-    // v1017: Also scan for calls that were created before this page loaded
     db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){
       s.forEach(function(c){ _handleIncomingCall(c); });
     }).catch(()=>{});
@@ -637,7 +656,23 @@ const ChatManager = {
       content.innerHTML='<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Ladies will message you here</span><br><br><button onclick="ChatManager.openInbox()" style="background:#2196F3;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer">↻ Retry</button></div>';
       return;
     }
-    content.innerHTML=list.map((u,i)=>'<div onclick="ChatManager.openInboxChat('+i+')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer"><img src="'+getAvatarUrl(u)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid #2196F3"><div style="flex:1;min-width:0"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#fff">'+getDisplayName(u)+' ♀</b><div style="font-size:12px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(u.lastMsg ? String(u.lastMsg).replace(/</g,'&lt;') : '📍 '+(u.city||'Ruiru'))+'</div></div><span style="font-size:22px">💬</span></div>').join('');
+    list.sort(function(a,b){ var ua=Number(a.unread||0), ub=Number(b.unread||0); if(ub!==ua) return ub-ua; return (b.lastTs||0)-(a.lastTs||0); });
+    content.innerHTML=list.map((u,i)=>{
+      var unread = Number(u.unread||0);
+      var timeStr = u.lastTs ? new Date(u.lastTs).toLocaleDateString([],{month:'numeric',day:'numeric'})+' '+new Date(u.lastTs).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) : '';
+      var isNew = unread>0 && !u.everOpened;
+      var badge = unread>0 ? '<span style="display:flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;background:#F44336;color:#fff;border-radius:12px;font-size:13px;font-weight:800;flex-shrink:0">'+(unread>99?'99+':unread)+'</span>' : '';
+      var newTag = (isNew) ? '<span style="background:#2196F3;color:#fff;font-size:10px;padding:2px 7px;border-radius:10px;font-weight:800;margin-right:6px;vertical-align:middle">NEW</span>' : '';
+      return '<div onclick="ChatManager.openInboxChat('+i+')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer">'
+        + '<img src="'+getAvatarUrl(u)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid '+(unread>0?'#F44336':'#2196F3')+'">'
+        + '<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#fff">'+newTag+getDisplayName(u)+' ♀</b><span style="font-size:11px;color:#8B949E;white-space:nowrap;flex-shrink:0">'+timeStr+'</span></div>'
+        + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="font-size:12px;color:'+(unread>0?'#fff':'#8B949E')+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:'+(unread>0?'700':'400')+'">'+(u.lastMsg ? String(u.lastMsg).replace(/</g,'&lt;') : '📍 '+(u.city||'Ruiru'))+'</span>'+badge+'</div></div></div>';
+    }).join('');
+    try{
+      var totalUnread = list.reduce(function(s,x){ return s+Number(x.unread||0); }, 0);
+      var navBadge = document.getElementById('chatNavBadge');
+      if(navBadge){ navBadge.textContent = totalUnread>0 ? (totalUnread>99?'99+':totalUnread) : ''; navBadge.style.display = totalUnread>0 ? 'flex' : 'none'; }
+    }catch(e){}
   },
   openInbox(){
     let old=document.getElementById('chatInboxPopup'); if(old) old.remove();
@@ -650,6 +685,7 @@ const ChatManager = {
       return {id:t.id, name:t.name||u.name||'User', avatar:u.avatar||t.avatar||'https://via.placeholder.com/80', city:u.city||'', lastMsg:'', lastTs:t.lastTs||0};
     });
     this._renderInboxList(instant);
+    loadUnreadCounts(instant).then(function(updated){ ChatManager._renderInboxList(updated); });
     let db=getDB(); if(!db || !myProfile || !myProfile.id) return;
     talked.forEach(t=>{
       let cid=getChatId(myProfile.id, t.id);
@@ -685,7 +721,7 @@ const ChatManager = {
         else { let ex=list.find(x=>x.id===f.id); ex.lastMsg=f.lastMsg||ex.lastMsg; ex.lastTs=Math.max(ex.lastTs||0, f.lastTs||0); }
       });
       list.sort((a,b)=>(b.lastTs||0)-(a.lastTs||0));
-      this._renderInboxList(list);
+      loadUnreadCounts(list).then(function(updated){ ChatManager._renderInboxList(updated); });
     }).catch(()=>{});
   },
   openInboxChat(idx){ let u=this._inboxList && this._inboxList[idx]; if(u) this.openChat(u); },
@@ -694,6 +730,16 @@ const ChatManager = {
   currentChatUser:null, currentChatId:null, _listener:null, _msgs:[],
   async openChat(user){
     _listenForIncomingCalls();
+    try{
+      var _cid0 = getChatId(myProfile.id, user.id);
+      setLastReadTs(_cid0);
+      var _db0=getDB();
+      if(_db0){ _db0.ref('chats/'+_cid0+'/messages').once('value').then(function(snap){
+        var updates={};
+        snap.forEach(function(c){ var m=c.val()||{}; if(m.fromId!==myProfile.id && m.status!=='read') updates[c.key+'/status']='read'; });
+        if(Object.keys(updates).length) _db0.ref('chats/'+_cid0+'/messages').update(updates);
+      }); }
+    }catch(e){}
     saveTalkedTo(user);
     if(typeof recordProfileVisit==='function'){ try{ recordProfileVisit(user); }catch(e){} }
     this.currentChatUser=user; this.closeInbox();
@@ -816,7 +862,7 @@ const ChatManager = {
       let mediaHtml = _mediaHtml(m, mine);
       let inner = mediaHtml ? mediaHtml : (m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;'));
       if(mine && (m.type==='photo' || m.type==='video' || m.type==='videoMsg')){
-        inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">You paid '+(m.type==='photo'?PHOTO_SEND_COST_MALE:VIDEO_SEND_COST_MALE)+' to send • She earns '+(m.type==='photo'?PHOTO_SEND_COST_MALE:VIDEO_SEND_COST_MALE)+' now</div>';
+        inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">You paid '+(m.type==='photo'?PHOTO_SEND_COST_MALE:VIDEO_SEND_COST_MALE)+' • She earned '+(m.type==='photo'?PHOTO_SEND_COST_MALE:VIDEO_SEND_COST_MALE)+'</div>';
       }
       if(!mine && m.lockedForMale && (m.type==='photo' || m.type==='video' || m.type==='videoMsg')){
         inner += '<div style="font-size:11px;color:#aaa;margin-top:4px">Locked - pay '+(m.type==='photo'?PHOTO_VIEW_COST:VIDEO_VIEW_COST)+' to view</div>';
@@ -979,7 +1025,6 @@ const ChatManager = {
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
     if((myProfile.coins||0) < PHOTO_SEND_COST_MALE){ showToast('⚠️ Not enough coins - need 20 to send photo. Recharge.'); if(typeof openRecharge==='function') openRecharge(); return false; }
     deductCoins(PHOTO_SEND_COST_MALE, 'Photo to '+toUser.name, toUser);
-    // v1017: Female earns immediately, NOT pending
     try{
       await db.ref('users/'+toUser.id+'/coins').transaction(function(c){ return (Number(c)||0)+PHOTO_SEND_COST_MALE; });
       await db.ref('users/'+toUser.id+'/earnings').transaction(function(c){ return (Number(c)||0)+PHOTO_SEND_COST_MALE; });
