@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1014: 1) Calls: Male pays, Female earns LIVE even if Female called first (_currentCallOther) 2) Male never sees Female earn (Male file) / Female sees her own earn 3) 60-min refund still works (checkMyExpiredPending every 60s) 4) Loads faster limitToLast(50) 5) Female FREE - no deduct, releaseMyPending on reply
+// v1016: 1) Female self-credits on reply fallback + call (does NOT wait for Male) 2) Female photo = 20 to view for Male, video = 30 to view for Male, locked until paid 3) Male photo/video = Male paid 20/30 to send, Female views FREE 4) 60-min refund still works 5) limitToLast(50) 6) Female FREE
 (function(){
   try{
     var p = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
@@ -65,6 +65,10 @@ function saveCachedMsgs(chatId, msgs){
 const ESCROW_MS = 60 * 60 * 1000;
 const VOICE_COST_PER_MIN = 50;
 const VIDEO_COST_PER_MIN = 100;
+const PHOTO_VIEW_COST = 20;
+const VIDEO_VIEW_COST = 30;
+const PHOTO_SEND_COST_MALE = 20;
+const VIDEO_SEND_COST_MALE = 30;
 function showTopPopup(text, bg){
   var old=document.getElementById('globalTopPopup');
   if(old) old.remove();
@@ -103,29 +107,185 @@ async function releaseMyPending(fromUser){
     const db = getDB(); if(!db || !myProfile || !fromUser || !fromUser.id) return 0;
     const snap = await db.ref('pendingEarnings/'+myProfile.id).once('value');
     let total = 0; const toRelease = [];
+    const myChatId = getChatId(myProfile.id, fromUser.id);
+    const altChatId = fromUser.displayId ? getChatId(myProfile.id, fromUser.displayId) : null;
     snap.forEach(c=>{
       const v = c.val()||{};
-      if(v.status==='pending' && v.fromId===fromUser.id && v.chatId===getChatId(myProfile.id, fromUser.id)){
-        toRelease.push({key:c.key, val:v}); total += Number(v.amount)||0;
-      }
+      if(v.status!=='pending') return;
+      const chatMatch = (v.chatId===myChatId || (altChatId && v.chatId===altChatId));
+      const fromMatch = (String(v.fromId||'')===String(fromUser.id) || (fromUser.displayId && String(v.fromId||'')===String(fromUser.displayId)));
+      if(chatMatch || fromMatch){ toRelease.push({key:c.key, val:v}); total += Number(v.amount)||0; }
     });
-    if(!toRelease.length) return 0;
-    for(const item of toRelease){
-      await db.ref('pendingEarnings/'+myProfile.id+'/'+item.key+'/status').set('released');
-      await db.ref('users/'+myProfile.id+'/earnings').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
-      await db.ref('users/'+myProfile.id+'/coins').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
-      await db.ref('earnings/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
-      await db.ref('coinHistory/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
+    if(toRelease.length){
+      for(const item of toRelease){
+        await db.ref('pendingEarnings/'+myProfile.id+'/'+item.key+'/status').set('released');
+        await db.ref('users/'+myProfile.id+'/earnings').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
+        await db.ref('users/'+myProfile.id+'/coins').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
+        await db.ref('earnings/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
+        await db.ref('coinHistory/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
+      }
+    } else {
+      const lastBoyMsg = [...(ChatManager._msgs||[])].reverse().find(m=>m.fromId===fromUser.id && m.type!=='call-event');
+      const dedupeKey = 'reply_'+fromUser.id+'_'+(lastBoyMsg ? (lastBoyMsg.ts||'') : 'noreply');
+      try{
+        var seen = JSON.parse(localStorage.getItem('patanisha_replied_credit')||'[]');
+        if(seen.indexOf(dedupeKey)<0){
+          seen.push(dedupeKey); if(seen.length>300) seen=seen.slice(-300);
+          localStorage.setItem('patanisha_replied_credit', JSON.stringify(seen));
+          total = 10;
+          await db.ref('users/'+myProfile.id+'/earnings').transaction(function(c){ return (Number(c)||0)+10; });
+          await db.ref('users/'+myProfile.id+'/coins').transaction(function(c){ return (Number(c)||0)+10; });
+          await db.ref('earnings/'+myProfile.id).push({amount:10, reason:'Chat reply - fallback (Male deducted)', fromId:fromUser.id, fromName:fromUser.name, ts:Date.now()});
+          await db.ref('coinHistory/'+myProfile.id).push({amount:10, reason:'Chat reply - fallback (Male deducted)', fromId:fromUser.id, fromName:fromUser.name, ts:Date.now()});
+        } else { total = 0; }
+      }catch(e){ total = 0; }
     }
+    if(!total) return 0;
     myProfile.earnings = (myProfile.earnings||0) + total;
     myProfile.coins = (myProfile.coins||0) + total;
     saveMyProfileFemale();
-    if(typeof syncTopEarnings==='function') syncTopEarnings();
     const hc = document.getElementById('chatHeaderCoins'); if(hc) hc.textContent = '💰 '+(myProfile.earnings||0);
     if(typeof showToast!=='undefined') showToast('✅ +'+total+' coins - you replied to '+fromUser.name);
     if(typeof loadEarnings==='function') loadEarnings();
     return total;
   }catch(e){ console.log('releaseMyPending',e); return 0; }
+}
+async function creditCallEarnings(otherUser, type, seconds){
+  try{
+    if(!otherUser || !otherUser.id || !seconds || seconds < 5) return 0;
+    const db = getDB(); if(!db || !myProfile) return 0;
+    const callId = window._activeCallIdForEvent || _currentCallId || ('call_'+Date.now());
+    const dedupeKey = 'call_'+callId;
+    var seenCall = [];
+    try{ seenCall = JSON.parse(localStorage.getItem('patanisha_call_credited')||'[]'); }catch(e){}
+    if(seenCall.indexOf(dedupeKey)>=0) return 0;
+    seenCall.push(dedupeKey); if(seenCall.length>200) seenCall=seenCall.slice(-200);
+    try{ localStorage.setItem('patanisha_call_credited', JSON.stringify(seenCall)); }catch(e){}
+    const rate = (type==='video') ? 100 : 50;
+    const mins = Math.max(1, Math.floor(seconds/60));
+    const amount = mins * rate;
+    await db.ref('users/'+myProfile.id+'/earnings').transaction(function(c){ return (Number(c)||0)+amount; });
+    await db.ref('users/'+myProfile.id+'/coins').transaction(function(c){ return (Number(c)||0)+amount; });
+    await db.ref('earnings/'+myProfile.id).push({amount:amount, reason:(type==='video'?'Video':'Voice')+' Call - '+mins+' min', fromId:otherUser.id, fromName:otherUser.name||'', ts:Date.now()});
+    await db.ref('coinHistory/'+myProfile.id).push({amount:amount, reason:(type==='video'?'Video':'Voice')+' Call - '+mins+' min', fromId:otherUser.id, fromName:otherUser.name||'', ts:Date.now()});
+    myProfile.earnings = (myProfile.earnings||0) + amount;
+    myProfile.coins = (myProfile.coins||0) + amount;
+    saveMyProfileFemale();
+    if(typeof showToast!=='undefined') showToast('✅ +'+amount+' coins - call with '+(otherUser.name||''));
+    return amount;
+  }catch(e){ console.log('creditCallEarnings',e); return 0; }
+}
+// ===== PAY-TO-VIEW MEDIA =====
+// Female sends photo/video = LOCKED for Male (20 / 30 on View). Male sends = Male paid 20/30 to send, Female views FREE.
+// Viewer is myProfile on the device that taps View. If viewer is Female, free. If Male, deduct then unlock.
+function _msgKeyFor(m){
+  return m._key || m.key || m.id || ('ts_'+(m.ts||0)+'_'+(m.fromId||''));
+}
+function _isMediaUnlockedForMe(m){
+  if(!m) return true;
+  if(!m.lockedForMale) return true;
+  // Female viewing Male-locked media? No - lockedForMale only applies to Male viewer. Female sender sees her own full.
+  if(typeof myProfile!=='undefined' && myProfile && String(myProfile.gender||'').toLowerCase().startsWith('female')) return true;
+  // Male viewer: unlocked if his id is in viewedBy
+  try{
+    var vb = m.viewedBy || {};
+    if(Array.isArray(vb)) return vb.indexOf(myProfile.id)>=0;
+    if(typeof vb==='object') return !!vb[myProfile.id];
+  }catch(e){}
+  return false;
+}
+async function unlockMedia(msgKey, cost, typeLabel){
+  try{
+    const db = getDB();
+    if(!db || !ChatManager.currentChatId) return false;
+    // Female never pays to view
+    if(typeof myProfile!=='undefined' && myProfile && String(myProfile.gender||'').toLowerCase().startsWith('female')) return true;
+    cost = Number(cost||0);
+    var myCoins = Number(myProfile.coins||0);
+    // Re-read fresh balance from Firebase to avoid stale local
+    try{
+      var s = await db.ref('users/'+myProfile.id+'/coins').once('value');
+      if(s.val()!=null) myCoins = Number(s.val());
+    }catch(e){}
+    if(myCoins < cost){
+      if(typeof showToast!=='undefined') showToast('❌ Not enough coins - need '+cost+' to view this '+typeLabel+'. Recharge to view.');
+      if(confirm('Not enough coins to view this '+typeLabel+' ('+cost+' coins). Recharge now?')){ if(typeof openTopUp==='function') openTopUp(); else if(typeof showToast!=='undefined') showToast('Go to Top Up to recharge'); }
+      return false;
+    }
+    // Deduct viewer (Male)
+    var ok = false;
+    await db.ref('users/'+myProfile.id+'/coins').transaction(function(cur){
+      cur = Number(cur||0);
+      if(cur < cost) return cur;
+      ok = true;
+      return cur - cost;
+    });
+    if(!ok){
+      if(typeof showToast!=='undefined') showToast('❌ Not enough coins - recharge to view.');
+      return false;
+    }
+    myProfile.coins = myCoins - cost;
+    try{ localStorage.setItem('patanisha_myProfile_male', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); }catch(e){}
+    // Credit sender (Female) for the view - she earns the view cost
+    try{
+      var chatMsgs = ChatManager._msgs||[];
+      var target = chatMsgs.find(function(x){ return _msgKeyFor(x)===String(msgKey); });
+      var senderId = target ? target.fromId : (ChatManager.currentChatUser ? ChatManager.currentChatUser.id : null);
+      if(senderId && senderId!==myProfile.id){
+        await db.ref('users/'+senderId+'/earnings').transaction(function(c){ return (Number(c)||0)+cost; });
+        await db.ref('users/'+senderId+'/coins').transaction(function(c){ return (Number(c)||0)+cost; });
+        await db.ref('earnings/'+senderId).push({amount:cost, reason:(typeLabel==='video'?'Video':'Photo')+' view - paid by viewer', fromId:myProfile.id, fromName:myProfile.name||'', ts:Date.now()});
+        await db.ref('coinHistory/'+senderId).push({amount:cost, reason:(typeLabel==='video'?'Video':'Photo')+' view - paid by viewer', fromId:myProfile.id, fromName:myProfile.name||'', ts:Date.now()});
+      }
+    }catch(e){}
+    // Mark unlocked for this viewer in Firebase + local
+    try{ await db.ref('chats/'+ChatManager.currentChatId+'/messages/'+msgKey+'/viewedBy/'+myProfile.id).set(true); }catch(e){}
+    try{
+      var mm = (ChatManager._msgs||[]).find(function(x){ return _msgKeyFor(x)===String(msgKey); });
+      if(mm){ if(!mm.viewedBy || typeof mm.viewedBy!=='object') mm.viewedBy={}; mm.viewedBy[myProfile.id]=true; saveCachedMsgs(ChatManager.currentChatId, ChatManager._msgs); }
+    }catch(e){}
+    if(typeof showToast!=='undefined') showToast('✅ -'+cost+' coins - '+typeLabel+' unlocked');
+    ChatManager.renderMessages(ChatManager._msgs||[]);
+    return true;
+  }catch(e){ console.log('unlockMedia',e); return false; }
+}
+window.unlockMedia = unlockMedia;
+function _mediaHtml(m, mine){
+  // Male sends photo/video: Male paid 20/30 to send -> show FULL, free for Female
+  // Female sends photo/video: LOCKED for Male until he pays 20/30
+  var isPhoto = (m.type==='photo');
+  var isVideo = (m.type==='video' || m.type==='videoMsg');
+  if(!isPhoto && !isVideo) return null;
+  var key = _msgKeyFor(m);
+  var unlocked = _isMediaUnlockedForMe(m);
+  var isFemaleSender = false;
+  try{
+    if(mine) isFemaleSender = (typeof myProfile!=='undefined' && myProfile && String(myProfile.gender||'').toLowerCase().startsWith('female'));
+    else isFemaleSender = (m.fromId!==myProfile.id); // on Female device, incoming = from Male, not Female
+    // On Male device, incoming from Female = locked. On Female device, incoming from Male = free.
+    // Detect: if message has lockedForMale, sender was Female.
+    if(m.lockedForMale) isFemaleSender = true;
+  }catch(e){}
+  if(isPhoto){
+    var src = m.photo || m.url || m.media || '';
+    if(!m.lockedForMale || unlocked || mine){
+      return '<div style="position:relative;display:inline-block;max-width:200px"><img src="'+src+'" draggable="false" style="max-width:200px;border-radius:10px;pointer-events:none;user-select:none"><div style="position:absolute;inset:0;background:transparent;z-index:2"></div><div style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:8px">🔒 Private</div></div>';
+    }
+    // Locked for Male viewer
+    return '<div style="position:relative;width:200px;height:140px;border-radius:10px;overflow:hidden;background:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:10px">'
+      + '<div style="font-size:36px;filter:blur(1px)">📷</div><b style="font-size:13px;margin-top:6px">🔒 Locked Photo</b><span style="font-size:11px;color:#ccc">Pay '+PHOTO_VIEW_COST+' coins to view</span>'
+      + '<button onclick="unlockMedia(\''+key+'\','+PHOTO_VIEW_COST+',\'photo\')" style="margin-top:8px;background:#FF8C00;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:800;cursor:pointer">👁️ View - '+PHOTO_VIEW_COST+' coins</button></div>';
+  }
+  if(isVideo){
+    var vsrc = m.video || m.url || m.media || '';
+    if(!m.lockedForMale || unlocked || mine){
+      return '<video controls controlsList="nodownload" src="'+vsrc+'" style="max-width:220px;border-radius:10px"></video>';
+    }
+    return '<div style="position:relative;width:220px;height:140px;border-radius:10px;overflow:hidden;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:10px">'
+      + '<div style="font-size:36px">🎬</div><b style="font-size:13px;margin-top:6px">🔒 Locked Video</b><span style="font-size:11px;color:#ccc">Pay '+VIDEO_VIEW_COST+' coins to watch</span>'
+      + '<button onclick="unlockMedia(\''+key+'\','+VIDEO_VIEW_COST+',\'video\')" style="margin-top:8px;background:#FF8C00;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:800;cursor:pointer">▶️ Watch - '+VIDEO_VIEW_COST+' coins</button></div>';
+  }
+  return null;
 }
 async function showPendingBanner(otherUser){
   try{
@@ -709,8 +869,9 @@ const ChatManager = {
         + '<button onclick="ChatManager.openGiftPanel(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gift">🎁</button>'
         + '<button onclick="ChatManager.openGallery(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gallery">🖼️</button>'
         + '<button onclick="ChatManager.openCamera(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Camera">📷</button>'
+        + '<button onclick="ChatManager.openVideoPicker(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Video">🎬</button>'
         + '</div>'
-        + '</div></div><input type="file" id="photoCameraInput_'+user.name+'" accept="image/*" capture="environment" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')"><input type="file" id="photoGalleryInput_'+user.name+'" accept="image/*" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')">';
+        + '</div></div><input type="file" id="photoCameraInput_'+user.name+'" accept="image/*" capture="environment" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')"><input type="file" id="photoGalleryInput_'+user.name+'" accept="image/*" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')"><input type="file" id="videoGalleryInput_'+user.name+'" accept="video/*" style="display:none" onchange="ChatManager.handleVideoSelected(this.files[0],\''+user.name+'\')">';
     document.body.insertAdjacentHTML('beforeend', html);
     this.enableChatProtection();
     this.startListening();
@@ -764,10 +925,14 @@ const ChatManager = {
       this._listener=ref.on('value', snap=>{
         _got=true;
         let msgs=[]; snap.forEach(c=>{ let v=c.val(); if(v) msgs.push(v); });
-        msgs.sort((a,b)=>(a.ts||0)-(b.ts||0));
-        this._msgs=msgs; saveCachedMsgs(this.currentChatId, msgs); this.renderMessages(msgs);
+        // Attach Firebase key so unlockMedia can update that exact message
+        msgs.forEach(function(m,i){ if(!m._key){ /* key filled below */ } });
+        // Re-read with keys
+        let msgs2=[]; snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; msgs2.push(v); });
+        msgs2.sort((a,b)=>(a.ts||0)-(b.ts||0));
+        this._msgs=msgs2; saveCachedMsgs(this.currentChatId, msgs2); this.renderMessages(msgs2);
       }, (err)=>{ console.log('chat load err',err); });
-      setTimeout(()=>{ if(_got) return; ref.once('value').then(s=>{ let m=[]; s.forEach(c=>m.push(c.val())); m.sort((a,b)=>(a.ts||0)-(b.ts||0)); if(m.length){ this._msgs=m; saveCachedMsgs(this.currentChatId,m); this.renderMessages(m); } }).catch(()=>{}); }, 2000);
+      setTimeout(()=>{ if(_got) return; ref.once('value').then(s=>{ let m=[]; s.forEach(c=>{ var vv=c.val()||{}; vv._key=c.key; m.push(vv); }); m.sort((a,b)=>(a.ts||0)-(b.ts||0)); if(m.length){ this._msgs=m; saveCachedMsgs(this.currentChatId,m); this.renderMessages(m); } }).catch(()=>{}); }, 2000);
     }catch(e){ console.log(e); }
   },
   renderMessages(msgs){
@@ -797,7 +962,15 @@ const ChatManager = {
         return '<div style="text-align:center;margin:10px 0"><span style="display:inline-block;background:'+bg+';color:#fff;padding:8px 14px;border-radius:20px;font-size:13px">'+icon+' '+String(m.text||'Call event').replace(/</g,'&lt;')+'<div style="font-size:10px;color:#eee;margin-top:2px">'+(m.time||'')+'</div></span></div>';
       }
       let mine=(m.fromId===myProfile.id);
-      let inner=m.type==='photo'?'<div style="position:relative;display:inline-block;max-width:200px"><img src="'+m.photo+'" draggable="false" style="max-width:200px;border-radius:10px;pointer-events:none;user-select:none"><div style="position:absolute;inset:0;background:transparent;z-index:2"></div><div style="position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:8px">🔒 Private</div></div>':m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;');
+      let mediaHtml = _mediaHtml(m, mine);
+      let inner = mediaHtml ? mediaHtml : (m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;'));
+      // Label locked media for Female sender so she knows Male must pay
+      if(mine && m.lockedForMale && (m.type==='photo' || m.type==='video' || m.type==='videoMsg')){
+        inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">🔒 Male pays '+(m.type==='photo'?PHOTO_VIEW_COST:VIDEO_VIEW_COST)+' to view • You earn it</div>';
+      }
+      if(!mine && (m.type==='photo' || m.type==='video' || m.type==='videoMsg') && !m.lockedForMale){
+        inner += '<div style="font-size:11px;color:#aaa;margin-top:4px">He paid '+(m.type==='photo'?PHOTO_SEND_COST_MALE:VIDEO_SEND_COST_MALE)+' to send • FREE for you</div>';
+      }
       let earnHtml='';
       if(!mine && m.type!=='call-event'){
         var st2 = earnStateFor(m, idx);
@@ -883,6 +1056,7 @@ const ChatManager = {
         }
         else if((_callConnected || _callAnswered) && _callSeconds>5){
           if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent(otherUser, call.type||_currentCallType||'voice','ended',_callSeconds); }
+          await creditCallEarnings(otherUser, call.type||_currentCallType||'voice', _callSeconds);
         }
         else if(call.status==='ringing' && call.from===myProfile.id && !_callAnswered){
           if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent(otherUser, call.type||_currentCallType||'voice','missed',0); }
@@ -903,6 +1077,7 @@ const ChatManager = {
   showCallScreen(user,status){ _showCallUI(user,status,false); },
   openGallery(userName){ let i=document.getElementById('photoGalleryInput_'+userName); if(i){i.value='';i.click();} },
   openCamera(userName){ let i=document.getElementById('photoCameraInput_'+userName); if(i){i.value='';i.click();} },
+  openVideoPicker(userName){ let i=document.getElementById('videoGalleryInput_'+userName); if(i){i.value='';i.click();} },
   handlePhotoSelected(file,userName){
     if(!file) return;
     if(!file.type.startsWith('image/')){showToast('Please select a photo.');return;}
@@ -920,14 +1095,37 @@ const ChatManager = {
     };
     reader.readAsDataURL(file);
   },
+  handleVideoSelected(file,userName){
+    if(!file) return;
+    if(!file.type.startsWith('video/')){ showToast('Please select a video.'); return; }
+    if(file.size > 15*1024*1024){ showToast('Video too big - max 15MB'); return; }
+    let reader=new FileReader();
+    reader.onload=(e)=>{ this.sendVideo(this.currentChatUser, e.target.result); };
+    reader.readAsDataURL(file);
+  },
   async sendPhoto(toUser, photoData){
     if(!myProfile) return false;
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'photo',photo:photoData,text:'📷 Photo',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent'};
+    // Female sends: FREE to send, LOCKED for Male - he pays 20 on View. Female earns that 20 in unlockMedia().
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'photo',photo:photoData,text:'📷 Photo - 20 coins to view',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',lockedForMale:true,viewCost:PHOTO_VIEW_COST,viewedBy:{}};
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
-    db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:'📷 Photo',lastTs:Date.now()}).catch(()=>{});
-    db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
+    db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:'📷 Photo - 20 coins to view',lastTs:Date.now()}).catch(()=>{});
+    var ref=db.ref('chats/'+chatId+'/messages').push(newMsg);
+    if(ref && ref.key){ newMsg._key=ref.key; }
+    await releaseMyPending(toUser);
+    return true;
+  },
+  async sendVideo(toUser, videoData){
+    if(!myProfile) return false;
+    saveTalkedTo(toUser);
+    let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
+    // Female sends video: FREE to send, LOCKED for Male - he pays 30 on Watch. Female earns that 30 in unlockMedia().
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins to watch',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',lockedForMale:true,viewCost:VIDEO_VIEW_COST,viewedBy:{}};
+    this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
+    db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:'🎬 Video - 30 coins to watch',lastTs:Date.now()}).catch(()=>{});
+    var ref2=db.ref('chats/'+chatId+'/messages').push(newMsg);
+    if(ref2 && ref2.key){ newMsg._key=ref2.key; }
     await releaseMyPending(toUser);
     return true;
   },
@@ -1031,38 +1229,16 @@ try{ setInterval(function(){ if(typeof checkMyExpiredPending==='function') check
 (function(){
   function closeTopPopups(){
     var closed = false;
-    ['giftPanelPopup','missedPopup','incomePopup','voiceRecBar','emojiPanel','globalTopPopup'].forEach(function(id){
+    ['giftPanelPopup','missedPopup','incomePopup','voiceRecBar','callScreen'].forEach(function(id){
       var el = document.getElementById(id);
-      if(el){ if(id==='emojiPanel'){ el.style.display='none'; } else { el.remove(); } closed = true; }
+      if(el && el.style.display !== 'none' && el.style.display !== ''){ el.style.display='none'; closed=true; }
     });
     return closed;
   }
-  try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
-  window.addEventListener('popstate', function(){
-    if(closeTopPopups()){
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
-      return;
-    }
-    var chat = document.getElementById('chatPopup');
-    if(chat){
-      try{ if(window.ChatManager) window.ChatManager.closeChat(); }catch(e){ chat.remove(); }
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
-      return;
-    }
-    var inbox = document.getElementById('chatInboxPopup');
-    if(inbox){
-      inbox.remove();
-      if(typeof showPage === 'function') showPage('home');
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
-      return;
-    }
-    var call = document.getElementById('callScreen');
-    if(call){
-      try{ if(window.ChatManager) window.ChatManager.endCall(); }catch(e){ call.remove(); }
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
-      return;
-    }
-    if(typeof showPage === 'function') showPage('home');
-    try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+  try{ history.pushState({patanishaHome:1}, ''); }catch(e){}
+  window.addEventListener('popstate', function(e){
+    var wasPopup = closeTopPopups();
+    if(wasPopup){ try{ history.pushState({patanishaHome:1}, ''); }catch(e){} return; }
+    try{ history.pushState({patanishaHome:1}, ''); }catch(e){}
   });
 })();
