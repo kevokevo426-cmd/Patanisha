@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1021i CLEAN: v1021 + v1021b (real amount) + v1021c (bulletproof release) + v1021f (batch from lastBoy) + v1021d (this-call only) + v1021g (compress video) + v1021h (paid by Ethan + Clear)
+// v1021n CLEAN: v1021i + v1021j (Chat taps by ID, no throw) + v1021k (video Sending never sticks) + v1021m (Back: Chat->Inbox->Home)
 // 1) Batch credit - 1 reply = sum of batch 2) Dedupe AFTER success 3) Claim ALL pendings, both IDs, atomic 4) Unread receiver-only 5) Missed call direction per viewer 6) Incoming retry + poll + 60s 7) Video compress + awaited + never disappears 8) Female NEVER self-credits calls - Male settles once 9) Inbox max 20, msgs/income >7 days pruned
 (function(){
   try{
@@ -914,8 +914,9 @@ function _handleIncomingCall(snap){
   _attachCallStatusListener(_currentCallOther, call.type);
 }
 function _listenForIncomingCalls(){
+  try{
   const db=_callDB();
-  if(!db || !myProfile || !myProfile.id){
+  if(!db || typeof myProfile==='undefined' || !myProfile || !myProfile.id){
     setTimeout(function(){ _callListening=false; _listenForIncomingCalls(); }, 2000);
     return;
   }
@@ -935,7 +936,24 @@ function _listenForIncomingCalls(){
       }).catch(()=>{});
     }, 5000);
   }catch(e){ _callListening=false; }
+  }catch(e){ _callListening=false; }
 }
+// v1021j: Profile popup Chat -> close profile FIRST, then open conversation by ID (never by index)
+window.openChatFromProfile = function(id){
+  try{
+    ['profilePopup','userProfilePopup','viewProfilePopup'].forEach(function(pid){
+      var el=document.getElementById(pid); if(el) el.remove();
+    });
+    document.querySelectorAll('[id*="ProfilePopup"], [id*="profilePopup"]').forEach(function(el){ el.remove(); });
+  }catch(e){}
+  if(window.ChatManager && ChatManager.openChatById){
+    ChatManager.openChatById(id);
+  } else if(window.ChatManager && ChatManager.openChat){
+    var u=(ChatManager.getChatUsers()||[]).find(function(x){ return String(x.id)===String(id); });
+    if(u) ChatManager.openChat(u);
+    else if(typeof showToast!=='undefined') showToast('❌ User not found - reload');
+  }
+};
 const ChatManager = {
   getChatUsers(){ return getFemaleChatUsers(); },
   _firebaseChatUsers:[],
@@ -953,7 +971,7 @@ const ChatManager = {
       var isNew = unread>0 && !u.everOpened;
       var badge = unread>0 ? '<span style="display:flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;background:#F44336;color:#fff;border-radius:12px;font-size:13px;font-weight:800;flex-shrink:0">'+(unread>99?'99+':unread)+'</span>' : '';
       var newTag = (isNew) ? '<span style="background:#2196F3;color:#fff;font-size:10px;padding:2px 7px;border-radius:10px;font-weight:800;margin-right:6px;vertical-align:middle">NEW</span>' : '';
-      return '<div onclick="ChatManager.openInboxChat('+i+')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer">'
+      return '<div onclick="ChatManager.openInboxChatById(\''+String(u.id).replace(/\'/g,'')+'\')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer">'
         + '<img src="'+getAvatarUrl(u)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid '+(unread>0?'#F44336':'#E91E63')+'">'
         + '<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#fff">'+newTag+getDisplayName(u)+' ♂</b><span style="font-size:11px;color:#8B949E;white-space:nowrap;flex-shrink:0">'+timeStr+'</span></div>'
         + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="font-size:12px;color:'+(unread>0?'#fff':'#8B949E')+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:'+(unread>0?'700':'400')+'">'+(u.lastMsg ? String(u.lastMsg).replace(/</g,'&lt;') : '📍 '+(u.city||'Ruiru'))+'</span>'+badge+'</div></div></div>';
@@ -965,6 +983,7 @@ const ChatManager = {
     }catch(e){}
   },
   openInbox(){
+    try{ history.pushState({patanisha:'inbox'}, ''); }catch(e){}
     pruneOldChats();
     let old=document.getElementById('chatInboxPopup'); if(old) old.remove();
     let html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Boys</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
@@ -996,11 +1015,21 @@ const ChatManager = {
     }).catch(()=>{});
   },
   openInboxChat(idx){ let u=this._inboxList && this._inboxList[idx]; if(u) this.openChat(u); },
-  closeInbox(){ let el=document.getElementById('chatInboxPopup'); if(el) el.remove(); },
+  openInboxChatById(id){ var list=this._inboxList||[]; var u=list.find(function(x){ return String(x.id)===String(id); }) || this.getChatUsers().find(function(x){ return String(x.id)===String(id); }); if(u) this.openChat(u); else if(typeof showToast!=='undefined') showToast('❌ User not found - reload'); },
+  openChatById(id){ var u=this.getChatUsers().find(function(x){ return String(x.id)===String(id); }); if(u) this.openChat(u); else if(typeof showToast!=='undefined') showToast('❌ User not found - reload'); },
+  closeInbox(){ let el=document.getElementById('chatInboxPopup'); if(el) el.remove(); if(typeof showPage==='function') showPage('home'); },
   openChatByIndex(idx){ let u=this.getChatUsers()[idx]; if(u) this.openChat(u); },
   currentChatUser:null, currentChatId:null, _listener:null, _msgs:[],
   async openChat(user){
-    _listenForIncomingCalls();
+    try{ _listenForIncomingCalls(); }catch(e){}
+    if(!user || !user.id){
+      if(typeof showToast!=='undefined') showToast('❌ Could not open chat - reload page');
+      return;
+    }
+    if(typeof myProfile==='undefined' || !myProfile || !myProfile.id){
+      if(typeof showToast!=='undefined') showToast('❌ Please login / reload - profile not loaded');
+      return;
+    }
     _startEarningsLiveListener();
     refreshMyEarningsFromFirebase();
     try{
@@ -1010,7 +1039,9 @@ const ChatManager = {
     }catch(e){}
     saveTalkedTo(user);
     if(typeof recordProfileVisit==='function'){ try{ recordProfileVisit(user); }catch(e){} }
-    this.currentChatUser=user; this.closeInbox();
+    this.currentChatUser=user;
+    var _ib=document.getElementById('chatInboxPopup'); if(_ib) _ib.style.display='none';
+    try{ history.pushState({patanisha:'chat', id:user.id}, ''); }catch(e){}
     let old=document.getElementById('chatPopup'); if(old) old.remove();
     if(this._listener && this.currentChatId){ try{ getDB().ref('chats/'+this.currentChatId+'/messages').off('value', this._listener); }catch(e){} }
     this.currentChatId=getChatId(myProfile.id, user.id);
@@ -1092,6 +1123,8 @@ const ChatManager = {
     try{
       this._listener=ref.on('value', snap=>{
         let msgs2=[]; snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; msgs2.push(v); });
+        // v1021k: Heal stuck 'sending' videos from Firebase
+        msgs2.forEach(function(mm){ if(mm && (mm.type==='video' || mm.type==='videoMsg') && mm.status==='sending' && (mm.video || mm.url || mm.media)) mm.status='sent'; });
         var pending = (this._msgs||[]).filter(function(m){ return m && (m.status==='sending' || m.status==='failed') && m._tempId && !msgs2.find(function(s){ return s.ts===m.ts && s.fromId===m.fromId; }); });
         msgs2 = msgs2.concat(pending);
         msgs2.sort((a,b)=>(a.ts||0)-(b.ts||0));
@@ -1153,7 +1186,9 @@ const ChatManager = {
       let mine=(m.fromId===myProfile.id);
       let mediaHtml = _mediaHtml(m, mine);
       let inner = mediaHtml ? mediaHtml : (m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;'));
-      if(m.status==='sending') inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">⏳ Sending video...</div>';
+      // v1021k: If video data is present, it IS sent - old Firebase rows stuck on 'sending' must not show Sending
+      if(m.status==='sending' && (m.type==='video' || m.type==='videoMsg') && (m.video || m.url || m.media)) { /* already sent, show nothing */ }
+      else if(m.status==='sending') inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">⏳ Sending video...</div>';
       if(m.status==='failed') inner += '<div style="font-size:11px;color:#F44336;margin-top:4px">❌ Failed to send - try shorter video (&lt;5MB)</div>';
       if(mine && m.lockedForMale && (m.type==='photo' || m.type==='video' || m.type==='videoMsg')){
         inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">🔒 Male pays '+(m.type==='photo'?PHOTO_VIEW_COST:VIDEO_VIEW_COST)+' to view • You earn it</div>';
@@ -1196,7 +1231,7 @@ const ChatManager = {
     box.scrollTop=box.scrollHeight;
   },
   renderChat(userName){ if(this._msgs) this.renderMessages(this._msgs); },
-  closeChat(){ if(this._listener && this.currentChatId){ try{ getDB().ref('chats/'+this.currentChatId+'/messages').off('value', this._listener); }catch(e){} } this._listener=null; let el=document.getElementById('chatPopup'); if(el) el.remove(); if(window.ChatManager) window.ChatManager.openInbox(); },
+  closeChat(){ if(this._listener && this.currentChatId){ try{ getDB().ref('chats/'+this.currentChatId+'/messages').off('value', this._listener); }catch(e){} } this._listener=null; let el=document.getElementById('chatPopup'); if(el) el.remove(); var _ib=document.getElementById('chatInboxPopup'); if(_ib){ _ib.style.display=''; return; } if(window.ChatManager) window.ChatManager.openInbox(); },
   async sendChatMessage(){
     let ep=document.getElementById('emojiPanel'); if(ep) ep.style.display='none';
     let inp=document.getElementById('chatInput'); if(!inp||!this.currentChatUser) return;
@@ -1220,8 +1255,8 @@ const ChatManager = {
     return true;
   },
   loadChat(to){ return {messages:this._msgs||[],msgCount:(this._msgs||[]).length}; },
-  startVoiceCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'voice'); },
-  startVideoCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'video'); },
+  startVoiceCall(user){ try{ _listenForIncomingCalls(); }catch(e){} return _startRealCall(user,'voice'); },
+  startVideoCall(user){ try{ _listenForIncomingCalls(); }catch(e){} return _startRealCall(user,'video'); },
   async acceptCall(){
     _stopRingtone(); _callAnswered=true; _callConnected=false;
     const db=_callDB(); if(!db||!_currentCallId) return;
@@ -1372,7 +1407,8 @@ const ChatManager = {
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
     releaseMyPending(toUser).catch(()=>{});
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins to watch',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sending',lockedForMale:true,viewCost:VIDEO_VIEW_COST,viewedBy:{},_tempId:'tmp_'+Date.now()+'_'+Math.random().toString(36).slice(2)};
+    // v1021k: NEVER push status:'sending' to Firebase - it sticks forever. Push 'sent', show sending only locally via _tempId
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins to watch',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',lockedForMale:true,viewCost:VIDEO_VIEW_COST,viewedBy:{},_tempId:'tmp_'+Date.now()+'_'+Math.random().toString(36).slice(2)};
     this._msgs=[...(this._msgs||[]), newMsg]; this.renderMessages(this._msgs);
     try{
       var ref2=db.ref('chats/'+chatId+'/messages').push(newMsg);
@@ -1478,25 +1514,38 @@ window.sendFriendRequestInChat = sendFriendRequestInChat;
 window.releaseMyPending = releaseMyPending;
 window.showPendingBanner = showPendingBanner;
 window.refreshMyEarningsFromFirebase = refreshMyEarningsFromFirebase;
+window.openChatFromProfile = openChatFromProfile;
 setTimeout(function(){ _callListening=false; try{ _listenForIncomingCalls(); }catch(e){} }, 1500);
 setTimeout(function(){ if(!_callListening){ try{ _listenForIncomingCalls(); }catch(e){} } }, 5000);
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
 try{ setTimeout(function(){ if(typeof pruneOldIncome==='function') pruneOldIncome(); }, 3000); }catch(e){}
 try{ setTimeout(function(){ if(typeof _listenGlobalNotifs==='function') _listenGlobalNotifs(); }, 1500); }catch(e){}
 try{ setInterval(function(){ if(typeof checkMyExpiredPending==='function') checkMyExpiredPending(); }, 60000); }catch(e){}
+// v1021m: Real Back stack - Top popup > Chat > Inbox > Home. Never force Home from Chat.
 (function(){
+  var _handlingBack = false;
   function closeTopPopups(){
     var closed = false;
-    ['giftPanelPopup','missedPopup','incomePopup','voiceRecBar','callScreen'].forEach(function(id){
+    ['giftPanelPopup','missedPopup','incomePopup','usagePopup','voiceRecBar','globalTopPopup'].forEach(function(id){
       var el = document.getElementById(id);
-      if(el && el.style.display !== 'none' && el.style.display !== ''){ el.style.display='none'; closed=true; }
+      if(el){ el.remove(); closed = true; }
     });
+    var ep=document.getElementById('emojiPanel'); if(ep && ep.style.display!=='none'){ ep.style.display='none'; closed=true; }
+    return closed```js
     return closed;
   }
-  try{ history.pushState({patanishaHome:1}, ''); }catch(e){}
-  window.addEventListener('popstate', function(e){
-    var wasPopup = closeTopPopups();
-    if(wasPopup){ try{ history.pushState({patanishaHome:1}, ''); }catch(e){} return; }
-    try{ history.pushState({patanishaHome:1}, ''); }catch(e){}
-  });
-})();
+  try{ history.pushState({patanisha:'home'}, ''); }catch(e){}
+  window.addEventListener('popstate', function(){
+    if(_handlingBack) return;
+    _handlingBack = true;
+    setTimeout(function(){ _handlingBack = false; }, 100);
+    // 1. Top popup open? Close it, stay where you are
+    if(closeTopPopups()){
+      try{ history.pushState({patanisha:'stay'}, ''); }catch(e){}
+      return;
+    }
+    // 2. Call screen open? End call, stay in chat/inbox
+    var call = document.getElementById('callScreen');
+    if(call){
+      try{ if(window.ChatManager) window.ChatManager.endCall(); }catch(e){ call.remove(); }
+      try{ history.push
