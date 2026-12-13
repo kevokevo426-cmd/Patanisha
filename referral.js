@@ -1,4 +1,5 @@
 // ===== CLEAN referral.js - +100 ONLY ONCE PER PERSON, NEVER ON REFRESH =====
+// v1014 FIX: 1) Remove local +100 double-count, rely on Firebase listener 2) Guard paid check in Firebase before transaction
 function getMyProfileSafe(){
   try{
     var m = JSON.parse(localStorage.getItem('patanisha_myProfile_male')||'null')
@@ -46,7 +47,6 @@ function shareReferralLink(){
   if(navigator.share){ navigator.share({title:'Patanisha', text:'Join Patanisha with my code', url:link}).catch(()=>{}); }
   else copyReferralLink();
 }
-// ===== NEW: Save referral as UNPAID on signup - so Admin sees it BEFORE purchase =====
 function recordReferralOnSignup(newUser){
   try{
     if(!newUser || !newUser.id) return;
@@ -72,6 +72,7 @@ function recordReferralOnSignup(newUser){
   }catch(e){ console.log('recordReferral',e); }
 }
 // ===== THE ONLY PLACE +100 IS GIVEN - AND ONLY ONCE =====
+// v1014: Call this ONLY after Admin approves first recharge, NOT in submitRecharge()
 function payReferralOnFirstPurchase(buyer){
   try{
     if(!buyer) buyer = getMyProfileSafe();
@@ -84,14 +85,18 @@ function payReferralOnFirstPurchase(buyer){
     if(String(refCode)===String(buyer.displayId||buyer.id)) return;
     if(!window.PatanishaDB) return;
     var db = window.PatanishaDB;
-    db.ref('users').orderByChild('displayId').equalTo(String(refCode)).once('value').then(function(snap){
-      if(!snap.exists()){
-        db.ref('users/'+refCode).once('value').then(function(s2){
-          if(s2.exists()) payInviter(s2.key, s2.val());
-        });
-        return;
-      }
-      snap.forEach(function(child){ payInviter(child.key, child.val()); });
+    // v1014 FIX: check Firebase paid flag FIRST, before any transaction
+    db.ref('referralPaid/'+buyer.id).once('value').then(function(pSnap){
+      if(pSnap.exists()){ localStorage.setItem(paidKey,'1'); return; }
+      db.ref('users').orderByChild('displayId').equalTo(String(refCode)).once('value').then(function(snap){
+        if(!snap.exists()){
+          db.ref('users/'+refCode).once('value').then(function(s2){
+            if(s2.exists()) payInviter(s2.key, s2.val());
+          });
+          return;
+        }
+        snap.forEach(function(child){ payInviter(child.key, child.val()); });
+      });
     });
     function payInviter(inviterId, inviterVal){
       var lockRef = db.ref('referralPaid/'+buyer.id);
@@ -126,15 +131,8 @@ function payReferralOnFirstPurchase(buyer){
         localStorage.setItem(paidKey,'1');
         buyer.referralPaid = true;
         saveMyProfileSafe(buyer);
-        var me = getMyProfileSafe();
-        if(me && String(me.displayId||me.id)===String(inviterId)){
-          me.coins = Number(me.coins||0)+100;
-          if(isFemale) me.earnings = Number(me.earnings||0)+100;
-          me.referralEarned = Number(me.referralEarned||0)+100;
-          me.referralCount = Number(me.referralCount||0)+1;
-          saveMyProfileSafe(me);
-          if(typeof syncTopCoins==='function') syncTopCoins();
-        }
+        // v1014 FIX: REMOVED local me.coins +=100 double-count.
+        // Firebase transaction above + listenCoinsAndRecharges() will update inviter's coins. Do NOT add locally.
         if(typeof showToast==='function') showToast('🎁 +100 referral bonus paid');
       });
     }
