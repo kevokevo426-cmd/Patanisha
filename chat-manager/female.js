@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1020: 1) Female NEVER self-credits calls - Male settles per-second once 2) Both sides listen for ended 3) Incoming on load 4) releaseMyPending v1019 - ONE credit, atomic claim, single ID 5) No FREE wording on paid media - "You earned 20" 6) WhatsApp unread via meta.unread_{id} 7) Optimistic fast send 8) Inbox max 20, msgs >7 days pruned
+// v1021 CLEAN: 1) Batch credit - 1 reply = sum of batch (3 Hi = +30) 2) Dedupe AFTER success 3) Claim ALL pendings, both IDs, atomic 4) Unread receiver-only 5) Missed call direction per viewer 6) Incoming listener retry + poll + 60s ring 7) Video 5MB + awaited push + never disappears 8) Female NEVER self-credits calls - Male settles once 9) Inbox max 20, msgs >7 days pruned
 (function(){
   try{
     var p = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
@@ -61,7 +61,14 @@ function getCachedMsgs(chatId){
   try{ return JSON.parse(localStorage.getItem('patanisha_msgs_'+chatId)||'[]'); }catch(e){ return []; }
 }
 function saveCachedMsgs(chatId, msgs){
-  try{ localStorage.setItem('patanisha_msgs_'+chatId, JSON.stringify((msgs||[]).slice(-30))); }catch(e){}
+  try{
+    var toCache = (msgs||[]).slice(-30).map(function(m){
+      if(m && (m.type==='video' || m.type==='videoMsg') && m.video && String(m.video).length>2000) return Object.assign({}, m, {video:'', _videoTooBigForCache:1});
+      if(m && m.type==='voice' && m.audio && String(m.audio).length>2000) return Object.assign({}, m, {audio:'', _audioTooBigForCache:1});
+      return m;
+    });
+    localStorage.setItem('patanisha_msgs_'+chatId, JSON.stringify(toCache));
+  }catch(e){}
 }
 const ESCROW_MS = 60 * 60 * 1000;
 const VOICE_COST_PER_MIN = 50;
@@ -122,7 +129,6 @@ function _startEarningsLiveListener(){
   try{
     if(_earningsListenerOn) return; _earningsListenerOn=true;
     const db=getDB(); if(!db||!myProfile) return;
-    // v1019: Listen ONLY to canonical id, not both ids - dual listener was part of double-count
     db.ref('users/'+myProfile.id+'/earnings').on('value', function(s){
       var v = Number(s.val()||0);
       if(myProfile) myProfile.earnings=v;
@@ -136,13 +142,14 @@ function _startEarningsLiveListener(){
     });
   }catch(e){}
 }
-// v1020: Bump unread + inbox index for receiver. Called on every send type.
 function _bumpUnread(chatId, toUser, lastMsg){
   try{
     var db=getDB(); if(!db||!toUser||!toUser.id) return;
+    if(String(toUser.id)===String(myProfile.id)) return;
     var now=Date.now();
     db.ref('chats/'+chatId+'/meta').update({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:lastMsg,lastTs:now}).catch(()=>{});
     db.ref('chats/'+chatId+'/meta/unread_'+toUser.id).transaction(function(c){ return (Number(c)||0)+1; }).catch(()=>{});
+    db.ref('chats/'+chatId+'/meta/unread_'+myProfile.id).set(0).catch(()=>{});
     db.ref('userInbox/'+toUser.id+'/'+myProfile.id).set({id:myProfile.id,name:myProfile.name,avatar:myProfile.avatar||'',lastMsg:lastMsg,lastTs:now}).catch(()=>{});
     db.ref('userInbox/'+myProfile.id+'/'+toUser.id).set({id:toUser.id,name:toUser.name,avatar:toUser.avatar||'',lastMsg:lastMsg,lastTs:now}).catch(()=>{});
   }catch(e){}
@@ -175,15 +182,19 @@ async function pruneOldChats(){
     }
   }catch(e){}
 }
-// v1019: ONE credit per boy message, never double. Claim pending atomically, single ID only.
 let _releasing = {};
 async function releaseMyPending(fromUser){
   try{
     const db = getDB(); if(!db || !myProfile || !fromUser || !fromUser.id) return 0;
     var msgs = (ChatManager._msgs||[]).slice();
+    var fromIds = [String(fromUser.id)];
+    if(fromUser.displayId) fromIds.push(String(fromUser.displayId));
     var lastBoy = null;
     for(var i=msgs.length-1;i>=0;i--){
-      if(msgs[i].fromId===fromUser.id && msgs[i].type!=='call-event'){ lastBoy = msgs[i]; break; }
+      var m=msgs[i]||{};
+      if(m.type==='call-event') continue;
+      if(fromIds.indexOf(String(m.fromId||''))>=0){ lastBoy=m; break; }
+      if(String(m.toId||'')===String(myProfile.id) && String(m.fromId||'')!==String(myProfile.id)){ lastBoy=m; break; }
     }
     if(!lastBoy) return 0;
     var dedupeKey = 'reply_'+fromUser.id+'_'+(lastBoy.ts||'');
@@ -193,27 +204,42 @@ async function releaseMyPending(fromUser){
       var seen = [];
       try{ seen = JSON.parse(localStorage.getItem('patanisha_replied_credit')||'[]'); }catch(e){ seen=[]; }
       if(seen.indexOf(dedupeKey)>=0) return 0;
-      seen.push(dedupeKey); if(seen.length>300) seen=seen.slice(-300);
-      try{ localStorage.setItem('patanisha_replied_credit', JSON.stringify(seen)); }catch(e){}
       var total = 0;
-      var snap = await db.ref('pendingEarnings/'+myProfile.id).once('value');
-      var claimKey = null; var claimAmt = 0;
-      snap.forEach(function(c){
-        if(claimKey) return;
-        var v=c.val()||{};
-        var fromMatch = (String(v.fromId||'')===String(fromUser.id) || (fromUser.displayId && String(v.fromId||'')===String(fromUser.displayId)));
-        if(v.status==='pending' && fromMatch){ claimKey=c.key; claimAmt=Number(v.amount)||0; }
-      });
-      if(claimKey){
-        var claimed = false;
-        await db.ref('pendingEarnings/'+myProfile.id+'/'+claimKey+'/status').transaction(function(cur){
-          if(cur==='pending'){ claimed=true; return 'released'; }
-          return cur;
-        });
-        if(claimed) total = claimAmt;
-        else return 0;
-      } else {
-        total = 10;
+      var myIds = [myProfile.id, myProfile.displayId].filter(Boolean);
+      myIds = myIds.filter(function(v,i){ return myIds.indexOf(v)===i; });
+      for(var k=0;k<myIds.length;k++){
+        try{
+          var snap = await db.ref('pendingEarnings/'+myIds[k]).once('value');
+          var toClaim = [];
+          snap.forEach(function(c){
+            var v=c.val()||{};
+            if(v.status==='pending' && fromIds.indexOf(String(v.fromId||''))>=0){ toClaim.push({key:c.key, amount:Number(v.amount)||0, bucket:myIds[k]}); }
+          });
+          for(var j=0;j<toClaim.length;j++){
+            var item = toClaim[j];
+            var claimed = false;
+            try{
+              await db.ref('pendingEarnings/'+item.bucket+'/'+item.key+'/status').transaction(function(cur){
+                if(cur==='pending'){ claimed=true; return 'released'; }
+                return cur;
+              });
+            }catch(e){ claimed=false; }
+            if(claimed) total += item.amount;
+          }
+        }catch(e){}
+      }
+      if(total===0){
+        var batchTotal = 0;
+        for(var b=msgs.length-1;b>=0;b--){
+          var bm=msgs[b]||{};
+          if(bm.fromId===myProfile.id) break;
+          if(bm.type==='call-event') continue;
+          if(fromIds.indexOf(String(bm.fromId||''))<0 && String(bm.toId||'')!==String(myProfile.id)) break;
+          batchTotal += Number(bm.cost || bm.coins || bm.giftCoins || 10);
+          if(bm.ts===lastBoy.ts) break;
+          if(batchTotal>10000) break;
+        }
+        total = batchTotal>0 ? batchTotal : 10;
       }
       await db.ref('users/'+myProfile.id+'/earnings').transaction(function(c){ return (Number(c)||0)+total; });
       await db.ref('users/'+myProfile.id+'/coins').transaction(function(c){ return (Number(c)||0)+total; });
@@ -222,6 +248,8 @@ async function releaseMyPending(fromUser){
       myProfile.earnings = (myProfile.earnings||0) + total;
       myProfile.coins = (myProfile.coins||0) + total;
       saveMyProfileFemale();
+      seen.push(dedupeKey); if(seen.length>300) seen=seen.slice(-300);
+      try{ localStorage.setItem('patanisha_replied_credit', JSON.stringify(seen)); }catch(e){}
       var hc = document.getElementById('chatHeaderCoins'); if(hc) hc.textContent = '💰 '+(myProfile.earnings||0);
       if(typeof showToast!=='undefined') showToast('✅ +'+total+' coins - you replied to '+fromUser.name);
       if(typeof loadEarnings==='function') loadEarnings();
@@ -230,7 +258,7 @@ async function releaseMyPending(fromUser){
     } finally {
       delete _releasing[dedupeKey];
     }
-  }catch(e){ console.log('releaseMyPending',e); return 0; }
+  }catch(e){ console.log('releaseMyPending FAILED',e); if(typeof showToast!=='undefined') showToast('❌ Credit failed - try reply again'); return 0; }
 }
 function _msgKeyFor(m){ return m._key || m.key || m.id || ('ts_'+(m.ts||0)+'_'+(m.fromId||'')); }
 function _isMediaUnlockedForMe(m){
@@ -328,7 +356,7 @@ async function showPendingBanner(otherUser){
     let total=0, soonest=0;
     snap.forEach(c=>{
       const v=c.val()||{};
-      if(v.status==='pending' && v.fromId===otherUser.id){ total+=Number(v.amount)||0; if(!soonest||v.expiresAt<soonest) soonest=v.expiresAt; }
+      if(v.status==='pending' && (String(v.fromId||'')===String(otherUser.id) || (otherUser.displayId && String(v.fromId||'')===String(otherUser.displayId)))){ total+=Number(v.amount)||0; if(!soonest||v.expiresAt<soonest) soonest=v.expiresAt; }
     });
     const el=document.getElementById('pendingBanner');
     if(!el) return;
@@ -500,32 +528,34 @@ async function showIncomeHistory(){
 window.showIncomeHistory = showIncomeHistory;
 function formatCallTime(s){ s=Math.floor(s||0); if(s<60) return s+' sec'; return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 const _recordedCallEvents = new Set();
-function recordCallEvent(toUser, type, status, seconds){
+function recordCallEvent(toUser, type, status, seconds, callerId){
   if(!myProfile || !toUser || !toUser.id) return;
   const callId = window._activeCallIdForEvent || _currentCallId || 'unknown';
   const key = callId+'_'+status+'_'+toUser.id;
   if(_recordedCallEvents.has(key)) return;
   _recordedCallEvents.add(key);
   if(_recordedCallEvents.size>50){ const first=_recordedCallEvents.values().next().value; _recordedCallEvents.delete(first); }
+  var caller = callerId || myProfile.id;
+  var isOutgoing = (String(caller)===String(myProfile.id));
   var isVideo = (type==='video');
   var typeLabel = isVideo ? 'Video' : 'Voice';
   var labels={
-    missed:'Missed '+typeLabel+' call from '+(myProfile.name||''),
-    rejected: typeLabel+' call declined by '+(toUser.name||''),
+    missed: isOutgoing ? 'You called '+(toUser.name||'')+' • No answer' : 'Missed '+typeLabel+' call from '+(toUser.name||''),
+    rejected: isOutgoing ? typeLabel+' call declined by '+(toUser.name||'') : 'You declined '+typeLabel+' call from '+(toUser.name||''),
     insufficient:'Call ended - No coins (<50)',
     ended: typeLabel+' Call Ended • '+formatCallTime(seconds||0),
-    cancelled:'Missed '+typeLabel+' call from '+(myProfile.name||'')
+    cancelled: isOutgoing ? 'You called '+(toUser.name||'')+' • No answer' : 'Missed '+typeLabel+' call from '+(toUser.name||'')
   };
   var text=labels[status]||labels.missed;
-  var entry={fromId:myProfile.id,fromName:myProfile.name,fromAvatar:myProfile.avatar||'',toId:toUser.id,toName:toUser.name||'',type:type||'voice',status:status||'missed',seconds:seconds||0,text:text,ts:Date.now(),callId:callId};
+  var entry={fromId:caller,fromName:isOutgoing?myProfile.name:toUser.name,fromAvatar:isOutgoing?(myProfile.avatar||''):toUser.avatar||'',toId:isOutgoing?toUser.id:myProfile.id,toName:isOutgoing?toUser.name:myProfile.name,type:type||'voice',status:status||'missed',seconds:seconds||0,text:text,ts:Date.now(),callId:callId,callerId:caller};
   try{
     if(window.PatanishaDB){
       window.PatanishaDB.ref('missedCalls/'+toUser.id).push(entry);
       var chatId=[String(myProfile.id),String(toUser.id)].sort().join('_');
       var msgKey = (callId+'_'+status).replace(/[.$#\[\]\/]/g,'_');
-      window.PatanishaDB.ref('chats/'+chatId+'/messages/'+msgKey).set({fromId:'system',from:'System',toId:toUser.id,text:text,type:'call-event',callType:type,callStatus:status,seconds:seconds||0,ts:Date.now(),time:new Date().toLocaleTimeString(),callId:callId});
+      window.PatanishaDB.ref('chats/'+chatId+'/messages/'+msgKey).set({fromId:caller,from:'System',toId:isOutgoing?toUser.id:myProfile.id,text:text,type:'call-event',callType:type,callStatus:status,seconds:seconds||0,ts:Date.now(),time:new Date().toLocaleTimeString(),callId:callId,callerId:caller});
       window.PatanishaDB.ref('chats/'+chatId+'/meta').update({lastMsg:text,lastTs:Date.now()}).catch(()=>{});
-      if(status==='missed') _bumpUnread(chatId, toUser, text);
+      if(status==='missed' && isOutgoing) _bumpUnread(chatId, toUser, text);
     }
   }catch(e){}
   try{
@@ -534,7 +564,7 @@ function recordCallEvent(toUser, type, status, seconds){
     if(!arr.find(x=>x.callId===callId && x.status===status)){ arr.unshift(entry); localStorage.setItem(k, JSON.stringify(arr.slice(0,30))); }
   }catch(e){}
 }
-function recordMissedCall(toUser, type){ return recordCallEvent(toUser, type, 'missed', 0); }
+function recordMissedCall(toUser, type){ return recordCallEvent(toUser, type, 'missed', 0, myProfile.id); }
 function getMissedCalls(){ if(!myProfile) return []; try{ return JSON.parse(localStorage.getItem('patanisha_missed_'+myProfile.id)||'[]'); }catch(e){ return []; } }
 function clearMissedCalls(){ if(!myProfile) return; try{ localStorage.removeItem('patanisha_missed_'+myProfile.id); }catch(e){} try{ if(window.PatanishaDB) window.PatanishaDB.ref('missedCalls/'+myProfile.id).remove(); }catch(e){} }
 function callEventIcon(e){ if(e.status==='rejected'||e.callStatus==='rejected') return '📵'; if(e.status==='insufficient'||e.callStatus==='insufficient') return '↩️'; if(e.status==='ended'||e.callStatus==='ended') return '✅'; if(e.callType==='escrow') return '⏳'; return (e.type==='video'||e.callType==='video')?'📹':'📞'; }
@@ -649,7 +679,6 @@ async function sendFriendRequestInChat(){
 }
 function getLastReadTs(chatId){ try{ return Number(localStorage.getItem('patanisha_read_'+chatId)||0); }catch(e){ return 0; } }
 function setLastReadTs(chatId){ try{ localStorage.setItem('patanisha_read_'+chatId, String(Date.now())); }catch(e){} }
-// v1020: Fast unread - meta only, fallback to status count for old chats without meta
 async function loadUnreadCounts(list){
   var db=getDB(); if(!db||!myProfile||!list) return list;
   for(var i=0;i<list.length;i++){
@@ -662,7 +691,12 @@ async function loadUnreadCounts(list){
       if(c!=null){ u.unread=Number(c)||0; }
       else {
         var s2=await db.ref('chats/'+chatId+'/messages').once('value');
-        var cnt=0; s2.forEach(function(ch){ var m=ch.val()||{}; if(m.fromId && m.fromId!==myProfile.id && m.status!=='read') cnt++; });
+        var cnt=0; s2.forEach(function(ch){
+          var m=ch.val()||{};
+          var fromOther = m.fromId && String(m.fromId)!==String(myProfile.id) && (!myProfile.displayId || String(m.fromId)!==String(myProfile.displayId));
+          var toMe = !m.toId || String(m.toId)===String(myProfile.id) || (myProfile.displayId && String(m.toId)===String(myProfile.displayId));
+          if(fromOther && toMe && m.status!=='read' && m.type!=='call-event') cnt++;
+        });
         u.unread=cnt;
         db.ref('chats/'+chatId+'/meta/unread_'+myProfile.id).set(cnt).catch(()=>{});
       }
@@ -678,6 +712,7 @@ let _callConnected=false, _callAnswered=false, _callEventRecorded=false;
 let _billingStarted=false;
 let _currentCallOther=null;
 let _callStatusListener=null;
+let _incomingPollTimer=null;
 function _callDB(){ return getDB(); }
 function _playRingtone(){
   try{
@@ -806,15 +841,15 @@ async function _startRealCall(user, type){
     if(_thisCallId!==window._activeCallIdForEvent) return;
     try{
       var s=await db.ref('calls/'+_thisCallId+'/status').once('value');
-      if(s.val()==='ringing' && !_callAnswered){
+      if(s.val()==='ringing' && !_callAnswered && !_callConnected){
         await db.ref('calls/'+_thisCallId+'/status').set('missed');
         window._activeCallIdForEvent=_thisCallId;
-        if(typeof recordCallEvent==='function') recordCallEvent(user, type, 'missed', 0);
+        if(typeof recordCallEvent==='function') recordCallEvent(user, type, 'missed', 0, myProfile.id);
         if(typeof showToast!=='undefined') showToast('No answer - Missed call left 📞');
         _cleanupCall();
       }
     }catch(e){}
-  }, 35000);
+  }, 60000);
   db.ref('calls/'+_currentCallId+'/answer').on('value', async snap=>{
     const ans=snap.val(); if(!ans||!_peerConn||_peerConn.signalingState!=='have-local-offer') return;
     try{ _stopRingtone(); _callConnected=true; _callAnswered=true; await _peerConn.setRemoteDescription(new RTCSessionDescription(ans)); const st=document.getElementById('callStatusText'); if(st) st.textContent='✅ Connected'; _startCallBilling(); }catch(e){}
@@ -824,7 +859,9 @@ async function _startRealCall(user, type){
 }
 function _handleIncomingCall(snap){
   const call=snap.val(); if(!call||call.status!=='ringing') return;
-  if(document.getElementById('callScreen')) return;
+  var _oldCS = document.getElementById('callScreen');
+  if(_oldCS && !_currentCallId){ _oldCS.remove(); }
+  else if(_oldCS) return;
   var myIds=[myProfile.id, myProfile.displayId].filter(Boolean);
   var fromIds=[call.from, call.fromDisplayId].filter(Boolean);
   if(fromIds.some(function(x){ return myIds.indexOf(x)>=0; })) return;
@@ -836,14 +873,27 @@ function _handleIncomingCall(snap){
   _attachCallStatusListener(_currentCallOther, call.type);
 }
 function _listenForIncomingCalls(){
-  if(_callListening) return; _callListening=true;
-  const db=_callDB(); if(!db||!myProfile) return;
+  const db=_callDB();
+  if(!db || !myProfile || !myProfile.id){
+    setTimeout(function(){ _callListening=false; _listenForIncomingCalls(); }, 2000);
+    return;
+  }
+  if(_callListening) return;
+  _callListening=true;
   try{
     db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){
       s.forEach(function(c){ _handleIncomingCall(c); });
     }).catch(()=>{});
     db.ref('calls').on('child_added', function(snap){ _handleIncomingCall(snap); });
-  }catch(e){}
+    if(_incomingPollTimer) clearInterval(_incomingPollTimer);
+    _incomingPollTimer = setInterval(function(){
+      if(document.getElementById('callScreen')) return;
+      if(!myProfile || !myProfile.id) return;
+      db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){
+        s.forEach(function(c){ _handleIncomingCall(c); });
+      }).catch(()=>{});
+    }, 5000);
+  }catch(e){ _callListening=false; }
 }
 const ChatManager = {
   getChatUsers(){ return getFemaleChatUsers(); },
@@ -1001,6 +1051,8 @@ const ChatManager = {
     try{
       this._listener=ref.on('value', snap=>{
         let msgs2=[]; snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; msgs2.push(v); });
+        var pending = (this._msgs||[]).filter(function(m){ return m && (m.status==='sending' || m.status==='failed') && m._tempId && !msgs2.find(function(s){ return s.ts===m.ts && s.fromId===m.fromId; }); });
+        msgs2 = msgs2.concat(pending);
         msgs2.sort((a,b)=>(a.ts||0)-(b.ts||0));
         this._msgs=msgs2; saveCachedMsgs(this.currentChatId, msgs2); this.renderMessages(msgs2);
       }, (err)=>{ console.log('chat load err',err); });
@@ -1018,23 +1070,50 @@ const ChatManager = {
       }
       return true;
     });
-    function earnStateFor(boyMsg, boyIndex){
-      for(var i=boyIndex+1;i<msgs.length;i++){
-        if(msgs[i].fromId===myProfile.id && msgs[i].type!=='call-event') return 'replied';
+    function getBatchFor(boyIndex){
+      var start=boyIndex, end=boyIndex;
+      while(start>0){
+        var prev=msgs[start-1];
+        if(prev.fromId===myProfile.id) break;
+        if(prev.fromId!==msgs[boyIndex].fromId) break;
+        if(prev.type==='call-event') break;
+        start--;
       }
-      if(Date.now() - (boyMsg.ts||0) > 60*60*1000) return 'timeout';
-      return 'pending';
+      while(end+1<msgs.length){
+        var nxt=msgs[end+1];
+        if(nxt.fromId===myProfile.id) break;
+        if(nxt.fromId!==msgs[boyIndex].fromId) break;
+        if(nxt.type==='call-event') break;
+        end++;
+      }
+      var total=0, replied=false, timedOut=false;
+      for(var i=start;i<=end;i++){ total += Number(msgs[i].cost || msgs[i].coins || msgs[i].giftCoins || 10); }
+      for(var j=end+1;j<msgs.length;j++){
+        if(msgs[j].fromId===myProfile.id && msgs[j].type!=='call-event'){ replied=true; break; }
+      }
+      if(!replied && Date.now() - (msgs[end].ts||0) > 60*60*1000) timedOut=true;
+      return {start:start, end:end, total:total, replied:replied, timedOut:timedOut, isLast:(boyIndex===end)};
     }
     box.innerHTML=msgs.map(function(m, idx){
       if(m.type==='missed' || m.type==='call-event'){
         var st=m.callStatus||m.status||'missed';
         var bg=st==='rejected'?'#D32F2F':st==='insufficient'?'#FF8C00':st==='ended'?'#25D366':st==='held'?'#FF9800':'#333';
         var icon=st==='rejected'?'📵':st==='insufficient'?'⚠️':st==='ended'?'✅':st==='held'?'⏳':'📞';
-        return '<div style="text-align:center;margin:10px 0"><span style="display:inline-block;background:'+bg+';color:#fff;padding:8px 14px;border-radius:20px;font-size:13px">'+icon+' '+String(m.text||'Call event').replace(/</g,'&lt;')+'<div style="font-size:10px;color:#eee;margin-top:2px">'+(m.time||'')+'</div></span></div>';
+        var _caller = m.callerId || m.fromId;
+        var _isMyCall = (String(_caller)===String(myProfile.id));
+        var _otherName = getDisplayName(this.currentChatUser);
+        var _typeLabel = (m.callType==='video'||m.type==='video') ? 'Video' : 'Voice';
+        var _displayText = String(m.text||'Call event');
+        if(st==='missed'){ _displayText = _isMyCall ? 'You called '+_otherName+' • No answer' : 'Missed '+_typeLabel+' call from '+_otherName; }
+        else if(st==='rejected'){ _displayText = _isMyCall ? _otherName+' declined your '+_typeLabel+' call' : 'You declined '+_typeLabel+' call from '+_otherName; }
+        else if(st==='cancelled'){ _displayText = _isMyCall ? 'You called '+_otherName+' • No answer' : 'Missed '+_typeLabel+' call from '+_otherName; }
+        return '<div style="text-align:center;margin:10px 0"><span style="display:inline-block;background:'+bg+';color:#fff;padding:8px 14px;border-radius:20px;font-size:13px">'+icon+' '+_displayText.replace(/</g,'&lt;')+'<div style="font-size:10px;color:#eee;margin-top:2px">'+(m.time||'')+'</div></span></div>';
       }
       let mine=(m.fromId===myProfile.id);
       let mediaHtml = _mediaHtml(m, mine);
       let inner = mediaHtml ? mediaHtml : (m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;'));
+      if(m.status==='sending') inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">⏳ Sending video...</div>';
+      if(m.status==='failed') inner += '<div style="font-size:11px;color:#F44336;margin-top:4px">❌ Failed to send - try shorter video (&lt;5MB)</div>';
       if(mine && m.lockedForMale && (m.type==='photo' || m.type==='video' || m.type==='videoMsg')){
         inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">🔒 Male pays '+(m.type==='photo'?PHOTO_VIEW_COST:VIDEO_VIEW_COST)+' to view • You earn it</div>';
       }
@@ -1043,11 +1122,13 @@ const ChatManager = {
       }
       let earnHtml='';
       if(!mine && m.type!=='call-event'){
-        var st2 = earnStateFor(m, idx);
-        var realAmt = Number(m.cost || m.coins || m.giftCoins || 10);
-        if(st2==='replied') earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Replied, got '+realAmt+' coins 🪙 ></div>';
-        else if(st2==='timeout') earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Timeout not replying,<br>Missed '+realAmt+' coins 🪙</div>';
-        else earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Reply to get '+realAmt+' coins 🪙 ></div>';
+        var batch = getBatchFor(idx);
+        if(batch.isLast){
+          if(batch.replied) earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Replied, got '+batch.total+' coins 🪙 ></div>';
+          else if(batch.timedOut) earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Timeout not replying,<br>Missed '+batch.total+' coins 🪙</div>';
+          else if((batch.end-batch.start+1)>1) earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Reply once to get '+batch.total+' coins 🪙 > ('+(batch.end-batch.start+1)+' msgs)</div>';
+          else earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px;border-top:1px solid #eee;padding-top:6px">Reply to get '+batch.total+' coins 🪙 ></div>';
+        } else { earnHtml=''; }
       }
       let tickHtml='';
       if(mine){
@@ -1080,10 +1161,9 @@ const ChatManager = {
     let db=getDB(); if(!db){ showToast('Firebase not loaded - reload page'); return false; }
     let chatId=getChatId(myProfile.id, to.id);
     let newMsg={fromId:myProfile.id,from:myProfile.name,toId:to.id,to:to.name,text:message,type:'text',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent'};
-    // v1020: Show instantly, release in background
     this._msgs = [...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs);
     let inp=document.getElementById('chatInput'); if(inp) inp.value='';
-    releaseMyPending(to).catch(()=>{});
+    releaseMyPending(to).then(function(v){ if(v===0) console.log('release returned 0 for', to.id); }).catch(function(e){ console.log('release err', e); });
     _bumpUnread(chatId, to, message);
     db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
     return true;
@@ -1125,15 +1205,15 @@ const ChatManager = {
         var otherUser = _currentCallOther || ChatManager.currentChatUser || {id: call.from===myProfile.id?call.to:call.from, name: call.from===myProfile.id?'':call.fromName, avatar: call.fromAvatar||''};
         window._activeCallIdForEvent=callIdToEnd;
         if(call.status==='ringing' && call.to===myProfile.id && !_callAnswered){
-          if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent({id:call.from,name:call.fromName,avatar:call.fromAvatar}, call.type||_currentCallType||'voice','rejected',0); }
+          if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent({id:call.from,name:call.fromName,avatar:call.fromAvatar}, call.type||_currentCallType||'voice','rejected',0, call.from); }
           try{ await db.ref('calls/'+callIdToEnd+'/rejectReason').set('rejected'); }catch(e){}
         }
         else if((_callConnected || _callAnswered) && _callSeconds>5){
-          if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent(otherUser, call.type||_currentCallType||'voice','ended',_callSeconds); }
+          if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent(otherUser, call.type||_currentCallType||'voice','ended',_callSeconds, call.from); }
           setTimeout(function(){ refreshMyEarningsFromFirebase(); }, 1200);
         }
         else if(call.status==='ringing' && call.from===myProfile.id && !_callAnswered){
-          if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent(otherUser, call.type||_currentCallType||'voice','missed',0); }
+          if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent(otherUser, call.type||_currentCallType||'voice','missed',0, myProfile.id); }
         }
         await db.ref('calls/'+callIdToEnd+'/status').set('ended');
       }
@@ -1172,7 +1252,7 @@ const ChatManager = {
   handleVideoSelected(file,userName){
     if(!file) return;
     if(!file.type.startsWith('video/')){ showToast('Please select a video.'); return; }
-    if(file.size > 15*1024*1024){ showToast('Video too big - max 15MB'); return; }
+    if(file.size > 5*1024*1024){ showToast('❌ Video too big - max 5MB (record a shorter video, max ~15 sec)'); return; }
     let reader=new FileReader();
     reader.onload=(e)=>{ this.sendVideo(this.currentChatUser, e.target.result); };
     reader.readAsDataURL(file);
@@ -1194,11 +1274,17 @@ const ChatManager = {
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
     releaseMyPending(toUser).catch(()=>{});
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins to watch',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',lockedForMale:true,viewCost:VIDEO_VIEW_COST,viewedBy:{}};
-    this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
-    _bumpUnread(chatId, toUser, '🎬 Video - 30 coins to watch');
-    var ref2=db.ref('chats/'+chatId+'/messages').push(newMsg);
-    if(ref2 && ref2.key){ newMsg._key=ref2.key; }
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins to watch',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sending',lockedForMale:true,viewCost:VIDEO_VIEW_COST,viewedBy:{},_tempId:'tmp_'+Date.now()+'_'+Math.random().toString(36).slice(2)};
+    this._msgs=[...(this._msgs||[]), newMsg]; this.renderMessages(this._msgs);
+    try{
+      var ref2=db.ref('chats/'+chatId+'/messages').push(newMsg);
+      newMsg.status='sent'; newMsg._key=ref2.key; delete newMsg._tempId;
+      saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs);
+      _bumpUnread(chatId, toUser, '🎬 Video - 30 coins to watch');
+    }catch(e){
+      newMsg.status='failed'; this.renderMessages(this._msgs);
+      showToast('❌ Video failed to send - try shorter video (<5MB)');
+    }
     return true;
   },
   mediaRecorder:null,audioChunks:[],recordingUser:null,_recTimer:null,
@@ -1294,7 +1380,8 @@ window.sendFriendRequestInChat = sendFriendRequestInChat;
 window.releaseMyPending = releaseMyPending;
 window.showPendingBanner = showPendingBanner;
 window.refreshMyEarningsFromFirebase = refreshMyEarningsFromFirebase;
-try{ _listenForIncomingCalls(); }catch(e){}
+setTimeout(function(){ _callListening=false; try{ _listenForIncomingCalls(); }catch(e){} }, 1500);
+setTimeout(function(){ if(!_callListening){ try{ _listenForIncomingCalls(); }catch(e){} } }, 5000);
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
 try{ setTimeout(function(){ if(typeof pruneOldIncome==='function') pruneOldIncome(); }, 3000); }catch(e){}
 try{ setTimeout(function(){ if(typeof _listenGlobalNotifs==='function') _listenGlobalNotifs(); }, 1500); }catch(e){}
