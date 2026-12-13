@@ -776,7 +776,6 @@ function loadUsersFromFirebase(){
 }
 renderUsers();
 refreshTopHeader();
-// v1013: push local coins FIRST, so listener doesn't restore stale higher Firebase value
 try{
   var _db2 = window.PatanishaDB;
   if(_db2 && myProfile && myProfile.id){
