@@ -1,7 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1012 - CLEAN: Reply Earn + 60min Refund + Global Top Popup
-// RULE: Man pays. Lady earns ONLY when she replies. No reply in 60 mins -> coins go back to male.
-// FIX v1012: releaseMyPending() now also credits users/{lady}/coins in Firebase, not just earnings + local. Male never sees earn.
+// v1014: 1) Calls: Male pays, Female earns LIVE even if Female called first (_currentCallOther) 2) Male never sees Female earn (Male file) / Female sees her own earn 3) 60-min refund still works (checkMyExpiredPending every 60s) 4) Loads faster limitToLast(50) 5) Female FREE - no deduct, releaseMyPending on reply
 (function(){
   try{
     var p = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
@@ -65,6 +63,8 @@ function saveCachedMsgs(chatId, msgs){
   try{ localStorage.setItem('patanisha_msgs_'+chatId, JSON.stringify((msgs||[]).slice(-100))); }catch(e){}
 }
 const ESCROW_MS = 60 * 60 * 1000;
+const VOICE_COST_PER_MIN = 50;
+const VIDEO_COST_PER_MIN = 100;
 function showTopPopup(text, bg){
   var old=document.getElementById('globalTopPopup');
   if(old) old.remove();
@@ -113,7 +113,6 @@ async function releaseMyPending(fromUser){
     for(const item of toRelease){
       await db.ref('pendingEarnings/'+myProfile.id+'/'+item.key+'/status').set('released');
       await db.ref('users/'+myProfile.id+'/earnings').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
-      // v1012 FIX: also credit real coins balance in Firebase, else reload loses it
       await db.ref('users/'+myProfile.id+'/coins').transaction(function(c){ return (Number(c)||0)+Number(item.val.amount); });
       await db.ref('earnings/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
       await db.ref('coinHistory/'+myProfile.id).push({amount:Number(item.val.amount), reason:item.val.reason+' - released on reply', fromId:item.val.fromId, fromName:item.val.fromName, ts:Date.now()});
@@ -457,6 +456,7 @@ let _peerConn=null, _localStream=null, _currentCallId=null, _currentCallType='vo
 let _ringtoneTimer=null, _ringCtx=null;
 let _callConnected=false, _callAnswered=false, _callEventRecorded=false;
 let _billingStarted=false;
+let _currentCallOther=null;
 function _callDB(){ return getDB(); }
 function _playRingtone(){
   try{
@@ -531,7 +531,7 @@ function _cleanupCall(){
   if(_localStream){ try{ _localStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} _localStream=null; }
   document.querySelectorAll('#callScreen').forEach(function(el){ el.style.display='none'; el.remove(); });
   window._activeCallIdForEvent = _currentCallId;
-  _currentCallId=null; _callConnected=false; _callAnswered=false; _billingStarted=false;
+  _currentCallId=null; _callConnected=false; _callAnswered=false; _billingStarted=false; _currentCallOther=null;
 }
 function _startCallBilling(){
   if(_billingStarted) return; _billingStarted=true;
@@ -548,6 +548,7 @@ async function _startRealCall(user, type){
   const db=_callDB(); if(!db){ if(typeof showToast!=='undefined') showToast('Firebase not loaded'); return false; }
   _currentCallId=getChatId(myProfile.id, user.id)+'_'+Date.now();
   window._activeCallIdForEvent=_currentCallId;
+  _currentCallOther={id:user.id, name:user.name||'', avatar:user.avatar||''};
   _showCallUI(user, type==='video'?'📹 Video Calling...':'📞 Voice Calling...', false);
   try{
     _localStream=await navigator.mediaDevices.getUserMedia(_hdConstraints(type));
@@ -559,7 +560,7 @@ async function _startRealCall(user, type){
   _peerConn.ontrack=e=>{ _stopRingtone(); _callConnected=true; _callAnswered=true; const rv=document.getElementById('remoteVideo'); if(rv){ rv.srcObject=e.streams[0]; rv.style.display='block'; } const st=document.getElementById('callStatusText'); if(st) st.textContent='✅ Connected'; _startCallBilling(); };
   _peerConn.onicecandidate=e=>{ if(e.candidate) db.ref('calls/'+_currentCallId+'/callerCandidates').push(e.candidate.toJSON()); };
   const offer=await _peerConn.createOffer(); await _peerConn.setLocalDescription(offer);
-  await db.ref('calls/'+_currentCallId).set({from:myProfile.id,to:user.id,fromName:myProfile.name,fromAvatar:myProfile.avatar||'',type,offer:{type:offer.type,sdp:offer.sdp},status:'ringing',createdAt:Date.now()});
+  await db.ref('calls/'+_currentCallId).set({from:myProfile.id, fromDisplayId:myProfile.displayId||myProfile.id, to:user.id, toDisplayId:user.displayId||user.id, fromName:myProfile.name,fromAvatar:myProfile.avatar||'',type,offer:{type:offer.type,sdp:offer.sdp},status:'ringing',createdAt:Date.now()});
   var _thisCallId=_currentCallId;
   setTimeout(async function(){
     if(_thisCallId!==window._activeCallIdForEvent) return;
@@ -580,17 +581,7 @@ async function _startRealCall(user, type){
   });
   db.ref('calls/'+_currentCallId+'/calleeCandidates').on('child_added', snap=>{ if(_peerConn) _peerConn.addIceCandidate(new RTCIceCandidate(snap.val())).catch(()=>{}); });
   db.ref('calls/'+_currentCallId+'/status').on('value', snap=>{
-    if(snap.val()==='ended'){
-      db.ref('calls/'+_currentCallId+'/rejectReason').once('value').then(rs=>{
-        if(rs.val()==='insufficient_coins'){
-          if(typeof showToast!=='undefined') showToast('⚠️ He has insufficient coins - call ended');
-          if(!_callEventRecorded){ _callEventRecorded=true; window._activeCallIdForEvent=_currentCallId; recordCallEvent(user, type, 'insufficient', _callSeconds); }
-        } else if(rs.val()==='rejected'){
-          if(!_callEventRecorded){ _callEventRecorded=true; window._activeCallIdForEvent=_currentCallId; recordCallEvent(user, type, 'rejected', 0); }
-        }
-      }).catch(()=>{});
-      _cleanupCall();
-    }
+    if(snap.val()==='ended'){ _cleanupCall(); }
     if(snap.val()==='missed' && !_callAnswered){ _cleanupCall(); }
   });
   return true;
@@ -599,10 +590,15 @@ function _listenForIncomingCalls(){
   if(_callListening) return; _callListening=true;
   const db=_callDB(); if(!db||!myProfile) return;
   try{
-    db.ref('calls').orderByChild('to').equalTo(myProfile.id).on('child_added', snap=>{
+    db.ref('calls').on('child_added', snap=>{
       const call=snap.val(); if(!call||call.status!=='ringing') return;
-      if(call.from===myProfile.id) return;
+      var myIds=[myProfile.id, myProfile.displayId].filter(Boolean);
+      var fromIds=[call.from, call.fromDisplayId].filter(Boolean);
+      if(fromIds.some(function(x){ return myIds.indexOf(x)>=0; })) return;
+      var toIds=[call.to, call.toDisplayId].filter(Boolean);
+      if(!toIds.some(function(x){ return myIds.indexOf(x)>=0; })) return;
       _currentCallId=snap.key; window._activeCallIdForEvent=snap.key; _currentCallType=call.type; _callConnected=false; _callAnswered=false; _callEventRecorded=false; window._lastCallEventKey=null;
+      _currentCallOther={id:call.from, name:call.fromName||'Someone', avatar:call.fromAvatar||''};
       _showCallUI({name:call.fromName||'Someone', avatar:call.fromAvatar||''}, call.type==='video'?'📹 Incoming Video Call...':'📞 Incoming Voice Call...', true);
     });
   }catch(e){}
@@ -614,14 +610,14 @@ const ChatManager = {
     let content=document.getElementById('inboxContent'); if(!content) return;
     this._inboxList=list;
     if(!list.length){
-      content.innerHTML='<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Men will message you here<br>Reply fast to earn HELD coins</span><br><br><button onclick="ChatManager.openInbox()" style="background:#E91E63;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer">↻ Retry</button></div>';
+      content.innerHTML='<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Boys will message you here</span><br><br><button onclick="ChatManager.openInbox()" style="background:#E91E63;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer">↻ Retry</button></div>';
       return;
     }
     content.innerHTML=list.map((u,i)=>'<div onclick="ChatManager.openInboxChat('+i+')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer"><img src="'+getAvatarUrl(u)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid #E91E63"><div style="flex:1;min-width:0"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#fff">'+getDisplayName(u)+' ♂</b><div style="font-size:12px;color:#8B949E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(u.lastMsg ? String(u.lastMsg).replace(/</g,'&lt;') : '📍 '+(u.city||'Ruiru'))+'</div></div><span style="font-size:22px">💬</span></div>').join('');
   },
   openInbox(){
     let old=document.getElementById('chatInboxPopup'); if(old) old.remove();
-    let html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Men</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
+    let html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Boys</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
     document.body.insertAdjacentHTML('beforeend', html);
     let talked=getTalkedTo();
     let all=this.getChatUsers();
@@ -649,7 +645,7 @@ const ChatManager = {
         let otherId = meta.aId===myProfile.id ? meta.bId : meta.aId;
         let otherName = meta.aId===myProfile.id ? meta.bName : meta.aName;
         if(!otherId || otherId===myProfile.id) return;
-        found.push({id:otherId, name:otherName||'Man', avatar:'', lastMsg:meta.lastMsg||'', lastTs:meta.lastTs||0});
+        found.push({id:otherId, name:otherName||'Boy', avatar:'', lastMsg:meta.lastMsg||'', lastTs:meta.lastTs||0});
       });
       if(!found.length) return;
       ChatManager._firebaseChatUsers = found;
@@ -689,14 +685,14 @@ const ChatManager = {
         + '<img src="'+getAvatarUrl(user)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:42px;height:42px;min-width:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;flex:0 0 42px;background:#fff">'
         + '<div style="flex:1 1 auto;min-width:0;line-height:1.25">'
         + '<b title="'+getDisplayName(user).replace(/"/g,'&quot;')+'" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:15px;max-width:100%">'+getDisplayName(user).replace(/</g,'&lt;')+'</b>'
-        + '<div style="font-size:11px;color:#F8BBD0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">● Online • FREE for you • Reply to earn</div>'
-        + '<div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800;white-space:nowrap">🪙 '+(myProfile?myProfile.earnings||0:0)+'</div>'
+        + '<div style="font-size:11px;color:#FCE4EC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">● Online • FREE for you • Reply to earn</div>'
+        + '<div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800;white-space:nowrap">💰 '+(myProfile?myProfile.earnings||0:0)+'</div>'
         + '</div>'
         + '<button id="chatFollowBtn" onclick="toggleFollowInChat()" style="background:#E91E63;color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">+ Follow</button>'
         + '<button id="chatBlockBtn" onclick="toggleBlockUser()" style="background:'+(blocked?'#D32F2F':'#333')+';color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap;flex:0 0 auto">'+(blocked?'Unblock':'Block')+'</button>'
         + '</div>'
-        + '<div id="pendingBanner" style="display:none;background:#FF9800;color:#fff;padding:10px 12px;font-size:13px;text-align:center;font-weight:600"></div>'
         + ((blocked||blockedBy)?'<div style="background:#D32F2F;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700">'+(blocked?'🚫 You blocked this user. Unblock to chat again.':'🚫 This user blocked you.')+'</div>':'')
+        + '<div id="pendingBanner" style="display:none;background:#FF9800;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700"></div>'
         + '<div id="chatMessages" style="flex:1;min-height:0;overflow-y:auto;padding:15px 15px 10px;background:#0D1117"></div>'
         + '<div style="background:#161B22;border-top:1px solid #30363D;padding:8px 10px calc(8px + env(safe-area-inset-bottom));flex-shrink:0">'
         + '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">'
@@ -722,7 +718,6 @@ const ChatManager = {
     updateChatFollowUI();
     updateBlockUI();
     showPendingBanner(user);
-    checkMyExpiredPending();
     let inp=document.getElementById('chatInput'); if(inp) inp.addEventListener('keydown',e=>{if(e.key==='Enter') ChatManager.sendChatMessage();});
   },
   markChatAsRead(){
@@ -764,7 +759,7 @@ const ChatManager = {
     this.renderMessages(cached);
     let db=getDB(); if(!db || !this.currentChatId) return;
     let _got=false;
-    let ref=db.ref('chats/'+this.currentChatId+'/messages');
+    let ref=db.ref('chats/'+this.currentChatId+'/messages').limitToLast(50);
     try{
       this._listener=ref.on('value', snap=>{
         _got=true;
@@ -839,16 +834,18 @@ const ChatManager = {
     if(await isBlocked(to.id)){ showToast('You blocked '+to.name); return false; }
     if(await isBlockedByOther(to.id)){ showToast('You are blocked by '+to.name); return false; }
     saveTalkedTo(to);
-    let db=getDB(); let chatId=getChatId(myProfile.id, to.id);
+    let db=getDB(); if(!db){ showToast('Firebase not loaded - reload page'); return false; }
+    let chatId=getChatId(myProfile.id, to.id);
     let newMsg={fromId:myProfile.id,from:myProfile.name,toId:to.id,to:to.name,text:message,type:'text',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent'};
-    this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
-    if(db){
-      db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:to.id,aName:myProfile.name,bName:to.name,lastMsg:message,lastTs:Date.now()}).catch(()=>{});
-      db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
-    }
+    this._msgs = [...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs);
+    db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:to.id,aName:myProfile.name,bName:to.name,lastMsg:message,lastTs:Date.now()}).catch(()=>{});
+    db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
     await releaseMyPending(to);
     return true;
   },
+  loadChat(to){ return {messages:this._msgs||[],msgCount:(this._msgs||[]).length}; },
+  startVoiceCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'voice'); },
+  startVideoCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'video'); },
   async acceptCall(){
     _stopRingtone(); _callAnswered=true; _callConnected=false;
     const db=_callDB(); if(!db||!_currentCallId) return;
@@ -858,6 +855,7 @@ const ChatManager = {
     if(_currentCallType==='video'){ const lv=document.getElementById('localVideo'); if(lv){ lv.srcObject=_localStream; lv.style.display='block'; } }
     const snap=await db.ref('calls/'+_currentCallId).once('value');
     const call=snap.val(); if(!call) return;
+    if(!_currentCallOther && call) _currentCallOther={id:call.from, name:call.fromName||'', avatar:call.fromAvatar||''};
     try{ await db.ref('calls/'+_currentCallId+'/status').set('connected'); }catch(e){}
     _peerConn=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
     _localStream.getTracks().forEach(t=>_peerConn.addTrack(t,_localStream));
@@ -868,17 +866,16 @@ const ChatManager = {
     const answer=await _peerConn.createAnswer(); await _peerConn.setLocalDescription(answer);
     await db.ref('calls/'+_currentCallId+'/answer').set({type:answer.type, sdp:answer.sdp});
     const s2=document.getElementById('callStatusText'); if(s2) s2.textContent='✅ Connected';
+    _startCallBilling();
     db.ref('calls/'+_currentCallId+'/callerCandidates').on('child_added', s=>{ if(_peerConn) _peerConn.addIceCandidate(new RTCIceCandidate(s.val())).catch(()=>{}); });
   },
-  startVoiceCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'voice'); },
-  startVideoCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'video'); },
   async endCall(){
     try{
       const db=_callDB();
       if(_currentCallId && db){
         var snap=await db.ref('calls/'+_currentCallId).once('value');
         var call=snap.val()||{};
-        var otherUser = ChatManager.currentChatUser || {id: call.from===myProfile.id?call.to:call.from, name: call.from===myProfile.id?'':call.fromName, avatar: call.fromAvatar||''};
+        var otherUser = _currentCallOther || ChatManager.currentChatUser || {id: call.from===myProfile.id?call.to:call.from, name: call.from===myProfile.id?'':call.fromName, avatar: call.fromAvatar||''};
         window._activeCallIdForEvent=_currentCallId;
         if(call.status==='ringing' && call.to===myProfile.id && !_callAnswered){
           if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent({id:call.from,name:call.fromName,avatar:call.fromAvatar}, call.type||_currentCallType||'voice','rejected',0); }
@@ -923,7 +920,7 @@ const ChatManager = {
     };
     reader.readAsDataURL(file);
   },
-  sendPhoto(toUser, photoData){
+  async sendPhoto(toUser, photoData){
     if(!myProfile) return false;
     saveTalkedTo(toUser);
     let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
@@ -931,7 +928,7 @@ const ChatManager = {
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
     db.ref('chats/'+chatId+'/meta').set({aId:myProfile.id,bId:toUser.id,aName:myProfile.name,bName:toUser.name,lastMsg:'📷 Photo',lastTs:Date.now()}).catch(()=>{});
     db.ref('chats/'+chatId+'/messages').push(newMsg).catch(()=>{});
-    releaseMyPending(toUser);
+    await releaseMyPending(toUser);
     return true;
   },
   mediaRecorder:null,audioChunks:[],recordingUser:null,_recTimer:null,
