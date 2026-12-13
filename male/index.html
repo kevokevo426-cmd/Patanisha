@@ -338,7 +338,6 @@ function syncTopCoins(){
 }
 window.syncTopCoins = syncTopCoins;
 setInterval(function(){ try{ syncTopCoins(); }catch(e){} }, 2000);
-// v1013: toast only on increase
 function listenCoinsAndRecharges(){
   if(!myProfile || !window.PatanishaDB) return;
   window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value', function(s){
@@ -480,7 +479,7 @@ let html='<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-
   document.body.insertAdjacentHTML('beforeend', html);
   window._pvPhotos=photos; window._pvIdx=idx;
 }
-function photoViewerGo(i){ window._pvIdx=i; let im=document.getElementById('pvImg'); if(im) im.src=window._pvPhotos[i]; let c=document.getElementById('pvCount'); if(c) c.innerText=(i+1)+' / '+window._pvPhotos.length; }
+function photoViewerGo(i){ window._pvIdx=i; let im=document.getElementById('pvImg'); if(im) im.src=window._pvPhotos[i]; let c=document.getElementById('pvCount'); if(c) c.textContent=(i+1)+' / '+window._pvPhotos.length; }
 function photoViewerNext(){ photoViewerGo((window._pvIdx+1)%window._pvPhotos.length); }
 function photoViewerPrev(){ photoViewerGo((window._pvIdx-1+window._pvPhotos.length)%window._pvPhotos.length); }
 async function openProfile(idx){
@@ -660,7 +659,7 @@ function submitRecharge(){
   payments.unshift({userId:myProfile.id, email:myProfile.email||'', txCode:mpesaCode, mpesaName:mpesaName, mpesaMessage:rawCode, amount:amt, coins:coins, status:'pending', createdAt:new Date().toLocaleString()});
   localStorage.setItem('payments', JSON.stringify(payments));
   try{ let db=getDB(); if(db){ db.ref('deposits').push({userId:myProfile.id, name:myProfile.name, email:myProfile.email||'', phone:mpesaName, amount:amt, amountKES:amt, coins:coins, mpesaCode:mpesaCode, code:mpesaCode, mpesaMessage:rawCode, status:'pending', createdAt:Date.now()}); db.ref('users/'+myProfile.id).update({name:myProfile.name, email:myProfile.email||'', gender:'Male'}); } }catch(e){ console.log('deposit push',e); }
-  try{ if(typeof payReferralOnFirstPurchase==='function') payReferralOnFirstPurchase(myProfile); }catch(e){}
+  // v1015 FIX: DELETED payReferralOnFirstPurchase() call - it paid +100 on submit even if Admin never approves. Call it only after Admin approves.
   closePopup('rechargePopup'); showToast('✅ Recharge submitted - wait for approval');
   renderRecharges();
 }
