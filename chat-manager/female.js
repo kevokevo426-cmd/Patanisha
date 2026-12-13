@@ -938,7 +938,6 @@ function _listenForIncomingCalls(){
   }catch(e){ _callListening=false; }
   }catch(e){ _callListening=false; }
 }
-// v1021j: Profile popup Chat -> close profile FIRST, then open conversation by ID (never by index)
 window.openChatFromProfile = function(id){
   try{
     ['profilePopup','userProfilePopup','viewProfilePopup'].forEach(function(pid){
@@ -1518,7 +1517,6 @@ try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissed
 try{ setTimeout(function(){ if(typeof pruneOldIncome==='function') pruneOldIncome(); }, 3000); }catch(e){}
 try{ setTimeout(function(){ if(typeof _listenGlobalNotifs==='function') _listenGlobalNotifs(); }, 1500); }catch(e){}
 try{ setInterval(function(){ if(typeof checkMyExpiredPending==='function') checkMyExpiredPending(); }, 60000); }catch(e){}
-// v1021m: Real Back stack - Top popup > Chat > Inbox > Home. Never force Home from Chat.
 (function(){
   var _handlingBack = false;
   function closeTopPopups(){
