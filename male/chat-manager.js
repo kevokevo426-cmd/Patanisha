@@ -1,6 +1,5 @@
 // ===== male/chat-manager.js - MALE PAID - HD VIDEO 720p + RINGTONE + AUTO-CUT <50 + VOICE RECORDER =====
-// v1013: ONLY 3 fixes - 1) _listenForIncomingCalls filters by id+displayId (Male->Female calls work) 2) _startCallBilling always on Male even when Female calls 3) deductCoins writes to Firebase (no free coins)
-// Everything else = v1012
+// v1014: 1) _startCallBilling credits Female LIVE (Voice 50 / Video 100 per min) 2) _currentCallOther fixes Female-called-first (was null) 3) Auto-refund if no reply 60 mins (timer + on-load check) 4) Loads faster limitToLast(50) 5) Male never sees Female earn
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(aId,bId){ return [String(aId),String(bId)].sort().join('_'); }
 function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
@@ -109,6 +108,14 @@ async function createPendingEarning(toUser, amount, reason){
     const ref=db.ref('pendingEarnings/'+toUser.id).push();
     const expiresAt=Date.now()+ESCROW_MS;
     await ref.set({fromId:myProfile.id,fromName:myProfile.name,toId:toUser.id,chatId:chatId,amount:Number(amount),reason:reason,status:'pending',ts:Date.now(),expiresAt:expiresAt});
+    // v1014 FIX: Auto-refund timer - was never called before
+    setTimeout(function(){ refundExpiredPending(toUser, ref.key, amount, reason); }, ESCROW_MS + 1000);
+    try{
+      var k='patanisha_pending_'+myProfile.id;
+      var arr=JSON.parse(localStorage.getItem(k)||'[]');
+      arr.push({key:ref.key, toId:toUser.id, toName:toUser.name||'', amount:Number(amount), reason:reason, expiresAt:expiresAt});
+      localStorage.setItem(k, JSON.stringify(arr.slice(-50)));
+    }catch(e){}
     return ref.key;
   }catch(e){ return null; }
 }
@@ -120,6 +127,23 @@ async function refundExpiredPending(toUser, pendingKey, amount, reason){
     await db.ref('pendingEarnings/'+toUser.id+'/'+pendingKey+'/status').set('refunded');
     refundCoins(Number(amount)||0, 'Refund - no reply: '+(reason||'Chat'));
     if(typeof showToast!=='undefined') showToast('⏳ '+(Number(amount)||0)+' coins refunded - '+toUser.name+' did not reply in 60 min');
+  }catch(e){}
+}
+// v1014 FIX: Check expired pendings on load + every 60s (covers app closed / refresh)
+async function checkExpiredPendingsOnLoad(){
+  try{
+    if(!myProfile || !myProfile.id) return;
+    var k='patanisha_pending_'+myProfile.id;
+    var arr=JSON.parse(localStorage.getItem(k)||'[]');
+    if(!arr.length) return;
+    var now=Date.now(); var kept=[];
+    for(var i=0;i<arr.length;i++){
+      var p=arr[i];
+      if(p.expiresAt && p.expiresAt <= now){
+        await refundExpiredPending({id:p.toId, name:p.toName||''}, p.key, p.amount, p.reason);
+      } else kept.push(p);
+    }
+    localStorage.setItem(k, JSON.stringify(kept));
   }catch(e){}
 }
 async function isBlocked(otherId){
@@ -296,6 +320,7 @@ let _peerConn=null, _localStream=null, _currentCallId=null, _currentCallType='vo
 let _ringtoneTimer=null, _ringCtx=null;
 let _callConnected=false, _callAnswered=false, _callEventRecorded=false;
 let _billingStarted=false;
+let _currentCallOther=null;
 function _callDB(){ return getDB(); }
 function _playRingtone(){
   try{
@@ -370,9 +395,8 @@ function _cleanupCall(){
   if(_localStream){ try{ _localStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} _localStream=null; }
   document.querySelectorAll('#callScreen').forEach(function(el){ el.style.display='none'; el.remove(); });
   window._activeCallIdForEvent = _currentCallId;
-  _currentCallId=null; _callConnected=false; _callAnswered=false; _billingStarted=false;
+  _currentCallId=null; _callConnected=false; _callAnswered=false; _billingStarted=false; _currentCallOther=null;
 }
-// v1013 FIX: Male always pays, even when Female called. Don't depend on currentChatUser (can be null on incoming).
 function _startCallBilling(){
   if(_billingStarted) return; _billingStarted=true;
   _callSeconds=0;
@@ -382,11 +406,21 @@ function _startCallBilling(){
     let ct=document.getElementById('callCoinText'); if(ct) ct.textContent='Coins: '+(myProfile?myProfile.coins||0:0)+' 🪙 • '+formatCallTime(_callSeconds);
     if(_callSeconds % 60 === 0){
       let cost = _currentCallType==='video' ? VIDEO_COST_PER_MIN : VOICE_COST_PER_MIN;
-      var other = (window.ChatManager && ChatManager.currentChatUser) || {id:'', name:''};
+      var other = _currentCallOther || (window.ChatManager && ChatManager.currentChatUser) || {id:'', name:''};
       if(!deductCoins(cost, (_currentCallType==='video'?'Video Call':'Voice Call'), other)){
         if(typeof showToast!=='undefined') showToast('⚠️ Low coins - call ended');
         if(!_callEventRecorded){ _callEventRecorded=true; window._activeCallIdForEvent=_currentCallId; recordCallEvent(other, _currentCallType, 'insufficient', _callSeconds); }
         ChatManager.endCall();
+      } else {
+        if(other && other.id){
+          try{
+            var db=getDB(); if(db){
+              db.ref('users/'+other.id+'/coins').transaction(function(c){ return (Number(c)||0)+cost; });
+              db.ref('users/'+other.id+'/earnings').transaction(function(c){ return (Number(c)||0)+cost; });
+              db.ref('users/'+other.id+'/callEarnings').transaction(function(c){ return (Number(c)||0)+cost; });
+            }
+          }catch(e){}
+        }
       }
     }
   },1000);
@@ -398,6 +432,7 @@ async function _startRealCall(user, type){
   const db=_callDB(); if(!db){ if(typeof showToast!=='undefined') showToast('Firebase not loaded'); return false; }
   _currentCallId=getChatId(myProfile.id, user.id)+'_'+Date.now();
   window._activeCallIdForEvent=_currentCallId;
+  _currentCallOther={id:user.id, name:user.name||'', avatar:user.avatar||''};
   _showCallUI(user, type==='video'?'📹 Video Calling...':'📞 Voice Calling...', false);
   try{
     _localStream=await navigator.mediaDevices.getUserMedia(_hdConstraints(type));
@@ -409,7 +444,6 @@ async function _startRealCall(user, type){
   _peerConn.ontrack=e=>{ _stopRingtone(); _callConnected=true; _callAnswered=true; const rv=document.getElementById('remoteVideo'); if(rv){ rv.srcObject=e.streams[0]; rv.style.display='block'; } const st=document.getElementById('callStatusText'); if(st) st.textContent='✅ Connected'; _startCallBilling(); };
   _peerConn.onicecandidate=e=>{ if(e.candidate) db.ref('calls/'+_currentCallId+'/callerCandidates').push(e.candidate.toJSON()); };
   const offer=await _peerConn.createOffer(); await _peerConn.setLocalDescription(offer);
-  // v1013 FIX: store both id + displayId so callee can match either
   await db.ref('calls/'+_currentCallId).set({from:myProfile.id, fromDisplayId:myProfile.displayId||myProfile.id, to:user.id, toDisplayId:user.displayId||user.id, fromName:myProfile.name,fromAvatar:myProfile.avatar||'',type,offer:{type:offer.type,sdp:offer.sdp},status:'ringing',createdAt:Date.now()});
   var _thisCallId=_currentCallId;
   setTimeout(async function(){
@@ -446,7 +480,6 @@ async function _startRealCall(user, type){
   });
   return true;
 }
-// v1013 FIX: listen to all calls, filter by id OR displayId in JS. Old .equalTo(myProfile.id) missed calls when displayId != id.
 function _listenForIncomingCalls(){
   if(_callListening) return; _callListening=true;
   const db=_callDB(); if(!db||!myProfile) return;
@@ -467,6 +500,7 @@ function _listenForIncomingCalls(){
         return;
       }
       _currentCallId=snap.key; window._activeCallIdForEvent=snap.key; _currentCallType=call.type; _callConnected=false; _callAnswered=false; _callEventRecorded=false; window._lastCallEventKey=null;
+      _currentCallOther={id:call.from, name:call.fromName||'Someone', avatar:call.fromAvatar||''};
       _showCallUI({name:call.fromName||'Someone', avatar:call.fromAvatar||''}, call.type==='video'?'📹 Incoming Video Call...':'📞 Incoming Voice Call...', true);
     });
   }catch(e){}
@@ -625,7 +659,7 @@ const ChatManager = {
     this.renderMessages(cached);
     let db=getDB(); if(!db || !this.currentChatId) return;
     let _got=false;
-    let ref=db.ref('chats/'+this.currentChatId+'/messages');
+    let ref=db.ref('chats/'+this.currentChatId+'/messages').limitToLast(50);
     try{
       this._listener=ref.on('value', snap=>{
         _got=true;
@@ -732,6 +766,7 @@ const ChatManager = {
     if(_currentCallType==='video'){ const lv=document.getElementById('localVideo'); if(lv){ lv.srcObject=_localStream; lv.style.display='block'; } }
     const snap=await db.ref('calls/'+_currentCallId).once('value');
     const call=snap.val(); if(!call) return;
+    if(!_currentCallOther && call) _currentCallOther={id:call.from, name:call.fromName||'', avatar:call.fromAvatar||''};
     try{ await db.ref('calls/'+_currentCallId+'/status').set('connected'); }catch(e){}
     _peerConn=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
     _localStream.getTracks().forEach(t=>_peerConn.addTrack(t,_localStream));
@@ -742,7 +777,6 @@ const ChatManager = {
     const answer=await _peerConn.createAnswer(); await _peerConn.setLocalDescription(answer);
     await db.ref('calls/'+_currentCallId+'/answer').set({type:answer.type, sdp:answer.sdp});
     const s2=document.getElementById('callStatusText'); if(s2) s2.textContent='✅ Connected';
-    // v1013 FIX: start billing immediately on accept, don't wait only for ontrack
     _startCallBilling();
     db.ref('calls/'+_currentCallId+'/callerCandidates').on('child_added', s=>{ if(_peerConn) _peerConn.addIceCandidate(new RTCIceCandidate(s.val())).catch(()=>{}); });
   },
@@ -752,7 +786,7 @@ const ChatManager = {
       if(_currentCallId && db){
         var snap=await db.ref('calls/'+_currentCallId).once('value');
         var call=snap.val()||{};
-        var otherUser = ChatManager.currentChatUser || {id: call.from===myProfile.id?call.to:call.from, name: call.from===myProfile.id?'':call.fromName, avatar: call.fromAvatar||''};
+        var otherUser = _currentCallOther || ChatManager.currentChatUser || {id: call.from===myProfile.id?call.to:call.from, name: call.from===myProfile.id?'':call.fromName, avatar: call.fromAvatar||''};
         window._activeCallIdForEvent=_currentCallId;
         if(call.status==='ringing' && call.to===myProfile.id && !_callAnswered){
           if(!_callEventRecorded){ _callEventRecorded=true; recordCallEvent({id:call.from,name:call.fromName,avatar:call.fromAvatar}, call.type||_currentCallType||'voice','rejected',0); }
@@ -918,6 +952,8 @@ window.createPendingEarning = createPendingEarning;
 try{ _listenForIncomingCalls(); }catch(e){}
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
 try{ setTimeout(function(){ if(typeof _listenGlobalNotifs==='function') _listenGlobalNotifs(); }, 1500); }catch(e){}
+try{ checkExpiredPendingsOnLoad(); }catch(e){}
+setInterval(function(){ try{ checkExpiredPendingsOnLoad(); }catch(e){} }, 60000);
 (function(){
   function closeTopPopups(){
     var closed = false;
