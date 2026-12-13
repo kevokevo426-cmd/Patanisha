@@ -1,5 +1,5 @@
 // ===== male/chat-manager.js - MALE PAID - HD VIDEO 720p + RINGTONE + AUTO-CUT <50 + VOICE RECORDER =====
-// v1021i CLEAN: v1021 + v1021a (Call Log 1-line) + v1021d/e (live deduct, this-call only) + v1021g (compress video) + v1021h (paid by Ethan)
+// v1021n CLEAN: v1021i + v1021j (Chat taps by ID, no throw) + v1021k (video Sending never sticks) + v1021l (Usage max 20, 7-day auto-delete, Delete) + v1021m (Back: Chat->Inbox->Home)
 // 1) Per-second billing, Male settles ONCE, remainder only 2) Incoming retry + poll + 60s ring 3) Missed direction per viewer 4) Unread receiver-only 5) Gift/text pending AWAITED 6) Video compress + awaited + never disappears 7) NEVER show female earnings to male 8) Inbox max 20, msgs >7 days pruned
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(aId,bId){ return [String(aId),String(bId)].sort().join('_'); }
@@ -63,7 +63,9 @@ function deductCoins(amount, reason, toUser){
   if(myProfile.coins < amount) return false;
   myProfile.coins -= amount;
   if(!myProfile.usage) myProfile.usage=[];
-  myProfile.usage.unshift({coins:amount, reason:reason||'Chat', to:toUser?toUser.name:'', date:new Date().toLocaleString()});
+  // v1021l: Cap 20, add ts for weekly auto-delete
+  myProfile.usage.unshift({coins:amount, reason:reason||'Chat', to:toUser?toUser.name:'', date:new Date().toLocaleString(), ts:Date.now()});
+  myProfile.usage = myProfile.usage.slice(0,20);
   saveMyProfileMale();
   try{ var db=getDB(); if(db && myProfile.id) db.ref('users/'+myProfile.id+'/coins').set(myProfile.coins); }catch(e){}
   let el=document.getElementById('meCoins'); if(el) el.innerText=myProfile.coins;
@@ -75,13 +77,89 @@ function refundCoins(amount, reason){
   if(!myProfile) return;
   myProfile.coins = (myProfile.coins||0) + amount;
   if(!myProfile.usage) myProfile.usage=[];
-  myProfile.usage.unshift({coins:amount, reason:reason||'Refund', date:new Date().toLocaleString()});
+  // v1021l: Cap 20, add ts for weekly auto-delete
+  myProfile.usage.unshift({coins:amount, reason:reason||'Refund', date:new Date().toLocaleString(), ts:Date.now()});
+  myProfile.usage = myProfile.usage.slice(0,20);
   saveMyProfileMale();
   try{ var db=getDB(); if(db && myProfile.id) db.ref('users/'+myProfile.id+'/coins').set(myProfile.coins); }catch(e){}
   let el=document.getElementById('meCoins'); if(el) el.innerText=myProfile.coins;
   let hc=document.getElementById('chatHeaderCoins'); if(hc) hc.textContent='🪙 '+(myProfile.coins||0);
   if(typeof syncTopCoins === 'function') syncTopCoins();
 }
+// v1021l: Male Usage History - max 20, auto-delete after 7 days, per-entry Delete + Clear All
+const MALE_USAGE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+function pruneMaleUsage(){
+  if(typeof myProfile==='undefined' || !myProfile || !myProfile.usage) return;
+  try{
+    var cutoff = Date.now() - MALE_USAGE_RETENTION_MS;
+    var kept = (myProfile.usage||[]).filter(function(x){
+      if(!x) return false;
+      var ts = x.ts || (x.date ? new Date(x.date).getTime() : 0);
+      if(!ts) return true;
+      return ts >= cutoff;
+    }).slice(0,20);
+    if(kept.length !== myProfile.usage.length){
+      myProfile.usage = kept;
+      saveMyProfileMale();
+    }
+  }catch(e){}
+}
+window.pruneMaleUsage = pruneMaleUsage;
+function deleteUsageEntry(idx){
+  try{
+    if(typeof myProfile==='undefined' || !myProfile || !myProfile.usage) return;
+    myProfile.usage.splice(Number(idx), 1);
+    saveMyProfileMale();
+    var row = document.getElementById('usage-row-'+idx); if(row) row.remove();
+    if(typeof showToast!=='undefined') showToast('🗑️ Usage entry deleted');
+    var pop = document.getElementById('usagePopup'); if(pop) pop.remove();
+    showUsageHistory();
+  }catch(e){}
+}
+window.deleteUsageEntry = deleteUsageEntry;
+function clearUsageHistory(){
+  if(!confirm('Clear all usage history? Your coins balance will NOT change, only this list will be cleared.')) return;
+  try{
+    if(myProfile) myProfile.usage = [];
+    saveMyProfileMale();
+    var pop = document.getElementById('usagePopup'); if(pop) pop.remove();
+    if(typeof showToast!=='undefined') showToast('🧹 Usage history cleared');
+  }catch(e){}
+}
+window.clearUsageHistory = clearUsageHistory;
+function showUsageHistory(){
+  if(document.getElementById('usagePopup')) return;
+  pruneMaleUsage();
+  var list = (typeof myProfile!=='undefined' && myProfile && myProfile.usage) ? myProfile.usage.slice(0,20) : [];
+  var total = list.reduce(function(s,x){ return s + (Number(x.coins)||0); }, 0);
+  var rowsHtml = '';
+  if(list.length){
+    rowsHtml = list.map(function(x, idx){
+      var when = x.date || new Date(x.ts||Date.now()).toLocaleString([], {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
+      var label = String(x.reason||'Chat').replace(/</g,'&lt;');
+      var toName = String(x.to||'').replace(/</g,'&lt;');
+      var isRefund = String(x.reason||'').toLowerCase().includes('refund');
+      return '<div id="usage-row-'+idx+'" style="position:relative;background:#fff;border-radius:12px;margin-bottom:8px;padding:12px;display:flex;gap:10px;align-items:center">'
+        + '<div style="font-size:26px">'+(isRefund?'↩️':label.includes('Gift')?'🎁':label.includes('Photo')?'📷':label.includes('Video')?'🎬':label.includes('Call')?'📞':'💬')+'</div>'
+        + '<div style="flex:1;min-width:0"><b style="display:block;font-size:14px;color:#111">'+label+(toName ? ' • '+toName : '')+'</b><span style="font-size:12px;color:#888">'+when+'</span></div>'
+        + '<b style="color:'+(isRefund?'#25D366':'#F44336')+';font-size:15px;white-space:nowrap">'+(isRefund?'+':'-')+(Number(x.coins)||0)+'</b>'
+        + '<button onclick="deleteUsageEntry('+idx+')" style="background:#D32F2F;color:#fff;border:none;padding:8px 12px;border-radius:20px;font-weight:800;font-size:12px;cursor:pointer;flex-shrink:0">🗑️ Delete</button>'
+        + '</div>';
+    }).join('');
+  } else {
+    rowsHtml = '<div style="text-align:center;padding:30px;color:#888">No usage in last 7 days<br><span style="font-size:12px">Older usage is auto-deleted after 7 days • Max 20 entries</span></div>';
+  }
+  var div = document.createElement('div'); div.id = 'usagePopup';
+  div.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999999;display:flex;align-items:flex-end;justify-content:center';
+  div.innerHTML = '<div style="width:100%;max-width:650px;background:#f5f5f5;border-radius:25px 25px 0 0;padding:16px;max-height:85vh;overflow-y:auto">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:19px;color:#111">💰 Usage History - Last 7 Days</b><div style="display:flex;gap:8px;align-items:center"><button onclick="clearUsageHistory()" style="background:#D32F2F;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer">🧹 Clear</button><button onclick="document.getElementById(\'usagePopup\').remove()" style="border:none;background:none;font-size:28px;cursor:pointer;color:#111">×</button></div></div>'
+    + '<div style="background:#2196F3;color:#fff;padding:12px;border-radius:12px;text-align:center;margin-bottom:8px"><b style="font-size:20px">Total Spent: -'+total+' coins</b><div style="font-size:12px;opacity:.9">'+list.length+' / 20 entries • Older than 7 days auto-deleted</div></div>'
+    + rowsHtml
+    + '<button onclick="document.getElementById(\'usagePopup\').remove()" style="width:100%;padding:14px;border:none;border-radius:14px;background:#eee;font-weight:800;cursor:pointer;margin-top:4px;color:#111">Close</button>'
+    + '</div>';
+  document.body.appendChild(div);
+}
+window.showUsageHistory = showUsageHistory;
 function showTopPopup(text, bg){
   var old=document.getElementById('globalTopPopup');
   if(old) old.remove();
@@ -730,8 +808,9 @@ function _handleIncomingCall(snap){
   _attachCallStatusListener(_currentCallOther, call.type);
 }
 function _listenForIncomingCalls(){
+  try{
   const db=_callDB();
-  if(!db || !myProfile || !myProfile.id){
+  if(!db || typeof myProfile==='undefined' || !myProfile || !myProfile.id){
     setTimeout(function(){ _callListening=false; _listenForIncomingCalls(); }, 2000);
     return;
   }
@@ -751,7 +830,24 @@ function _listenForIncomingCalls(){
       }).catch(()=>{});
     }, 5000);
   }catch(e){ _callListening=false; }
+  }catch(e){ _callListening=false; }
 }
+// v1021j: Profile popup Chat -> close profile FIRST, then open conversation by ID (never by index)
+window.openChatFromProfile = function(id){
+  try{
+    ['profilePopup','userProfilePopup','viewProfilePopup'].forEach(function(pid){
+      var el=document.getElementById(pid); if(el) el.remove();
+    });
+    document.querySelectorAll('[id*="ProfilePopup"], [id*="profilePopup"]').forEach(function(el){ el.remove(); });
+  }catch(e){}
+  if(window.ChatManager && ChatManager.openChatById){
+    ChatManager.openChatById(id);
+  } else if(window.ChatManager && ChatManager.openChat){
+    var u=(ChatManager.getChatUsers()||[]).find(function(x){ return String(x.id)===String(id); });
+    if(u) ChatManager.openChat(u);
+    else if(typeof showToast!=='undefined') showToast('❌ User not found - reload');
+  }
+};
 const ChatManager = {
   getChatUsers(){ return getMaleChatUsers(); },
   _firebaseChatUsers:[],
@@ -769,7 +865,7 @@ const ChatManager = {
       var isNew = unread>0 && !u.everOpened;
       var badge = unread>0 ? '<span style="display:flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;background:#F44336;color:#fff;border-radius:12px;font-size:13px;font-weight:800;flex-shrink:0">'+(unread>99?'99+':unread)+'</span>' : '';
       var newTag = (isNew) ? '<span style="background:#2196F3;color:#fff;font-size:10px;padding:2px 7px;border-radius:10px;font-weight:800;margin-right:6px;vertical-align:middle">NEW</span>' : '';
-      return '<div onclick="ChatManager.openInboxChat('+i+')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer">'
+      return '<div onclick="ChatManager.openInboxChatById(\''+String(u.id).replace(/\'/g,'')+'\')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer">'
         + '<img src="'+getAvatarUrl(u)+'" onerror="this.onerror=null;this.src=\'https://via.placeholder.com/80\'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid '+(unread>0?'#F44336':'#2196F3')+'">'
         + '<div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:#fff">'+newTag+getDisplayName(u)+' ♀</b><span style="font-size:11px;color:#8B949E;white-space:nowrap;flex-shrink:0">'+timeStr+'</span></div>'
         + '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="font-size:12px;color:'+(unread>0?'#fff':'#8B949E')+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:'+(unread>0?'700':'400')+'">'+(u.lastMsg ? String(u.lastMsg).replace(/</g,'&lt;') : '📍 '+(u.city||'Ruiru'))+'</span>'+badge+'</div></div></div>';
@@ -781,6 +877,7 @@ const ChatManager = {
     }catch(e){}
   },
   openInbox(){
+    try{ history.pushState({patanisha:'inbox'}, ''); }catch(e){}
     pruneOldChats();
     let old=document.getElementById('chatInboxPopup'); if(old) old.remove();
     let html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#2196F3;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Ladies</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
@@ -812,11 +909,21 @@ const ChatManager = {
     }).catch(()=>{});
   },
   openInboxChat(idx){ let u=this._inboxList && this._inboxList[idx]; if(u) this.openChat(u); },
-  closeInbox(){ let el=document.getElementById('chatInboxPopup'); if(el) el.remove(); },
+  openInboxChatById(id){ var list=this._inboxList||[]; var u=list.find(function(x){ return String(x.id)===String(id); }) || this.getChatUsers().find(function(x){ return String(x.id)===String(id); }); if(u) this.openChat(u); else if(typeof showToast!=='undefined') showToast('❌ User not found - reload'); },
+  openChatById(id){ var u=this.getChatUsers().find(function(x){ return String(x.id)===String(id); }); if(u) this.openChat(u); else if(typeof showToast!=='undefined') showToast('❌ User not found - reload'); },
+  closeInbox(){ let el=document.getElementById('chatInboxPopup'); if(el) el.remove(); if(typeof showPage==='function') showPage('home'); },
   openChatByIndex(idx){ let u=this.getChatUsers()[idx]; if(u) this.openChat(u); },
   currentChatUser:null, currentChatId:null, _listener:null, _msgs:[],
   async openChat(user){
-    _listenForIncomingCalls();
+    try{ _listenForIncomingCalls(); }catch(e){}
+    if(!user || !user.id){
+      if(typeof showToast!=='undefined') showToast('❌ Could not open chat - reload page');
+      return;
+    }
+    if(typeof myProfile==='undefined' || !myProfile || !myProfile.id){
+      if(typeof showToast!=='undefined') showToast('❌ Please login / reload - profile not loaded');
+      return;
+    }
     try{
       var _cid0 = getChatId(myProfile.id, user.id);
       setLastReadTs(_cid0);
@@ -824,7 +931,9 @@ const ChatManager = {
     }catch(e){}
     saveTalkedTo(user);
     if(typeof recordProfileVisit==='function'){ try{ recordProfileVisit(user); }catch(e){} }
-    this.currentChatUser=user; this.closeInbox();
+    this.currentChatUser=user;
+    var _ib=document.getElementById('chatInboxPopup'); if(_ib) _ib.style.display='none';
+    try{ history.pushState({patanisha:'chat', id:user.id}, ''); }catch(e){}
     let old=document.getElementById('chatPopup'); if(old) old.remove();
     if(this._listener && this.currentChatId){ try{ getDB().ref('chats/'+this.currentChatId+'/messages').off('value', this._listener); }catch(e){} }
     this.currentChatId=getChatId(myProfile.id, user.id);
@@ -904,6 +1013,8 @@ const ChatManager = {
     try{
       this._listener=ref.on('value', snap=>{
         let msgs=[]; snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; msgs.push(v); });
+        // v1021k: Heal stuck 'sending' videos from Firebase
+        msgs.forEach(function(mm){ if(mm && (mm.type==='video' || mm.type==='videoMsg') && mm.status==='sending' && (mm.video || mm.url || mm.media)) mm.status='sent'; });
         var pending = (this._msgs||[]).filter(function(m){ return m && (m.status==='sending' || m.status==='failed') && m._tempId && !msgs.find(function(s){ return s.ts===m.ts && s.fromId===m.fromId; }); });
         msgs = msgs.concat(pending);
         msgs.sort((a,b)=>(a.ts||0)-(b.ts||0));
@@ -941,7 +1052,9 @@ const ChatManager = {
       let mine=(m.fromId===myProfile.id);
       let mediaHtml = _mediaHtml(m, mine);
       let inner = mediaHtml ? mediaHtml : (m.type==='voice'?'<audio controls controlsList="nodownload noplaybackrate" src="'+m.audio+'" style="max-width:200px"></audio>':String(m.text||'').replace(/</g,'&lt;'));
-      if(m.status==='sending') inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">⏳ Sending video...</div>';
+      // v1021k: If video data is present, it IS sent - old Firebase rows stuck on 'sending' must not show Sending
+      if(m.status==='sending' && (m.type==='video' || m.type==='videoMsg') && (m.video || m.url || m.media)) { /* already sent, show nothing */ }
+      else if(m.status==='sending') inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">⏳ Sending video...</div>';
       if(m.status==='failed') inner += '<div style="font-size:11px;color:#F44336;margin-top:4px">❌ Failed to send - try shorter video (&lt;5MB)</div>';
       if(mine && (m.type==='photo' || m.type==='video' || m.type==='videoMsg')){
         inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">Sent • -'+(m.type==='photo'?PHOTO_SEND_COST_MALE:VIDEO_SEND_COST_MALE)+' coins</div>';
@@ -964,7 +1077,7 @@ const ChatManager = {
     box.scrollTop=box.scrollHeight;
   },
   renderChat(userName){ if(this._msgs) this.renderMessages(this._msgs); },
-  closeChat(){ if(this._listener && this.currentChatId){ try{ getDB().ref('chats/'+this.currentChatId+'/messages').off('value', this._listener); }catch(e){} } this._listener=null; let el=document.getElementById('chatPopup'); if(el) el.remove(); if(window.ChatManager) window.ChatManager.openInbox(); },
+  closeChat(){ if(this._listener && this.currentChatId){ try{ getDB().ref('chats/'+this.currentChatId+'/messages').off('value', this._listener); }catch(e){} } this._listener=null; let el=document.getElementById('chatPopup'); if(el) el.remove(); var _ib=document.getElementById('chatInboxPopup'); if(_ib){ _ib.style.display=''; return; } if(window.ChatManager) window.ChatManager.openInbox(); },
   async sendChatMessage(){
     let ep=document.getElementById('emojiPanel'); if(ep) ep.style.display='none';
     let inp=document.getElementById('chatInput'); if(!inp||!this.currentChatUser) return;
@@ -996,8 +1109,8 @@ const ChatManager = {
     return true;
   },
   loadChat(to){ return {messages:this._msgs||[],msgCount:(this._msgs||[]).length}; },
-  startVoiceCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'voice'); },
-  startVideoCall(user){ _listenForIncomingCalls(); return _startRealCall(user,'video'); },
+  startVoiceCall(user){ try{ _listenForIncomingCalls(); }catch(e){} return _startRealCall(user,'voice'); },
+  startVideoCall(user){ try{ _listenForIncomingCalls(); }catch(e){} return _startRealCall(user,'video'); },
   async acceptCall(){
     if((myProfile.coins||0) < 50){
       if(typeof showToast!=='undefined') showToast('⚠️ Insufficient coins! Need at least 50 coins to answer. Recharge: KES 100 = 1000 Coins');
@@ -1176,7 +1289,8 @@ const ChatManager = {
       await db.ref('users/'+toUser.id+'/earnings').transaction(function(c){ return (Number(c)||0)+VIDEO_SEND_COST_MALE; });
       await db.ref('earnings/'+toUser.id).push({amount:VIDEO_SEND_COST_MALE, reason:'Video received from '+myProfile.name, fromId:myProfile.id, fromName:myProfile.name, ts:Date.now()});
     }catch(e){}
-    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sending',cost:VIDEO_SEND_COST_MALE,lockedForMale:false,_tempId:'tmp_'+Date.now()+'_'+Math.random().toString(36).slice(2)};
+    // v1021k: NEVER push status:'sending' to Firebase - it sticks forever. Push 'sent', show sending only locally via _tempId
+    let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',cost:VIDEO_SEND_COST_MALE,lockedForMale:false,_tempId:'tmp_'+Date.now()+'_'+Math.random().toString(36).slice(2)};
     this._msgs=[...(this._msgs||[]), newMsg]; this.renderMessages(this._msgs);
     try{
       var refV=db.ref('chats/'+chatId+'/messages').push(newMsg);
@@ -1291,48 +1405,61 @@ window.toggleFollowInChat = toggleFollowInChat;
 window.sendFriendRequestInChat = sendFriendRequestInChat;
 window.createPendingEarning = createPendingEarning;
 window._settleCallBilling = _settleCallBilling;
+window.openChatFromProfile = openChatFromProfile;
+window.showUsageHistory = showUsageHistory;
+window.pruneMaleUsage = pruneMaleUsage;
 setTimeout(function(){ _callListening=false; try{ _listenForIncomingCalls(); }catch(e){} }, 1500);
 setTimeout(function(){ if(!_callListening){ try{ _listenForIncomingCalls(); }catch(e){} } }, 5000);
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
 try{ setTimeout(function(){ if(typeof _listenGlobalNotifs==='function') _listenGlobalNotifs(); }, 1500); }catch(e){}
 try{ checkExpiredPendingsOnLoad(); }catch(e){}
 setInterval(function(){ try{ checkExpiredPendingsOnLoad(); }catch(e){} }, 60000);
+try{ setTimeout(function(){ if(typeof pruneMaleUsage==='function') pruneMaleUsage(); }, 2000); }catch(e){}
+// v1021m: Real Back stack - Top popup > Chat > Inbox > Home. Never force Home from Chat.
 (function(){
+  var _handlingBack = false;
   function closeTopPopups(){
     var closed = false;
-    ['giftPanelPopup','missedPopup','voiceRecBar','globalTopPopup'].forEach(function(id){
+    ['giftPanelPopup','missedPopup','usagePopup','voiceRecBar','globalTopPopup'].forEach(function(id){
       var el = document.getElementById(id);
       if(el){ el.remove(); closed = true; }
     });
     var ep=document.getElementById('emojiPanel'); if(ep && ep.style.display!=='none'){ ep.style.display='none'; closed=true; }
     return closed;
   }
-  try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+  try{ history.pushState({patanisha:'home'}, ''); }catch(e){}
   window.addEventListener('popstate', function(){
+    if(_handlingBack) return;
+    _handlingBack = true;
+    setTimeout(function(){ _handlingBack = false; }, 100);
+    // 1. Top popup open? Close it, stay where you are
     if(closeTopPopups()){
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+      try{ history.pushState({patanisha:'stay'}, ''); }catch(e){}
       return;
     }
+    // 2. Call screen open? End call, stay in chat/inbox
+    var call = document.getElementById('callScreen');
+    if(call){
+      try{ if(window.ChatManager) window.ChatManager.endCall(); }catch(e){ call.remove(); }
+      try{ history.pushState({patanisha:'stay'}, ''); }catch(e){}
+      return;
+    }
+    // 3. Chat open? Back -> Inbox (NOT Home)
     var chat = document.getElementById('chatPopup');
     if(chat){
       try{ if(window.ChatManager) window.ChatManager.closeChat(); }catch(e){ chat.remove(); }
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
       return;
     }
+    // 4. Inbox open? Back -> Home
     var inbox = document.getElementById('chatInboxPopup');
     if(inbox){
       inbox.remove();
       if(typeof showPage === 'function') showPage('home');
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+      try{ history.pushState({patanisha:'home'}, ''); }catch(e){}
       return;
     }
-    var call = document.getElementById('callScreen');
-    if(call){
-      try{ if(window.ChatManager) window.ChatManager.endCall(); }catch(e){ call.remove(); }
-      try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
-      return;
-    }
+    // 5. Already Home? Stay on Home, don't exit / don't loop
     if(typeof showPage === 'function') showPage('home');
-    try{ history.pushState({patanishaChatBack:1}, ''); }catch(e){}
+    try{ history.pushState({patanisha:'home'}, ''); }catch(e){}
   });
 })();
