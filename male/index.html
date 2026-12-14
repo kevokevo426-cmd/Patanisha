@@ -267,6 +267,7 @@ if(users.length===0){
 let currentProfile = {};
 let filteredUsers = [];
 let currentHomeTab = 'recommend';
+let _homeLoadTries = 0;
 function showToast(msg){ let t=document.getElementById('appToast'); t.innerText=msg; t.style.display='block'; clearTimeout(t._timer); t._timer=setTimeout(()=>t.style.display='none',2500); }
 function shortName(name){ if(!name) return 'User'; let n = String(name).split(' ')[0]; if(n.length>12) n=n.substring(0,12)+'...'; return n; }
 function fullName(u){ return (u && (u.name||u.displayName)) || 'User'; }
@@ -407,7 +408,21 @@ function renderUsers(){
 }
 function renderUsersSortedOnly(){
   let list = document.getElementById('userList');
-  if(filteredUsers.length===0){ list.innerHTML='<div class="empty">No ladies found yet<br><span style="font-size:12px">'+(currentHomeTab==='online'?'No ladies online right now':currentHomeTab==='nearby'?'No Female users in '+(myProfile.city||'Ruiru')+' yet — try Recommend':'No ladies yet — pull to refresh')+'</span></div>'; return; }
+  if(filteredUsers.length===0){
+    // v1021p: NEVER show false "No users found" while Firebase is still loading
+    // If we have demo users in `users` but filter removed them (e.g. Online/Nearby), show that tab's empty state. Otherwise retry Firebase.
+    var totalFemales = users.filter(function(u){ var g=(u.gender||'').toString().toLowerCase().trim(); return !(g==='male'||g==='man'||g==='m'); }).length;
+    if(currentHomeTab==='online' && totalFemales>0){ list.innerHTML='<div class="empty">No ladies online right now<br><span style="font-size:12px">Try Recommend</span></div>'; return; }
+    if(currentHomeTab==='nearby' && totalFemales>0){ list.innerHTML='<div class="empty">No ladies in '+(myProfile.city||'Ruiru')+' yet<br><span style="font-size:12px">Try Recommend</span></div>'; return; }
+    if(_homeLoadTries < 3){
+      _homeLoadTries++;
+      list.innerHTML='<div class="empty">⏳ Loading ladies...<br><span style="font-size:12px">Fetching from Firebase</span></div>';
+      setTimeout(function(){ loadUsersFromFirebase(); }, 800);
+      return;
+    }
+    list.innerHTML='<div class="empty">No ladies found yet<br><button onclick="_homeLoadTries=0;loadUsersFromFirebase();renderUsers();" style="background:#2196F3;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer;margin-top:10px">↻ Retry</button></div>';
+    return;
+  }
   list.innerHTML = filteredUsers.map((u,i)=>{
     var online = isOnlineNow(u);
     var seen = formatLastSeen(u.lastSeen || u.onlineAt || u.lastActive);
@@ -737,43 +752,38 @@ function logoutUser(){
   try{ var g=JSON.parse(localStorage.getItem('patanisha_myProfile')||'null'); if(g && String(g.gender||'').toLowerCase().startsWith('male')) localStorage.removeItem('patanisha_myProfile'); }catch(e){}
   window.location.replace('../register/index.html');
 }
+function _mergeFirebaseUser(v, docKey){
+  var realId=v.userId||v.displayId||v.id||docKey;
+  var gg=(v.gender||'').toString().toLowerCase().trim();
+  if(gg==='male' || gg==='man' || gg==='m') return false;
+  if(realId===myProfile.id || realId===(myProfile.displayId||myProfile.id)) return false;
+  var nu=normalizeUser(v, docKey);
+  var ex=users.find(x=>(x.displayId||x.id)===realId);
+  if(ex){ Object.assign(ex, nu); } else users.push(nu);
+  return true;
+}
 function loadUsersFromFirebase(){
   try{
     let db=getDB(); if(db){
       db.ref('users').once('value').then(function(snap){
-        snap.forEach(function(child){
-          var v=child.val()||{};
-          var realId=v.userId||v.displayId||v.id||child.key;
-          var gg=(v.gender||'').toString().toLowerCase().trim();
-          if(gg==='male' || gg==='man' || gg==='m') return;
-          if(realId===myProfile.id || realId===(myProfile.displayId||myProfile.id)) return;
-          var nu=normalizeUser(v, child.key);
-          var ex=users.find(x=>(x.displayId||x.id)===realId);
-          if(ex){ Object.assign(ex, nu); } else users.push(nu);
-        });
-        renderUsers();
+        var added=false;
+        snap.forEach(function(child){ if(_mergeFirebaseUser(child.val()||{}, child.key)) added=true; });
+        if(added) renderUsers();
+        else if(typeof _fetchUsersFromFirebase==='function'){
+          _fetchUsersFromFirebase().then(function(arr){
+            var a2=false; (arr||[]).forEach(function(v){ if(_mergeFirebaseUser(v, v.id)) a2=true; });
+            if(a2) renderUsers();
+          }).catch(()=>{});
+        }
       }).catch(function(){});
     }
   }catch(e){}
   try{
     let fs=getFS(); if(!fs) return;
     fs.collection('users').get().then(snap=>{
-      snap.forEach(doc=>{
-        let v=doc.data()||{};
-        let realId=v.userId||v.displayId||v.id||doc.id;
-        let gg=(v.gender||'').toString().toLowerCase().trim();
-        if(gg==='male' || gg==='man' || gg==='m') return;
-        if(realId===myProfile.id || realId===(myProfile.displayId||myProfile.id)) return;
-        let nu=normalizeUser(v, doc.id);
-        let ex=users.find(x=>(x.displayId||x.id)===realId);
-        if(ex){
-          if(nu.avatar && nu.avatar.indexOf('placeholder')<0) ex.avatar=nu.avatar;
-          if(nu.photos && nu.photos.length) ex.photos=nu.photos;
-          Object.assign(ex, {name:nu.name, city:nu.city, bio:nu.bio, online:nu.online, lastSeen:nu.lastSeen});
-          if(nu.avatar && nu.avatar.indexOf('placeholder')<0) ex.avatar=nu.avatar;
-        } else users.push(nu);
-      });
-      renderUsers();
+      var added=false;
+      snap.forEach(doc=>{ if(_mergeFirebaseUser(doc.data()||{}, doc.id)) added=true; });
+      if(added) renderUsers();
     }).catch(()=>{});
   }catch(e){}
 }
@@ -793,7 +803,7 @@ listenCoinsAndRecharges();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1021n"></script>
+<script src="chat-manager.js?v=1021p"></script>
 <script>
 loadUsersFromFirebase();
 if(typeof startPresence==='function') startPresence();
