@@ -1,4 +1,4 @@
-// female.js v1027 FULL - includes header-fix wrapper, no replace(/</g)
+// female.js v1025 FULL - includes header-fix wrapper, no replace(/</g)
 function getDB(){return window.PatanishaDB||null}
 function getChatId(a,b){return [String(a),String(b)].sort().join('_')}
 function getDisplayName(u){return (u&&(u.name||u.displayName))||'User'}
