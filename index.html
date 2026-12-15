@@ -916,5 +916,63 @@ window.openChats = function(){
 window.openInbox = window.openChats;
 window.showChats = window.openChats;
   </script>
+  <script>
+(function(){
+  // 1. Kill stuck toast forever
+  setInterval(function(){
+    var all = document.querySelectorAll('div');
+    for(var i=0;i<all.length;i++){
+      if(all[i].textContent && all[i].textContent.indexOf('Opening chats') >= 0 && all[i].textContent.length < 60){
+        all[i].style.display = 'none';
+      }
+    }
+  }, 500);
+
+  // 2. One function that opens SOMETHING for any Chat button
+  window.__openAnyChat = function(arg){
+    try{
+      if(window.ChatManager && ChatManager.openChatById && arg !== null && arg !== undefined && arg !== ''){
+        ChatManager.openChatById(arg);
+        return;
+      }
+      if(window.ChatManager && ChatManager.openChatByIndex && typeof arg === 'number'){
+        ChatManager.openChatByIndex(arg);
+        return;
+      }
+      if(window.ChatManager && ChatManager.openInbox){
+        ChatManager.openInbox();
+        return;
+      }
+      alert('female.js NOT loaded - check script line is female.js?v=1030 and hard reload');
+    }catch(e){ alert('Chat error: ' + e.message); }
+  };
+
+  // 3. Override EVERY name the buttons might use
+  var names = ['openChats','openInbox','showChats','openChatFromHome','openChatFromProfile','openChatById','openChatByIndex','openChat','startChat','openChatUser','chatWith','openUserChat'];
+  names.forEach(function(n){
+    window[n] = function(arg){ window.__openAnyChat(arg); };
+  });
+
+  // 4. Catch ANY click on ANY button that says Chat / Chats
+  document.addEventListener('click', function(e){
+    var el = e.target;
+    for(var d=0; d<4 && el; d++){
+      var txt = (el.textContent || '').trim();
+      var oc = (el.getAttribute && el.getAttribute('onclick')) || '';
+      var isChatBtn = (txt === 'Chat' || txt === 'Chats' || txt === '💬 Chats' || txt.indexOf('Chat') === 0 || oc.indexOf('Chat') >= 0 || oc.indexOf('chat') >= 0 || oc.indexOf('openInbox') >= 0);
+      if(isChatBtn && el.tagName !== 'INPUT'){
+        var m = oc.match(/\((\d+|['"][^'"]+['"])\)/);
+        var arg = m ? m[1].replace(/['"]/g, '') : null;
+        if(arg !== null && !isNaN(Number(arg))) arg = Number(arg);
+        e.preventDefault();
+        e.stopPropagation();
+        window.__openAnyChat(arg);
+        return;
+      }
+      el = el.parentElement;
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
