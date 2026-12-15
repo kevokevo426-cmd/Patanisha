@@ -265,7 +265,8 @@ try{ if(!firebase.apps.length) firebase.initializeApp(firebaseConfig); window.Pa
 </script>
 <script src="social.js"></script>
 <script src="referral.js"></script>
-<script src="chat-manager.js?v=1030"></script>
+<!-- FIXED: female file only, not male chat-manager.js -->
+<script src="chat-manager/female.js?v=1031"></script>
 <script>
 const KES_PER_1000_COINS = 30;
 const FEE_RATE = 0.05;
@@ -422,12 +423,12 @@ function listenAdminMessagesFemale(){
     var box=document.getElementById('adminInboxFemale');
     if(box){
       if(!list.length){ box.innerHTML='<p style="font-size:12px;color:#888">No messages from Admin</p>'; }
-      else { box.innerHTML=list.map(function(m){ var isMe=(m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#FFF7E6;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe?'You':'Admin')+':</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+      else { box.innerHTML=list.map(function(m){ var isMe=(m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#FFF7E6;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe?'You':'Admin')+':</b> '+String(m.text||m.message||'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
     }
     var hist=document.getElementById('adminChatHistoryFemale');
     if(hist){
       if(!list.length){ hist.innerHTML='<p style="font-size:12px;color:#888">No messages yet</p>'; }
-      else { hist.innerHTML=list.slice(-20).map(function(m){ var isMe2=(m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#f5f5f5;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe2?'You':'Admin')+':</b> '+String(m.text||m.message||'').replace(/</g,'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
+      else { hist.innerHTML=list.slice(-20).map(function(m){ var isMe2=(m.fromId===myProfile.id || m.from===myProfile.name); return '<div style="background:#f5f5f5;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe2?'You':'Admin')+':</b> '+String(m.text||m.message||'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>'; }).join(''); }
     }
   });
 }
@@ -466,7 +467,7 @@ function renderProfileView(){
   document.getElementById('profileViewBio').textContent = myProfile.bio || 'Say Hi 👋';
   var _myH = getHobbiesText(myProfile);
   var _myWrap = document.getElementById('profileViewHobbiesWrap');
-  if(_myWrap){ _myWrap.style.display = _myH.length ? 'block' : 'none'; var _myBox = document.getElementById('profileViewHobbies'); if(_myBox) _myBox.innerHTML = _myH.map(function(h){ return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h).replace(/</g,'')+'</span>'; }).join(''); }
+  if(_myWrap){ _myWrap.style.display = _myH.length ? 'block' : 'none'; var _myBox = document.getElementById('profileViewHobbies'); if(_myBox) _myBox.innerHTML = _myH.map(function(h){ return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h)+'</span>'; }).join(''); }
   var box = document.getElementById('profileViewPhotos');
   if(!photos.length){ box.innerHTML='<p style="grid-column:1/-1;text-align:center;color:#888;font-size:13px">No photos yet — tap Edit to add</p>'; return; }
   box.innerHTML = photos.map(function(p){ return '<img src="'+p+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">'; }).join('');
@@ -607,8 +608,8 @@ function searchBoyById(){
   var found = users.find(u=>((u.displayId||u.id||'').toUpperCase()===q) || ((u.displayId||u.id||'').toUpperCase().includes(q)) || ((u.name||'').toUpperCase().includes(q)));
   if(found){
     var idx = users.findIndex(x=>x.id===found.id);
-    var _n = String(fullName(found)).replace(/</g,'&lt;');
-    var _c = String(found.city||'Ruiru').replace(/</g,'&lt;');
+    var _n = String(fullName(found));
+    var _c = String(found.city||'Ruiru');
     document.getElementById('boysList').innerHTML = '<div class="card" onclick="openBoyProfile('+idx+')"><div class="avatar-wrap"><img src="'+(found.avatar||'logo-192.png')+'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>'+_n+' ♂ '+(found.age||'')+'</b><span>📍 '+_c+' • ID:'+(found.displayId||found.id)+' • '+(isOnlineNow(found)?'● Online':'● '+formatLastSeen(found.lastSeen))+'</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex('+idx+')">💬 Chat</button></div></div>';
     document.getElementById('noBoys').classList.add('hidden');
     return;
@@ -622,8 +623,8 @@ function searchBoyById(){
       if(!v){ showToast('No boy found with ID: '+q); return; }
       if(!users.find(function(x){return x.id===v.id})) users.push(v);
       var idx = users.findIndex(function(x){return x.id===v.id});
-      var _n2 = String(fullName(v)).replace(/</g,'&lt;');
-      var _c2 = String(v.city||'Ruiru').replace(/</g,'&lt;');
+      var _n2 = String(fullName(v));
+      var _c2 = String(v.city||'Ruiru');
       document.getElementById('boysList').innerHTML = '<div class="card" onclick="openBoyProfile('+idx+')"><div class="avatar-wrap"><img src="'+(v.avatar||'logo-192.png')+'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>'+_n2+' ♂ '+(v.age||'')+'</b><span>📍 '+_c2+' • ID:'+(v.displayId||v.id)+' • '+(isOnlineNow(v)?'● Online':'● '+formatLastSeen(v.lastSeen))+'</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex('+idx+')">💬 Chat</button></div></div>';
       document.getElementById('noBoys').classList.add('hidden');
     }).catch(function(){ showToast('No boy found with ID: '+q); });
@@ -645,7 +646,7 @@ function openBoyProfile(idx){
   if(_wrap && _box){
     if(_h.length){
       _wrap.style.display='block';
-      _box.innerHTML = _h.map(function(h){ return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h).replace(/</g,'')+'</span>'; }).join('');
+      _box.innerHTML = _h.map(function(h){ return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h)+'</span>'; }).join('');
     } else {
       _wrap.style.display='none';
       _box.innerHTML='';
@@ -699,8 +700,8 @@ function renderBoys(){
     let idx = users.findIndex(function(x){ return x.id===u.id; });
     let online = isOnlineNow(u);
     let status = online ? '● Online' : '● '+formatLastSeen(u.lastSeen || u.onlineAt || u.lastActive);
-    let name = String(fullName(u)).replace(/</g,'&lt;');
-    let city = String(u.city||'Ruiru').replace(/</g,'&lt;');
+    let name = String(fullName(u));
+    let city = String(u.city||'Ruiru');
     return '<div class="card" onclick="openBoyProfile('+idx+')">'
       + '<div class="avatar-wrap"><img src="'+(u.avatar||'logo-192.png')+'" onerror="this.onerror=null;this.src=\'logo-192.png\'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"><span class="'+(online?'dot-blue':'dot-grey')+'"></span></div>'
       + '<div class="info"><b title="'+name+'">'+name+' ♂ '+(u.age||'')+'</b><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 '+city+'</span><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:'+(online?'#2196F3':'#888')+';font-weight:'+(online?'700':'400')+'">'+status+'</span></div>'
@@ -895,85 +896,26 @@ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls
   });
 })();
 </script>
-  <script>
-window.openChats = function(){
-  try{
-    var els = document.querySelectorAll('div');
-    for(var i=0;i<els.length;i++){
-      if(els[i].textContent && els[i].textContent.indexOf('Opening chats')>=0 && els[i].textContent.length < 60){
-        els[i].style.display='none';
-      }
-    }
-    if(window.ChatManager && ChatManager.openInbox){
-      ChatManager.openInbox();
-    } else {
-      alert('female.js NOT loaded - check script line is female.js?v=1030 and hard reload');
-    }
-  }catch(e){
-    alert('Chat error: ' + e.message);
-  }
-};
+<!-- FIXED: clean chat wrappers, no click catcher -->
+<script>
+window.openChats = function(){ if(window.ChatManager) ChatManager.openInbox(); };
 window.openInbox = window.openChats;
 window.showChats = window.openChats;
-  </script>
-  <script>
-(function(){
-  // 1. Kill stuck toast forever
-  setInterval(function(){
-    var all = document.querySelectorAll('div');
-    for(var i=0;i<all.length;i++){
-      if(all[i].textContent && all[i].textContent.indexOf('Opening chats') >= 0 && all[i].textContent.length < 60){
-        all[i].style.display = 'none';
-      }
-    }
-  }, 500);
-
-  // 2. One function that opens SOMETHING for any Chat button
-  window.__openAnyChat = function(arg){
-    try{
-      if(window.ChatManager && ChatManager.openChatById && arg !== null && arg !== undefined && arg !== ''){
-        ChatManager.openChatById(arg);
-        return;
-      }
-      if(window.ChatManager && ChatManager.openChatByIndex && typeof arg === 'number'){
-        ChatManager.openChatByIndex(arg);
-        return;
-      }
-      if(window.ChatManager && ChatManager.openInbox){
-        ChatManager.openInbox();
-        return;
-      }
-      alert('female.js NOT loaded - check script line is female.js?v=1030 and hard reload');
-    }catch(e){ alert('Chat error: ' + e.message); }
-  };
-
-  // 3. Override EVERY name the buttons might use
-  var names = ['openChats','openInbox','showChats','openChatFromHome','openChatFromProfile','openChatById','openChatByIndex','openChat','startChat','openChatUser','chatWith','openUserChat'];
-  names.forEach(function(n){
-    window[n] = function(arg){ window.__openAnyChat(arg); };
-  });
-
-  // 4. Catch ANY click on ANY button that says Chat / Chats
-  document.addEventListener('click', function(e){
-    var el = e.target;
-    for(var d=0; d<4 && el; d++){
-      var txt = (el.textContent || '').trim();
-      var oc = (el.getAttribute && el.getAttribute('onclick')) || '';
-      var isChatBtn = (txt === 'Chat' || txt === 'Chats' || txt === '💬 Chats' || txt.indexOf('Chat') === 0 || oc.indexOf('Chat') >= 0 || oc.indexOf('chat') >= 0 || oc.indexOf('openInbox') >= 0);
-      if(isChatBtn && el.tagName !== 'INPUT'){
-        var m = oc.match(/\((\d+|['"][^'"]+['"])\)/);
-        var arg = m ? m[1].replace(/['"]/g, '') : null;
-        if(arg !== null && !isNaN(Number(arg))) arg = Number(arg);
-        e.preventDefault();
-        e.stopPropagation();
-        window.__openAnyChat(arg);
-        return;
-      }
-      el = el.parentElement;
-    }
-  }, true);
-})();
+window.openInboxSafe = window.openChats;
+window.openChatByIndex = function(i){ if(window.ChatManager) ChatManager.openChatByIndex(i); };
+window.openChatById = function(id){
+  if(!window.ChatManager) return;
+  if(typeof id === 'number') ChatManager.openChatByIndex(id);
+  else ChatManager.openChatById(id);
+};
+window.openChatFromHome = window.openChatById;
+window.openChatFromProfile = window.openChatById;
+window.chatFromBoyProfile = function(){
+  if(window._currentBoy && window.ChatManager){
+    var idx = users.findIndex(function(x){ return x.id === _currentBoy.id; });
+    if(idx >= 0) ChatManager.openChatByIndex(idx);
+  }
+};
 </script>
-  <script src="chat-manager/female.js?v=1030"></script>
 </body>
 </html>
