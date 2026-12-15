@@ -1,4 +1,4 @@
-// female.js v1032 FULL - v1031 + emoji fix (no escaped quotes), TDZ-safe, loud errors
+// female.js v1033 FULL - v1032 + emoji fix (no escaped quotes), TDZ-safe, loud errors
 function getDB(){return window.PatanishaDB||null}
 function getChatId(a,b){return [String(a),String(b)].sort().join('_')}
 function getDisplayName(u){return (u&&(u.name||u.displayName))||'User'}
@@ -70,7 +70,7 @@ window.openChatFromHome=function(id){return window.openChatById(id)};
 window.openChats=function(){return ChatManager.openInbox()};
 window.showChats=function(){return ChatManager.openInbox()};
 window.openInbox=function(){return ChatManager.openInbox()};
-window.openInboxSafe=function(){if(window.ChatManager&&ChatManager.openInbox)ChatManager.openInbox();else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1032');};
+window.openInboxSafe=function(){if(window.ChatManager&&ChatManager.openInbox)ChatManager.openInbox();else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1033');};
 window.toggleFollowInChat=async function(){var u=ChatManager.currentChatUser;if(!u)return;if(typeof toggleFollow==='function'){await toggleFollow(u);return}if(typeof showToast!=='undefined')showToast('Reload page')};
 window.sendFriendRequestInChat=function(){var u=ChatManager.currentChatUser;if(!u)return;if(typeof sendFriendRequest==='function')sendFriendRequest(u)};
 window.releaseMyPending=releaseMyPending;
