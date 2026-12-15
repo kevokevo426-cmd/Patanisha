@@ -1,4 +1,4 @@
-// female.js v1027 SHORT FULL - complete, no Part 2
+// female.js v1028 FULL - includes openChatByIndex, no patch needed
 function getDB(){return window.PatanishaDB||null}
 function getChatId(a,b){return [String(a),String(b)].sort().join('_')}
 function getDisplayName(u){return (u&&(u.name||u.displayName))||'User'}
@@ -73,6 +73,10 @@ window.toggleFollowInChat=async function(){var u=ChatManager.currentChatUser;if(
 window.sendFriendRequestInChat=function(){var u=ChatManager.currentChatUser;if(!u)return;if(typeof sendFriendRequest==='function')sendFriendRequest(u)};
 window.releaseMyPending=releaseMyPending;
 window._listenForIncomingCalls=_listenForIncomingCalls;
+ChatManager.openChatByIndex=function(idx){var u=this.getChatUsers()[idx];if(u){this.openChat(u);return;}try{var u2=(typeof users!=='undefined'?users[idx]:null);if(u2){this.openChat(u2);return;}}catch(e){}if(typeof showToast!=='undefined')showToast('❌ User not found - reload');};
+ChatManager.openInboxChatById=ChatManager.openChatById;
+window.openInboxSafe=function(){if(window.ChatManager&&ChatManager.openInbox)ChatManager.openInbox();else if(typeof showToast!=='undefined')showToast('❌ Chat not loaded - check script line is female.js?v=1028');};
+window.chatFromBoyProfile=function(){if(window._currentBoy&&window.ChatManager)ChatManager.openChat(window._currentBoy);};
 setTimeout(function(){try{_listenForIncomingCalls()}catch(e){}},1000);
 setInterval(function(){try{if(document.getElementById('callScreen'))return;var db=getDB();if(!db||!_myId())return;db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){s.forEach(function(c){_handleIncomingCall(c)})}).catch(function(){})}catch(e){}},5000);
 (function(){window.addEventListener('popstate',function(){var chat=document.getElementById('chatPopup');if(chat){try{ChatManager.closeChat()}catch(e){chat.remove()}return}var inbox=document.getElementById('chatInboxPopup');if(inbox){inbox.remove();if(typeof showPage==='function')showPage('home');return}})})();
