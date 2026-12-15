@@ -895,5 +895,26 @@ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls
   });
 })();
 </script>
+  <script>
+window.openChats = function(){
+  try{
+    var els = document.querySelectorAll('div');
+    for(var i=0;i<els.length;i++){
+      if(els[i].textContent && els[i].textContent.indexOf('Opening chats')>=0 && els[i].textContent.length < 60){
+        els[i].style.display='none';
+      }
+    }
+    if(window.ChatManager && ChatManager.openInbox){
+      ChatManager.openInbox();
+    } else {
+      alert('female.js NOT loaded - check script line is female.js?v=1030 and hard reload');
+    }
+  }catch(e){
+    alert('Chat error: ' + e.message);
+  }
+};
+window.openInbox = window.openChats;
+window.showChats = window.openChats;
+  </script>
 </body>
 </html>
