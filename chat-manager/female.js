@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1046 FINAL SLIM - Photo 10 / Video 20, Live call earnings
+// v1047 FINAL - Gift fix, No free 10, 60min refund back, Faster 25 msgs
 window.FEMALE_RUNS = true;
 (function() {
   try {
@@ -212,7 +212,7 @@ async function releaseMyPending(fromUser) {
         await Promise.all(promises);
       } catch (e) {}
     }
-    if (total === 0) total = 10;
+    if (total === 0) return 0;
     await db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; });
     await db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; });
     try { await db.ref('earnings/' + _safeFbId(_myId())).push({ amount: total, reason: 'Chat reply to ' + fromUser.name, fromId: _otherId(fromUser), fromName: fromUser.name, ts: Date.now() }); } catch (e) {}
@@ -244,10 +244,27 @@ async function showPendingBanner(u) {
     if (t > 0) {
       var mins = Math.max(0, Math.ceil((soon - Date.now()) / 60000));
       el.style.display = 'block';
-      el.innerHTML = '⏳ <b>' + t + ' coins HELD</b> from ' + u.name + ' - reply within ' + mins + ' min to earn!';
+      el.innerHTML = '⏳ <b>' + t + ' coins HELD</b> from ' + u.name + ' - reply within ' + mins + ' min to earn! If you do not reply, they go back to him.';
     } else { el.style.display = 'none'; }
   } catch (e) {}
 }
+async function checkMyExpiredPending() {
+  try {
+    var db = getDB();
+    if (!db || !myProfile) return;
+    var snap = await db.ref('pendingEarnings/' + _safeFbId(_myId())).once('value');
+    snap.forEach(function(c) {
+      var v = c.val() || {};
+      if (v.status === 'pending' && v.expiresAt && Date.now() > Number(v.expiresAt)) {
+        db.ref('pendingEarnings/' + _safeFbId(_myId()) + '/' + c.key + '/status').set('refunded').catch(function() {});
+        db.ref('users/' + _safeFbId(v.fromId) + '/coins').transaction(function(cur) { return (Number(cur) || 0) + Number(v.amount || 0); }).catch(function() {});
+        db.ref('coinHistory/' + _safeFbId(v.fromId)).push({ amount: Number(v.amount || 0), reason: 'Refund - she did not reply in 60 min', ts: Date.now() }).catch(function() {});
+        db.ref('refundNotifications/' + _safeFbId(v.fromId)).push({ type: 'refund', amount: Number(v.amount || 0), toName: myProfile.name || 'She', toId: _myId(), fromId: v.fromId, reason: v.reason || 'Chat', ts: Date.now(), _seen: 0 }).catch(function() {});
+      }
+    });
+  } catch (e) {}
+}
+window.checkMyExpiredPending = checkMyExpiredPending;
 async function isBlocked(otherId) {
   if (!myProfile || !otherId) return false;
   try {
@@ -588,7 +605,7 @@ function _listenForIncomingCalls() {
   } catch (e) {}
 }
 window._listenForIncomingCalls = _listenForIncomingCalls;
-var ChatManager = { getChatUsers: function() { return getFemaleChatUsers(); }, _inboxList: [], currentChatUser: null, currentChatId: null, _listeners: [], _msgs: [] };
+var ChatManager = { getChatUsers: function() { return getFemaleChatUsers(); }, _inboxList: [], currentChatUser: null, currentChatId: null, _listeners: [], _msgs: [], _lastRenderKey: '' };
 ChatManager._renderInboxList = function(list) {
   var content = document.getElementById('inboxContent');
   if (!content) return;
@@ -614,7 +631,8 @@ ChatManager.openInbox = function() {
   var all = this.getChatUsers();
   var instant = talked.map(function(t) { var u = all.find(function(x) { return String(_otherId(x)) === String(_otherId(t)); }) || {}; return { id: _otherId(t), name: t.name || u.name || 'User', avatar: u.avatar || t.avatar || 'https://via.placeholder.com/80', city: u.city || '', lastMsg: '', lastTs: t.lastTs || 0 }; });
   this._renderInboxList(instant);
-  loadUnreadCounts(instant).then(function(updated) { ChatManager._renderInboxList(updated); });
+  _withTimeout(loadUnreadCounts(instant), 3000).then(function(updated) { if (updated) ChatManager._renderInboxList(updated); });
+  try { checkMyExpiredPending(); } catch (e) {}
 };
 ChatManager.openInboxChat = function(idx) { var u = this._inboxList && this._inboxList[idx]; if (u) this.openChat(u); };
 ChatManager.openChatById = function(id) {
@@ -644,6 +662,7 @@ ChatManager.openChat = async function(user) {
     this._listeners = [];
   }
   this.currentChatId = getChatId(_myId(), _otherId(user));
+  this._lastRenderKey = '';
   var blocked = await _withTimeout(isBlocked(_otherId(user)), 2000);
   var blockedBy = await _withTimeout(isBlockedByOther(_otherId(user)), 2000);
   this._buildChatPopup(user, blocked, blockedBy);
@@ -668,6 +687,7 @@ ChatManager._buildChatPopup = function(user, blocked, blockedBy) {
   if (typeof updateChatFollowUI === 'function') updateChatFollowUI();
   updateBlockUI();
   showPendingBanner(user);
+  try { checkMyExpiredPending(); } catch (e) {}
   var inp = document.getElementById('chatInput');
   if (inp) inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') ChatManager.sendChatMessage(); });
 };
@@ -697,7 +717,7 @@ ChatManager.insertEmoji = function(e) { var inp = document.getElementById('chatI
 ChatManager.startListening = function() {
   var cached = this.currentChatId ? getCachedMsgs(this.currentChatId) : [];
   this._msgs = cached;
-  this.renderMessages(cached);
+  this.renderMessages(cached, true);
   var db = getDB();
   if (!db || !this.currentChatId) return;
   var self = this;
@@ -710,15 +730,18 @@ ChatManager.startListening = function() {
     var dedup = [];
     msgs.forEach(function(m) { var k = m._key || ('ts_' + (m.ts || 0) + '_' + (m.fromId || '')); if (!seen[k]) { seen[k] = 1; dedup.push(m); } });
     dedup.sort(function(a, b) { return (a.ts || 0) - (b.ts || 0); });
-    self._msgs = dedup.slice(-50);
+    self._msgs = dedup.slice(-25);
     saveCachedMsgs(self.currentChatId, self._msgs);
-    self.renderMessages(self._msgs);
+    self.renderMessages(self._msgs, false);
   };
-  try { db.ref('chats/' + cid + '/messages').limitToLast(50).on('value', fn); self._listeners.push({ cid: cid, fn: fn }); } catch (e) {}
+  try { db.ref('chats/' + cid + '/messages').limitToLast(25).on('value', fn); self._listeners.push({ cid: cid, fn: fn }); } catch (e) {}
 };
-ChatManager.renderMessages = function(msgs) {
+ChatManager.renderMessages = function(msgs, force) {
   var box = document.getElementById('chatMessages');
   if (!box) return;
+  var renderKey = (msgs || []).length + '_' + ((msgs || []).length ? ((msgs[msgs.length - 1] || {}).ts || 0) + '_' + ((msgs[msgs.length - 1] || {}).text || '') : '');
+  if (!force && renderKey === this._lastRenderKey) return;
+  this._lastRenderKey = renderKey;
   (msgs || []).forEach(function(m) {
     if (m.giftCoins && String(m.fromId) !== String(_myId())) {
       var gk = 'gift_' + (m._key || m.ts || '');
@@ -740,6 +763,7 @@ ChatManager.renderMessages = function(msgs) {
     return 'pending';
   }
   var self = this;
+  var wasAtBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
   box.innerHTML = filtered.map(function(m, idx) {
     if (m.type === 'missed' || m.type === 'call-event') {
       var st = m.callStatus || m.status || 'missed';
@@ -756,19 +780,20 @@ ChatManager.renderMessages = function(msgs) {
     else if (m.type === 'voice') inner = '<audio controls controlsList="nodownload" src="' + (m.audio || '') + '" style="max-width:200px"></audio>';
     else inner = String(m.text || '').replace(/</g, '&lt;');
     if (mine && m.lockedForMale && (m.type === 'photo' || m.type === 'video')) inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">🔒 Male pays ' + (m.type === 'photo' ? PHOTO_VIEW_COST : VIDEO_VIEW_COST) + ' to view • You earn it</div>';
-    if (m.giftCoins) inner += '<div style="background:#FFD700;color:#000;padding:10px;border-radius:12px;text-align:center;margin-top:8px;font-weight:800">🎁 You got gift • +' + m.giftCoins + ' coins</div>';
+    if (m.giftCoins && !mine) inner += '<div style="background:#FFD700;color:#000;padding:10px;border-radius:12px;text-align:center;margin-top:8px;font-weight:800">🎁 You got gift • +' + m.giftCoins + ' coins</div>';
+    if (m.giftCoins && mine) inner += '<div style="font-size:11px;color:#aaa;margin-top:4px">Gift sent • FREE for you</div>';
     if (m.status === 'sending') inner += '<div style="font-size:11px;color:#FFD700">⏳ Sending...</div>';
     var earnHtml = '';
-    if (!mine && m.type !== 'call-event') {
+    if (!mine && m.type !== 'call-event' && !m.giftCoins) {
       var st2 = earnStateFor(m, idx);
-      var realAmt = Number(m.cost || m.coins || m.giftCoins || 10);
+      var realAmt = Number(m.cost || m.coins || 10);
       if (st2 === 'replied') earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Replied, got ' + realAmt + ' coins 🪙</div>';
-      else if (st2 === 'timeout') earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Timeout, Missed ' + realAmt + ' coins 🪙</div>';
+      else if (st2 === 'timeout') earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Timeout, Missed ' + realAmt + ' coins • Refunded to him 🪙</div>';
       else earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Reply to get ' + realAmt + ' coins 🪙</div>';
     }
     return '<div style="display:flex;align-items:flex-end;gap:6px;justify-content:' + (mine ? 'flex-end' : 'flex-start') + ';margin:8px 0"><span style="display:inline-block;background:' + (mine ? '#E91E63' : '#161B22') + ';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;text-align:left">' + inner + earnHtml + '<div style="font-size:10px;color:#aaa;margin-top:3px">' + (m.time || '') + '</div></span></div>';
   }).join('');
-  box.scrollTop = box.scrollHeight;
+  if (wasAtBottom || force) box.scrollTop = box.scrollHeight;
 };
 ChatManager.closeChat = function() {
   if (this._listeners.length) {
@@ -805,21 +830,22 @@ ChatManager.sendMessage = async function(toUser, message) {
   var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(to), to: to.name, text: message, type: 'text', time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sending', cost: 0, _tempId: 'tmp_' + Date.now() };
   this._msgs = [].concat(this._msgs || [], [newMsg]);
   saveCachedMsgs(chatId, this._msgs);
-  this.renderMessages(this._msgs);
+  this._lastRenderKey = '';
+  this.renderMessages(this._msgs, true);
   try {
     var key = await writeAll(to, Object.assign({}, newMsg, { status: 'sent' }));
     newMsg.status = 'sent';
     newMsg._key = key;
     delete newMsg._tempId;
     saveCachedMsgs(chatId, this._msgs);
-    this.renderMessages(this._msgs);
+    this.renderMessages(this._msgs, true);
     try { await releaseMyPending(to); } catch (e) {}
     try { showPendingBanner(to); } catch (e) {}
     return true;
   } catch (e) {
     this._msgs = this._msgs.filter(function(m) { return m !== newMsg; });
     saveCachedMsgs(chatId, this._msgs);
-    this.renderMessages(this._msgs);
+    this.renderMessages(this._msgs, true);
     if (typeof showToast !== 'undefined') showToast('❌ Send failed - try again');
     return false;
   }
@@ -925,24 +951,22 @@ ChatManager.sendPhoto = async function(toUser, photoData) {
   toUser.id = _otherId(toUser);
   saveTalkedTo(toUser);
   var chatId = getChatId(_myId(), _otherId(toUser));
-  await releaseMyPending(toUser);
   var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, type: 'photo', photo: photoData, text: '📷 Photo - 10 coins to view', time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sending', lockedForMale: true, viewCost: PHOTO_VIEW_COST, viewedBy: {}, cost: 0, _tempId: 'tmp_' + Date.now() };
   this._msgs = [].concat(this._msgs || [], [newMsg]);
   saveCachedMsgs(chatId, this._msgs);
-  this.renderMessages(this._msgs);
-  try { var key = await writeAll(toUser, Object.assign({}, newMsg, { status: 'sent' })); newMsg.status = 'sent'; newMsg._key = key; delete newMsg._tempId; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs); return true; } catch (e) { return false; }
+  this.renderMessages(this._msgs, true);
+  try { var key = await writeAll(toUser, Object.assign({}, newMsg, { status: 'sent' })); newMsg.status = 'sent'; newMsg._key = key; delete newMsg._tempId; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs, true); return true; } catch (e) { return false; }
 };
 ChatManager.sendVideo = async function(toUser, videoData) {
   if (!myProfile) return false;
   toUser.id = _otherId(toUser);
   saveTalkedTo(toUser);
   var chatId = getChatId(_myId(), _otherId(toUser));
-  await releaseMyPending(toUser);
   var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, type: 'video', video: videoData, text: '🎬 Video - 20 coins to watch', time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sending', lockedForMale: true, viewCost: VIDEO_VIEW_COST, viewedBy: {}, cost: 0, _tempId: 'tmp_' + Date.now() };
   this._msgs = [].concat(this._msgs || [], [newMsg]);
   saveCachedMsgs(chatId, this._msgs);
-  this.renderMessages(this._msgs);
-  try { var key = await writeAll(toUser, Object.assign({}, newMsg, { status: 'sent' })); newMsg.status = 'sent'; newMsg._key = key; delete newMsg._tempId; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs); return true; } catch (e) { return false; }
+  this.renderMessages(this._msgs, true);
+  try { var key = await writeAll(toUser, Object.assign({}, newMsg, { status: 'sent' })); newMsg.status = 'sent'; newMsg._key = key; delete newMsg._tempId; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs, true); return true; } catch (e) { return false; }
 };
 ChatManager.mediaRecorder = null;
 ChatManager.audioChunks = [];
@@ -1000,8 +1024,8 @@ ChatManager.sendVoiceMessage = async function(toUser, audioData) {
   var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, type: 'voice', audio: audioData, text: '🎤 Voice', time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sending', cost: 0, _tempId: 'voice_' + Date.now() };
   this._msgs = [].concat(this._msgs || [], [newMsg]);
   saveCachedMsgs(chatId, this._msgs);
-  this.renderMessages(this._msgs);
-  try { var key = await writeAll(toUser, Object.assign({}, newMsg, { status: 'sent' })); newMsg.status = 'sent'; newMsg._key = key; delete newMsg._tempId; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs); try { await releaseMyPending(toUser); } catch (e) {} return true; } catch (e) { return false; }
+  this.renderMessages(this._msgs, true);
+  try { var key = await writeAll(toUser, Object.assign({}, newMsg, { status: 'sent' })); newMsg.status = 'sent'; newMsg._key = key; delete newMsg._tempId; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs, true); try { await releaseMyPending(toUser); } catch (e) {} return true; } catch (e) { return false; }
 };
 ChatManager.giftList = [
   { name: 'Rose', coins: 20, icon: '🌹' },
@@ -1028,13 +1052,13 @@ ChatManager.sendGift = async function(gift, toUser, giftPanelId) {
   if (typeof myProfile === 'undefined' || !myProfile) return false;
   saveTalkedTo(toUser);
   var chatId = getChatId(_myId(), _otherId(toUser));
-  var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, text: gift.icon + ' Sent ' + gift.name + ' gift', type: 'text', giftName: gift.name, giftCoins: gift.coins, giftIcon: gift.icon, time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sent' };
+  var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, text: gift.icon + ' Sent ' + gift.name + ' gift', type: 'text', giftName: gift.name, giftCoins: gift.coins, giftIcon: gift.icon, time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sent', _isMyGift: 1 };
   this._msgs = [].concat(this._msgs || [], [newMsg]);
   saveCachedMsgs(chatId, this._msgs);
-  this.renderMessages(this._msgs);
+  this._lastRenderKey = '';
+  this.renderMessages(this._msgs, true);
   try { await writeAll(toUser, newMsg); } catch (e) {}
   if (document.getElementById(giftPanelId)) document.getElementById(giftPanelId).remove();
-  await releaseMyPending(toUser);
   if (typeof showToast !== 'undefined') showToast('🎁 Gift sent - FREE for you');
 };
 function giftClosePanel() { var p = document.getElementById('giftPanelPopup'); if (p) p.remove(); }
@@ -1048,7 +1072,7 @@ window.openChatFromHome = function(id) { return window.openChatById(id); };
 window.openChats = function() { return ChatManager.openInbox(); };
 window.showChats = function() { return ChatManager.openInbox(); };
 window.openInbox = function() { return ChatManager.openInbox(); };
-window.openInboxSafe = function() { if (window.ChatManager && ChatManager.openInbox) ChatManager.openInbox(); else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1046'); };
+window.openInboxSafe = function() { if (window.ChatManager && ChatManager.openInbox) ChatManager.openInbox(); else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1047'); };
 window.toggleFollowInChat = async function() {
   var u = ChatManager.currentChatUser;
   if (!u) return;
@@ -1062,6 +1086,7 @@ window.showPendingBanner = showPendingBanner;
 window.refreshMyEarningsFromFirebase = refreshMyEarningsFromFirebase;
 try { _listenForIncomingCalls(); } catch (e) {}
 try { setTimeout(function() { if (typeof _listenGlobalNotifs === 'function') _listenGlobalNotifs(); }, 1500); } catch (e) {}
+try { setInterval(function() { if (typeof checkMyExpiredPending === 'function') checkMyExpiredPending(); }, 60000); } catch (e) {}
 (function() {
   function closeTopPopups() {
     var closed = false;
