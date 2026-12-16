@@ -14,6 +14,7 @@
 })();
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(aId,bId){ return [String(aId),String(bId)].sort().join('_'); }
+function getChatInputKey(user){ return encodeURIComponent(String((user && (user.id || user.displayId)) || 'user')).replace(/%/g,'_'); }
 function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
 function getAvatarUrl(u){ return (u && (u.avatar || u.photoURL || u.photo)) || 'https://via.placeholder.com/80'; }
 function formatLastSeen(ts){
@@ -127,8 +128,9 @@ async function refreshMyEarningsFromFirebase(){
 let _earningsListenerOn = false;
 function _startEarningsLiveListener(){
   try{
-    if(_earningsListenerOn) return; _earningsListenerOn=true;
-    const db=getDB(); if(!db||!myProfile) return;
+    if(_earningsListenerOn) return;
+    const db=getDB(); if(!db||!myProfile||!myProfile.id) return;
+    _earningsListenerOn=true;
     db.ref('users/'+myProfile.id+'/earnings').on('value', function(s){
       var v = Number(s.val()||0);
       if(myProfile) myProfile.earnings=v;
@@ -156,13 +158,9 @@ function _bumpUnread(chatId, toUser, lastMsg){
 }
 function _clearUnread(chatId){
   try{
-    var db=getDB(); if(!db||!chatId) return;
-    db.ref('chats/'+chatId+'/meta/unread_'+myProfile.id).set(0).catch(()=>{});
-    db.ref('chats/'+chatId+'/messages').once('value').then(function(snap){
-      var updates={};
-      snap.forEach(function(c){ var m=c.val()||{}; if(m.fromId!==myProfile.id && m.status!=='read') updates[c.key+'/status']='read'; });
-      if(Object.keys(updates).length) db.ref('chats/'+chatId+'/messages').update(updates).catch(()=>{});
-    }).catch(()=>{});
+    var db=getDB(); if(!db||!chatId||!myProfile||!myProfile.id) return;
+    // Update only the receiver's counter; avoid downloading the full message history.
+    db.ref('chats/'+chatId+'/meta/unread_'+myProfile.id).set(0).catch(function(){});
   }catch(e){}
 }
 async function pruneOldChats(){
@@ -486,7 +484,8 @@ function incomeTouchEnd(e, key){
 window.incomeTouchStart = incomeTouchStart; window.incomeTouchMove = incomeTouchMove; window.incomeTouchEnd = incomeTouchEnd;
 async function showIncomeHistory(){
   if(document.getElementById('incomePopup')) return;
-  await pruneOldIncome();
+  // Render recent entries immediately; cleanup runs in the background.
+  pruneOldIncome().catch(function(){});
   const db = getDB(); let list=[]; let pendingTotal=0;
   if(db && myProfile && myProfile.id){
     try{ const snap = await db.ref('earnings/'+myProfile.id).once('value'); snap.forEach(c => { const v = c.val() || {}; v._key = c.key; v._node = 'earnings'; list.push(v); }); }catch(e){}
@@ -675,35 +674,39 @@ async function toggleFollowInChat(){
 }
 async function sendFriendRequestInChat(){
   let u=(window.ChatManager && ChatManager.currentChatUser); if(!u) return;
-  if(typeof sendFriendRequest==='function'){ sendFriendRequest(u); return; }
+  if(typeof sendFriendRequest==='function'){ await sendFriendRequest(u); return; }
+  if(typeof showToast==='function') showToast('Friend requests are temporarily unavailable. Reload and try again.');
 }
 function getLastReadTs(chatId){ try{ return Number(localStorage.getItem('patanisha_read_'+chatId)||0); }catch(e){ return 0; } }
 function setLastReadTs(chatId){ try{ localStorage.setItem('patanisha_read_'+chatId, String(Date.now())); }catch(e){} }
 async function loadUnreadCounts(list){
-  var db=getDB(); if(!db||!myProfile||!list) return list;
-  for(var i=0;i<list.length;i++){
-    var u=list[i];
+  var db=getDB();
+  if(!db||!myProfile||!list) return list||[];
+  await Promise.all(list.map(async function(u){
+    if(!u||!u.id) return;
     try{
-      var chatId=getChatId(myProfile.id, u.id);
+      var chatId=getChatId(myProfile.id,u.id);
       var snap=await db.ref('chats/'+chatId+'/meta').once('value');
       var meta=snap.val()||{};
-      var c = meta['unread_'+myProfile.id];
-      if(c!=null){ u.unread=Number(c)||0; }
-      else {
-        var s2=await db.ref('chats/'+chatId+'/messages').once('value');
-        var cnt=0; s2.forEach(function(ch){
+      var count=meta['unread_'+myProfile.id];
+      if(count!=null){
+        u.unread=Number(count)||0;
+      }else{
+        var messages=await db.ref('chats/'+chatId+'/messages').limitToLast(100).once('value');
+        var unread=0;
+        messages.forEach(function(ch){
           var m=ch.val()||{};
-          var fromOther = m.fromId && String(m.fromId)!==String(myProfile.id) && (!myProfile.displayId || String(m.fromId)!==String(myProfile.displayId));
-          var toMe = !m.toId || String(m.toId)===String(myProfile.id) || (myProfile.displayId && String(m.toId)===String(myProfile.displayId));
-          if(fromOther && toMe && m.status!=='read' && m.type!=='call-event') cnt++;
+          var fromOther=m.fromId && String(m.fromId)!==String(myProfile.id) && (!myProfile.displayId || String(m.fromId)!==String(myProfile.displayId));
+          var toMe=!m.toId || String(m.toId)===String(myProfile.id) || (myProfile.displayId && String(m.toId)===String(myProfile.displayId));
+          if(fromOther && toMe && m.status!=='read' && m.type!=='call-event') unread++;
         });
-        u.unread=cnt;
-        db.ref('chats/'+chatId+'/meta/unread_'+myProfile.id).set(cnt).catch(()=>{});
+        u.unread=unread;
+        db.ref('chats/'+chatId+'/meta/unread_'+myProfile.id).set(unread).catch(function(){});
       }
       if(meta.lastMsg) u.lastMsg=meta.lastMsg;
       if(meta.lastTs) u.lastTs=meta.lastTs;
-    }catch(e){ u.unread=u.unread||0; }
-  }
+    }catch(e){ u.unread=Number(u.unread)||0; }
+  }));
   return list;
 }
 let _peerConn=null, _localStream=null, _currentCallId=null, _currentCallType='voice', _isMuted=false, _callListening=false, _callTimer=null, _callSeconds=0;
@@ -881,18 +884,17 @@ function _listenForIncomingCalls(){
   if(_callListening) return;
   _callListening=true;
   try{
-    db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){
-      s.forEach(function(c){ _handleIncomingCall(c); });
-    }).catch(()=>{});
-    db.ref('calls').on('child_added', function(snap){ _handleIncomingCall(snap); });
+    var ringingRef=db.ref('calls').orderByChild('status').equalTo('ringing');
+    // A filtered listener receives existing and newly-added ringing calls only.
+    ringingRef.on('child_added', function(snap){ _handleIncomingCall(snap); });
     if(_incomingPollTimer) clearInterval(_incomingPollTimer);
     _incomingPollTimer = setInterval(function(){
       if(document.getElementById('callScreen')) return;
       if(!myProfile || !myProfile.id) return;
-      db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){
+      ringingRef.once('value').then(function(s){
         s.forEach(function(c){ _handleIncomingCall(c); });
-      }).catch(()=>{});
-    }, 5000);
+      }).catch(function(){});
+    }, 20000);
   }catch(e){ _callListening=false; }
 }
 const ChatManager = {
@@ -1004,11 +1006,11 @@ const ChatManager = {
         + '<button onclick="ChatManager.startVoiceCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Voice call">📞</button>'
         + '<button onclick="ChatManager.startVideoCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Video call">📹</button>'
         + '<button onclick="ChatManager.openGiftPanel(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gift">🎁</button>'
-        + '<button onclick="ChatManager.openGallery(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gallery">🖼️</button>'
-        + '<button onclick="ChatManager.openCamera(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Camera">📷</button>'
-        + '<button onclick="ChatManager.openVideoPicker(ChatManager.currentChatUser.name)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Video">🎬</button>'
+        + '<button onclick="ChatManager.openGallery()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Gallery">🖼️</button>'
+        + '<button onclick="ChatManager.openCamera()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Camera">📷</button>'
+        + '<button onclick="ChatManager.openVideoPicker()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px;line-height:1" title="Video">🎬</button>'
         + '</div>'
-        + '</div></div><input type="file" id="photoCameraInput_'+user.name+'" accept="image/*" capture="environment" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')"><input type="file" id="photoGalleryInput_'+user.name+'" accept="image/*" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0],\''+user.name+'\')"><input type="file" id="videoGalleryInput_'+user.name+'" accept="video/*" style="display:none" onchange="ChatManager.handleVideoSelected(this.files[0],\''+user.name+'\')">';
+        + '</div></div><input type="file" id="photoCameraInput_'+getChatInputKey(user)+'" accept="image/*" capture="environment" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0])"><input type="file" id="photoGalleryInput_'+getChatInputKey(user)+'" accept="image/*" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0])"><input type="file" id="videoGalleryInput_'+getChatInputKey(user)+'" accept="video/*" style="display:none" onchange="ChatManager.handleVideoSelected(this.files[0])">';
     document.body.insertAdjacentHTML('beforeend', html);
     this.enableChatProtection();
     this.startListening();
@@ -1229,9 +1231,9 @@ const ChatManager = {
     if(typeof showToast!=='undefined') showToast(_isMuted?'Muted 🔇':'Unmuted 🎤');
   },
   showCallScreen(user,status){ _showCallUI(user,status,false); },
-  openGallery(userName){ let i=document.getElementById('photoGalleryInput_'+userName); if(i){i.value='';i.click();} },
-  openCamera(userName){ let i=document.getElementById('photoCameraInput_'+userName); if(i){i.value='';i.click();} },
-  openVideoPicker(userName){ let i=document.getElementById('videoGalleryInput_'+userName); if(i){i.value='';i.click();} },
+  openGallery(){ let u=this.currentChatUser; let i=u&&document.getElementById('photoGalleryInput_'+getChatInputKey(u)); if(i){i.value='';i.click();} },
+  openCamera(){ let u=this.currentChatUser; let i=u&&document.getElementById('photoCameraInput_'+getChatInputKey(u)); if(i){i.value='';i.click();} },
+  openVideoPicker(){ let u=this.currentChatUser; let i=u&&document.getElementById('videoGalleryInput_'+getChatInputKey(u)); if(i){i.value='';i.click();} },
   handlePhotoSelected(file,userName){
     if(!file) return;
     if(!file.type.startsWith('image/')){showToast('Please select a photo.');return;}
@@ -1247,38 +1249,118 @@ const ChatManager = {
       };
       img.src=e.target.result;
     };
+    reader.onerror=()=>showToast('Could not read this photo. Please choose another image.');
     reader.readAsDataURL(file);
   },
-  handleVideoSelected(file,userName){
+  async _compressVideoTo5MB(file){
+    const MAX_BYTES=5*1024*1024;
+    if(file.size<=MAX_BYTES) return file;
+    if(typeof MediaRecorder==='undefined' || !HTMLCanvasElement.prototype.captureStream){
+      throw new Error('This browser cannot compress video automatically. Try a smaller video or a supported browser.');
+    }
+    const url=URL.createObjectURL(file);
+    const video=document.createElement('video');
+    video.preload='auto'; video.muted=true; video.playsInline=true; video.src=url;
+    try{
+      await new Promise((resolve,reject)=>{
+        video.onloadedmetadata=resolve;
+        video.onerror=()=>reject(new Error('Could not open this video.'));
+      });
+      const duration=Math.max(1,Number(video.duration)||1);
+      const scale=Math.min(1,1280/Math.max(video.videoWidth||1280,video.videoHeight||720));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(2,Math.round((video.videoWidth||1280)*scale/2)*2);
+      canvas.height=Math.max(2,Math.round((video.videoHeight||720)*scale/2)*2);
+      const ctx=canvas.getContext('2d');
+      if(!ctx) throw new Error('Video compression is unavailable on this device.');
+      const sourceStream=video.captureStream ? video.captureStream() : (video.mozCaptureStream ? video.mozCaptureStream() : null);
+      if(!sourceStream) throw new Error('This browser cannot process the video audio track.');
+      const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+      if(!mime) throw new Error('This browser does not support video compression.');
+      let lastBlob=null;
+      // Re-encode at progressively lower bitrates until the output fits the 5 MB limit.
+      for(const totalRate of [Math.floor(4.4*1024*1024*8/duration),Math.floor(3.2*1024*1024*8/duration),Math.floor(2.2*1024*1024*8/duration)]){
+        video.pause(); video.currentTime=0;
+        await new Promise((resolve,reject)=>{
+          if(video.readyState>=2) resolve();
+          else { video.oncanplay=resolve; video.onerror=()=>reject(new Error('Could not decode this video.')); }
+        });
+        const canvasStream=canvas.captureStream(24);
+        sourceStream.getAudioTracks().forEach(t=>canvasStream.addTrack(t));
+        const audioRate= Math.min(64000, Math.max(24000, Math.floor(totalRate*0.18)));
+        const videoRate=Math.max(70000,totalRate-audioRate);
+        const recorder=new MediaRecorder(canvasStream,{mimeType:mime,videoBitsPerSecond:videoRate,audioBitsPerSecond:audioRate});
+        const chunks=[];
+        const result=await new Promise((resolve,reject)=>{
+          recorder.ondataavailable=e=>{if(e.data&&e.data.size) chunks.push(e.data);};
+          recorder.onerror=()=>reject(new Error('Video compression failed.'));
+          recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));
+          let raf=0, stopped=false;
+          const draw=()=>{
+            if(stopped) return;
+            try{ if(video.readyState>=2) ctx.drawImage(video,0,0,canvas.width,canvas.height); }catch(e){}
+            if(!video.ended) raf=requestAnimationFrame(draw);
+          };
+          video.onended=()=>{ stopped=true; cancelAnimationFrame(raf); if(recorder.state!=='inactive') recorder.stop(); };
+          recorder.start(1000);
+          draw();
+          video.play().catch(()=>reject(new Error('Video playback is required to compress this file.')));
+        });
+        canvasStream.getTracks().forEach(t=>t.stop());
+        lastBlob=result;
+        if(result.size<=MAX_BYTES) return result;
+      }
+      if(!lastBlob || lastBlob.size>MAX_BYTES) throw new Error('This video is too long or detailed to fit within 5 MB. Please choose a shorter clip.');
+      return lastBlob;
+    } finally {
+      video.pause(); video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url);
+    }
+  },
+  async handleVideoSelected(file,userName){
     if(!file) return;
     if(!file.type.startsWith('video/')){ showToast('Please select a video.'); return; }
-    if(file.size > 5*1024*1024){ showToast('❌ Video too big - max 5MB (record a shorter video, max ~15 sec)'); return; }
-    let reader=new FileReader();
-    reader.onload=(e)=>{ this.sendVideo(this.currentChatUser, e.target.result); };
-    reader.readAsDataURL(file);
+    try{
+      showToast(file.size>5*1024*1024?'Compressing video to 5 MB...':'Preparing video...');
+      const readyFile=await this._compressVideoTo5MB(file);
+      const reader=new FileReader();
+      reader.onload=(e)=>{ this.sendVideo(this.currentChatUser, e.target.result); };
+      reader.onerror=()=>showToast('Could not read this video. Please choose another video.');
+      reader.readAsDataURL(readyFile);
+    }catch(err){ showToast('❌ '+(err&&err.message?err.message:'Could not compress this video.')); }
   },
   async sendPhoto(toUser, photoData){
-    if(!myProfile) return false;
+    if(!myProfile || !toUser || !toUser.id || !photoData) return false;
+    let db=getDB(); if(!db){ showToast('Firebase not loaded - reload page'); return false; }
     saveTalkedTo(toUser);
-    let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
+    let chatId=getChatId(myProfile.id, toUser.id);
     releaseMyPending(toUser).catch(()=>{});
     let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'photo',photo:photoData,text:'📷 Photo - 20 coins to view',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',lockedForMale:true,viewCost:PHOTO_VIEW_COST,viewedBy:{}};
     this._msgs=[...(this._msgs||[]), newMsg]; saveCachedMsgs(chatId,this._msgs); this.renderMessages(this._msgs);
     _bumpUnread(chatId, toUser, '📷 Photo - 20 coins to view');
-    var ref=db.ref('chats/'+chatId+'/messages').push(newMsg);
-    if(ref && ref.key){ newMsg._key=ref.key; }
-    return true;
+    try{
+      var ref=db.ref('chats/'+chatId+'/messages').push();
+      newMsg._key=ref.key;
+      await ref.set(newMsg);
+      saveCachedMsgs(chatId,this._msgs);
+      return true;
+    }catch(e){
+      showToast('Photo failed to send. Please try again.');
+      return false;
+    }
   },
   async sendVideo(toUser, videoData){
-    if(!myProfile) return false;
+    if(!myProfile || !toUser || !toUser.id || !videoData) return false;
     saveTalkedTo(toUser);
-    let db=getDB(); let chatId=getChatId(myProfile.id, toUser.id);
+    let db=getDB(); if(!db){ showToast('Firebase not loaded - reload page'); return false; }
+    let chatId=getChatId(myProfile.id, toUser.id);
     releaseMyPending(toUser).catch(()=>{});
     let newMsg={fromId:myProfile.id,from:myProfile.name,toId:toUser.id,to:toUser.name,type:'video',video:videoData,text:'🎬 Video - 30 coins to watch',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sending',lockedForMale:true,viewCost:VIDEO_VIEW_COST,viewedBy:{},_tempId:'tmp_'+Date.now()+'_'+Math.random().toString(36).slice(2)};
     this._msgs=[...(this._msgs||[]), newMsg]; this.renderMessages(this._msgs);
     try{
-      var ref2=db.ref('chats/'+chatId+'/messages').push(newMsg);
-      newMsg.status='sent'; newMsg._key=ref2.key; delete newMsg._tempId;
+      var ref2=db.ref('chats/'+chatId+'/messages').push();
+      newMsg._key=ref2.key;
+      await ref2.set(newMsg);
+      newMsg.status='sent'; delete newMsg._tempId;
       saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs);
       _bumpUnread(chatId, toUser, '🎬 Video - 30 coins to watch');
     }catch(e){
@@ -1300,9 +1382,9 @@ const ChatManager = {
       let old=document.getElementById('voiceRecBar'); if(old) old.remove();
       let bar=document.createElement('div'); bar.id='voiceRecBar';
       bar.style.cssText='position:fixed;bottom:110px;left:12px;right:12px;background:#D32F2F;color:#fff;padding:14px;border-radius:16px;z-index:999999;display:flex;align-items:center;gap:10px;justify-content:space-between';
-      bar.innerHTML='<span>🔴 <b>Recording...</b> <span id="voiceRecTime">0:00</span></span><button onclick="ChatManager.stopVoiceMessage()" style="background:#fff;color:#000;border:none;padding:10px 16px;border-radius:20px;font-weight:800;cursor:pointer">✅ Send</button><button onclick="ChatManager.cancelVoiceMessage()" style="background:#333;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:700;cursor:pointer">✕ Cancel</button>';
+      bar.innerHTML='<span>🔴 <b>Recording (max 60 min)...</b> <span id="voiceRecTime">0:00</span></span><button onclick="ChatManager.stopVoiceMessage()" style="background:#fff;color:#000;border:none;padding:10px 16px;border-radius:20px;font-weight:800;cursor:pointer">✅ Send</button><button onclick="ChatManager.cancelVoiceMessage()" style="background:#333;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:700;cursor:pointer">✕ Cancel</button>';
       document.body.appendChild(bar);
-      let sec=0; this._recTimer=setInterval(()=>{ sec++; let el=document.getElementById('voiceRecTime'); if(el) el.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); if(sec>=60) this.stopVoiceMessage(); },1000);
+      let sec=0; this._recTimer=setInterval(()=>{ sec++; let el=document.getElementById('voiceRecTime'); if(el) el.textContent=(sec>=3600?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0'):Math.floor(sec/60))+':'+String(sec%60).padStart(2,'0'); if(sec>=3600) this.stopVoiceMessage(); },1000);
     }).catch(()=>showToast('Microphone permission required'));
     return true;
   },
@@ -1383,7 +1465,6 @@ window.refreshMyEarningsFromFirebase = refreshMyEarningsFromFirebase;
 setTimeout(function(){ _callListening=false; try{ _listenForIncomingCalls(); }catch(e){} }, 1500);
 setTimeout(function(){ if(!_callListening){ try{ _listenForIncomingCalls(); }catch(e){} } }, 5000);
 try{ setTimeout(function(){ if(typeof checkMissedCalls==='function') checkMissedCalls(); }, 2000); }catch(e){}
-try{ setTimeout(function(){ if(typeof pruneOldIncome==='function') pruneOldIncome(); }, 3000); }catch(e){}
 try{ setTimeout(function(){ if(typeof _listenGlobalNotifs==='function') _listenGlobalNotifs(); }, 1500); }catch(e){}
 try{ setInterval(function(){ if(typeof checkMyExpiredPending==='function') checkMyExpiredPending(); }, 60000); }catch(e){}
 (function(){
