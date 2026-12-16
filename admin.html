@@ -2,187 +2,608 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Patanisha - Female</title>
-<link rel="icon" href="logo-192.png" sizes="192x192">
-<link rel="apple-touch-icon" href="logo-180.png">
-<meta name="theme-color" content="#FFA4C7">
-<link rel="manifest" href="/manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin - Patanisha</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-tap-highlight-color:transparent}
-body{background:#f5f5f5;padding-bottom:88px;overflow-x:hidden}
-.wrapper{max-width:1200px;margin:0 auto}
-.banner{background:linear-gradient(135deg,#FFD700,#FFA500);margin:10px;padding:12px 14px;border-radius:15px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.banner-text{flex:1;min-width:0}
-.banner-text b{font-size:14px;display:block;margin-bottom:5px;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.banner-text span{font-size:12px;color:#333}
-.banner img{width:50px;height:50px;border-radius:50%;object-fit:cover;border:2px solid #fff;flex-shrink:0}
-.topbar{background:#FFA4C7;padding:12px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:100}
-.topbar img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;cursor:pointer}
-.topbar .me{flex:1;min-width:0}
-.topbar .me b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.topbar .me span{font-size:12px;color:#333}
-.coin-pill{background:#fff;padding:8px 12px;border-radius:20px;font-weight:800;font-size:13px;white-space:nowrap}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:4px;padding:8px 6px}
-.tabs button{border:none;background:#fff;padding:9px 2px;border-radius:20px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:1;display:flex;align-items:center;gap:2px;justify-content:center;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.tabs button.active{background:#FF8C00;color:#fff}
-.search-btn{background:#FF8C00!important;color:#fff!important;padding:9px 8px!important;font-size:12px!important}
-.card{background:#fff;margin:10px;border-radius:15px;padding:12px;display:flex;gap:12px;align-items:center;box-shadow:0 2px 5px rgba(0,0,0,.05);cursor:pointer}
-.card img{width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700;flex-shrink:0}
-.avatar-wrap{position:relative;flex-shrink:0}
-.dot-blue{width:12px;height:12px;background:#2196F3;border-radius:50%;position:absolute;bottom:4px;right:4px;border:2px solid #fff}
-.dot-grey{width:12px;height:12px;background:#ccc;border-radius:50%;position:absolute;bottom:4px;right:4px;border:2px solid #fff}
-.card .info{flex:1;min-width:0}
-.card .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card .info span{font-size:12px;color:#888}
-.card .actions{display:flex;gap:6px;flex-shrink:0}
-.btn{border:none;padding:10px 14px;border-radius:20px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.btn-orange{background:#FF8C00;color:#fff}
-.btn-pink{background:#FFA4C7;color:#000}
-.btn-green{background:#25D366;color:#fff}
-.btn-grey{background:#eee;color:#000}
-.section{background:#fff;margin:10px;border-radius:15px;padding:16px}
-.section h3{margin-bottom:10px}
-.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f0f0f0;font-size:14px;align-items:center;gap:10px}
-.row b{color:#000;white-space:nowrap}
-input,select{width:100%;padding:13px 14px;border:1px solid #ddd;border-radius:14px;font-size:15px;outline:none;margin-top:6px}
-label{display:block;margin-top:12px;font-weight:700;font-size:14px}
-.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #eee;z-index:100;padding:6px 0 8px}
-.bottom-nav button{flex:1;border:none;background:none;padding:6px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0}
-.bottom-nav .bn-icon{font-size:22px;line-height:1;display:block}
-.bottom-nav .bn-label{font-size:12px;line-height:1;white-space:nowrap}
-.bottom-nav button.active{color:#FF8C00;font-weight:800}
-.notice{background:#FFF3CD;padding:12px;border-radius:12px;font-size:13px;margin:10px}
-.hidden{display:none!important}
-.photo-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
-.photo-slot{aspect-ratio:1;border:2px dashed #ddd;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;position:relative;background:#fafafa}
-.photo-slot img{width:100%;height:100%;object-fit:cover;display:none}
-.photo-slot span{font-size:26px;color:#aaa}
-.profile-tabs{display:flex;gap:8px;margin-bottom:14px}
-.profile-tabs button{flex:1;border:none;padding:11px;border-radius:20px;font-weight:800;cursor:pointer;background:#eee}
-.profile-tabs button.active{background:#FF8C00;color:#fff}
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+body{background:#f4f4f6;padding:12px;color:#222}
+.wrap{max-width:1200px;margin:0 auto}
+.top{background:#111;color:#fff;padding:16px 18px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top h1{font-size:20px}.top p{font-size:12px;color:#bbb}
+.card{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+h3{font-size:16px;margin-bottom:10px}
+input,select{padding:10px 12px;border:1px solid #ddd;border-radius:10px;font-size:14px;width:100%}
+.btn{border:none;padding:8px 14px;border-radius:9px;font-weight:700;cursor:pointer;font-size:12px}
+.btn-o{background:#FF8C00;color:#fff}.btn-g{background:#00C853;color:#fff}.btn-r{background:#FF5252;color:#fff}.btn-b{background:#2196F3;color:#fff}.btn-p{background:#9C27B0;color:#fff}.btn-gr{background:#eee;color:#333}.btn-y{background:#FFD600;color:#000}
+.alert{padding:10px;border-radius:8px;margin:10px 0;display:none;font-size:13px}.alert.success{background:#C8E6C9;color:#2E7D32}.alert.error{background:#FFCDD2;color:#B71C1C}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media(min-width:800px){.stats{grid-template-columns:repeat(5,1fr)}}
+.stat{background:#FFF7E6;border-radius:12px;padding:12px;text-align:center;cursor:pointer}.stat b{font-size:22px;color:#FF8C00;display:block}.stat span{font-size:12px;color:#666}.stat small{display:block;font-size:11px;color:#888;margin-top:4px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.toolbar input{flex:2;min-width:180px}.toolbar select{flex:1;min-width:140px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.tab{padding:8px 14px;background:#eee;border:none;border-radius:20px;font-weight:700;cursor:pointer;font-size:12px}.tab.active{background:#FFD600}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padding:8px 6px;border-bottom:2px solid #eee;color:#666;font-size:11px;text-transform:uppercase;background:#fff}td{padding:8px 6px;border-bottom:1px solid #f0f0f0;vertical-align:middle}tr:hover td{background:#FFFBEB}
+.ava{width:36px;height:36px;border-radius:50%;object-fit:cover}.pill{padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700}.pill-ok{background:#D4EDDA;color:#155724}.pill-pen{background:#FFF3CD;color:#856404}.pill-ban{background:#FFCDD2;color:#B71C1C}
+.pager{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap;font-size:13px}
+.mini{font-size:11px;color:#888}
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;overflow-y:auto;padding:10px}.dbox{background:#fff;border-radius:16px;max-width:640px;margin:20px auto;padding:18px}
+.drow{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f0f0f0;font-size:14px;gap:10px}.drow b{text-align:right}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;cursor:pointer}
+.tx{border:1px solid #eee;border-radius:12px;padding:10px;margin:8px 0;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.tx b{font-size:13px}.tx small{color:#888}
+.empty{border:2px dashed #eee;border-radius:12px;padding:24px;text-align:center;color:#888;font-size:13px}
+.chat-bubble{padding:8px 12px;border-radius:14px;margin:6px 0;max-width:85%;word-break:break-word;font-size:14px}
+.chat-admin{background:#DCF8C6;margin-left:auto;text-align:right}
+.chat-user{background:#fff;border:1px solid #eee;margin-right:auto}
 </style>
 </head>
 <body>
-<div class="wrapper">
-<div class="topbar">
-<img id="meAvatar" src="logo-192.png" onclick="showPage('profile')">
-<div class="me"><b id="meName">Hi, Lady 👋</b><span>Ladies: FREE • You earn coins</span></div>
-<div class="coin-pill">🪙 <span id="meCoins">0</span></div>
-<button class="btn btn-orange" onclick="openInboxSafe()">💬</button>
-</div>
-<div class="banner"><div class="banner-text"><b>🔥 Chat with boys — FREE for ladies</b><span>Chat • Photo • Voice • Calls • Gifts — All FREE. You earn!</span></div><img src="logo-192.png"></div>
-<div id="homeTabsWrap">
-<div class="tabs">
-<button class="active" onclick="filterFemaleTab('recommend',this)">Recommend</button>
-<button onclick="filterFemaleTab('nearby',this)">📍 Nearby</button>
-<button onclick="filterFemaleTab('online',this)">● Online</button>
-<button class="search-btn" onclick="openFemaleSearch()">🔍 Search</button>
-</div>
-<div id="femaleSearchBar" style="display:none;padding:0 10px 10px"><div style="display:flex;gap:8px;background:#fff;padding:8px;border-radius:25px"><input id="femaleSearchInput" placeholder="Search by ID e.g. PT585065" style="flex:1;margin:0;border:none;background:transparent;outline:none"><button class="btn btn-orange" onclick="searchBoyById()">Search</button><button class="btn btn-grey" onclick="closeFemaleSearch()">✕</button></div></div>
-</div>
-<div id="page-home"><div class="notice">💡 <b>How you earn:</b> Boys pay to chat you. You get coins. <b>1000 coins = KES 30.</b> Withdraw min 5000 coins. Fee: KES 100 = KES 5.<br>💬 Reply = <b>+10 coins</b> • 🎁 Gift = <b>+full gift value instantly</b> (e.g. Heart = +100) • Reply after gift = +10 more.</div><div id="boysList"></div><div id="noBoys" class="section hidden" style="text-align:center;color:#888">No boys yet. Pull to refresh.<br><br><button class="btn btn-orange" onclick="location.reload()">↻ Reload</button></div></div>
-<div id="page-income" class="hidden"><div class="section"><h3>💰 My Earnings</h3><div class="row"><span>Balance</span><b>🪙 <span id="incomeBalance">0</span> coins</b></div><div class="row"><span>🎁 Bonus Income</span><b id="incomeBonus">0 coins</b></div><div class="row"><span>Value (1000 = KES 30)</span><b id="incomeValue">KES 0.00</b></div><div class="row"><span>After 5% fee if you withdraw all</span><b id="incomeNet">KES 0.00</b></div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-orange" style="flex:1" onclick="openWithdraw()">🏧 Withdraw</button><button class="btn btn-grey" style="flex:1" onclick="loadFemaleEarnings()">↻ Refresh</button></div><p style="font-size:12px;color:#888;margin-top:10px">1000 Coins = KES 30. Fee: KES 100 = KES 5. Min 5000 Coins.</p></div><div class="section"><h3>History</h3><div id="incomeList"><p style="color:#888;font-size:13px">No earnings yet.</p></div></div></div>
-<div id="page-profile" class="hidden">
-<div class="section"><h3>👤 My Profile</h3><div class="profile-tabs"><button id="tabViewProfile" class="active" onclick="switchProfileTab('view')">👀 View My Profile</button><button id="tabEditProfile" onclick="switchProfileTab('edit')">✏️ Edit Profile</button></div>
-<div id="profileViewTab"><div style="text-align:center"><img id="profileAvatarView" src="logo-192.png" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid #FFD700"></div><h2 id="profileViewName" style="text-align:center;margin-top:8px">Lady</h2><p id="profileViewMeta" style="text-align:center;color:#888;font-size:14px"></p><p id="profileViewBio" style="text-align:center;color:#333;margin:10px 0"></p><div id="profileViewHobbiesWrap" style="display:none;text-align:center;margin:6px 0 10px"><div style="font-size:12px;color:#888">🎯 My Hobbies</div><div id="profileViewHobbies" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px"></div></div><div id="profileViewPhotos" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div><div style="display:flex;gap:8px"><button class="btn btn-orange" style="flex:1" onclick="switchProfileTab('edit')">✏️ Edit / Change Photos</button></div></div>
-<div id="profileEditTab" class="hidden"><div style="text-align:center"><img id="profileAvatar" src="logo-192.png" style="width:100px;height:100px;border-radius:50%;object-fit:cover;border:3px solid #FFD700"></div><label>📸 My Photos — tap + to change (boys see these)</label><div class="photo-grid"><label class="photo-slot"><input type="file" accept="image/*" hidden onchange="handleFemalePhoto(this.files[0],0)"><img id="fPhoto0"><span id="fPhotoTxt0">+</span></label><label class="photo-slot"><input type="file" accept="image/*" hidden onchange="handleFemalePhoto(this.files[0],1)"><img id="fPhoto1"><span id="fPhotoTxt1">+</span></label><label class="photo-slot"><input type="file" accept="image/*" hidden onchange="handleFemalePhoto(this.files[0],2)"><img id="fPhoto2"><span id="fPhotoTxt2">+</span></label><label class="photo-slot"><input type="file" accept="image/*" hidden onchange="handleFemalePhoto(this.files[0],3)"><img id="fPhoto3"><span id="fPhotoTxt3">+</span></label></div><p id="fPhotoHint" style="font-size:12px;color:#888;margin-top:6px">Add at least 3 photos. Tap a photo slot to replace it.</p><div style="display:flex;justify-content:space-around;text-align:center;margin:16px 0;padding:12px 0;border-top:1px solid #f0f0f0;border-bottom:1px solid #f0f0f0"><div onclick="openSocialList('friends')" style="cursor:pointer"><b id="meFriends" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Friends</div></div><div onclick="openSocialList('following')" style="cursor:pointer"><b id="meFollowing" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Following</div></div><div onclick="openSocialList('followers')" style="cursor:pointer"><b id="meFollowers" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Followers</div></div><div onclick="openSocialList('visitors')" style="cursor:pointer"><b id="meVisitors" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Visitors</div></div></div><div style="text-align:center;margin-bottom:12px"><button class="btn btn-orange" onclick="openSocialList('requests')">🤝 Friend Requests</button></div><div class="row" onclick="copyMyId()" style="cursor:pointer"><span>My ID</span><b id="profileID">- 📋 Copy</b></div><label>Full Name</label><input id="editName"><label>City / Estate</label><input id="editCity" placeholder="e.g. Ruiru"><label>Age</label><input id="editAge" type="number" placeholder="18+"><label>About Me</label><input id="editBio" placeholder="Tell boys about you..."><label>Receiving M-Pesa Number</label><input id="editMpesa" type="tel" placeholder="07XXXXXXXX"><label>Withdrawal PIN (4-6 digits)</label><input id="editPin" type="password" inputmode="numeric" placeholder="Set your PIN"><div class="row"><span>Receiving Account</span><b id="profileMpesa">Not set</b></div><div class="row"><span>Coins</span><b id="profileCoins">0</b></div><div class="row"><span>Value</span><b id="profileValue">KES 0.00</b></div><button class="btn btn-orange" style="width:100%;margin-top:14px" onclick="saveProfile()">💾 Save Profile</button><button class="btn btn-grey" style="width:100%;margin-top:8px" onclick="openWithdraw()">🏧 Request Withdrawal</button></div></div>
-<div class="section"><h3>💬 Messages from Admin</h3><div id="adminInboxFemale" style="max-height:180px;overflow-y:auto"><p style="font-size:12px;color:#888">No messages from Admin</p></div><button class="btn btn-orange" style="width:100%;margin-top:10px" onclick="openAdminChatFemale()">💬 Contact Admin</button></div>
-<div class="section"><h3>⚙️ Settings</h3><div style="display:flex;gap:8px"><button class="btn btn-grey" style="flex:1" onclick="window.location='about.html#terms'">📄 Terms</button><button class="btn btn-grey" style="flex:1" onclick="window.location='about.html#privacy'">🔒 Privacy</button></div><button class="btn btn-grey" style="width:100%;margin-top:10px" onclick="openAdminChatFemale()">💬 Contact Admin</button><div id="profileDownloadBox" style="background:linear-gradient(135deg,#FF8C00,#FF5252);border-radius:16px;padding:14px;margin-top:12px;display:flex;gap:12px;align-items:center"><img src="logo-192.png" style="width:48px;height:48px;border-radius:12px;object-fit:cover;background:#fff;flex-shrink:0"><div style="flex:1;min-width:0;text-align:left"><b id="profileDownloadTitle" style="color:#fff;font-size:15px;display:block">Download Patanisha App 📲</b><span id="profileDownloadSub" style="color:#fff;font-size:12px;opacity:.9">Faster • Full screen • No browser bar</span></div><button id="profileDownloadBtn" onclick="openInstallFromProfile()" style="background:#fff;color:#000;border:none;padding:11px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap;flex-shrink:0">⬇️ Download</button></div><button class="btn" style="width:100%;margin-top:12px;background:#D32F2F;color:#fff" onclick="logout()">🚪 Log Out</button></div>
-<div id="referralBox" style="background:#000;padding:16px;border-radius:16px;color:#fff;margin:0 10px 10px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">🎁 Invite & Earn</b><span id="myReferralEarned" style="font-size:12px;color:#F59E0B;font-weight:700">0 coins earned</span></div><p style="font-size:12px;color:#888;margin:6px 0 12px">Male joins with your code + first purchase = <b style="color:#fff">YOU get +100 coins</b> • <span id="myReferralCount">0 joined</span></p><div style="font-size:13px;color:#888;margin-bottom:6px">Your Code</div><div id="myReferralCode" onclick="copyReferralCode()" style="background:#111;border:1px solid #333;padding:12px;border-radius:10px;font-size:18px;font-weight:800;letter-spacing:1px;cursor:pointer">PT...</div><div style="font-size:13px;color:#888;margin:12px 0 6px">Your Link</div><div id="myReferralLink" onclick="copyReferralLink()" style="background:#111;border:1px solid #333;padding:12px;border-radius:10px;font-size:13px;word-break:break-all;cursor:pointer">...</div><div style="display:flex;gap:10px;margin-top:14px"><button onclick="copyReferralLink()" style="flex:1;background:#25D366;color:#fff;border:none;padding:13px;border-radius:12px;font-weight:800;cursor:pointer">📋 Copy</button><button onclick="shareReferralLink()" style="flex:1;background:#F59E0B;color:#000;border:none;padding:13px;border-radius:12px;font-weight:800;cursor:pointer">🔗 Share</button></div></div>
+<div class="wrap">
+<div class="top"><div><h1>🔧 Patanisha Admin</h1><p id="topMeta">Loading...</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-y" onclick="downloadFemale()">⬇ Download Female (ID, Name, Coins)</button><button class="btn btn-o" onclick="refreshAll(true)">↻ Refresh</button></div></div>
+<div id="alert" class="alert"></div>
+<div class="card"><h3>📊 Statistics — tap a card to open users at the end</h3><div class="stats">
+<div class="stat" onclick="setFilter('all')"><b id="totalUsers">—</b><span>Total Users</span><small id="userBreakdown"></small></div>
+<div class="stat" style="background:#FCE4EC" onclick="setFilter('female')"><b id="totalFemale">—</b><span>👩 Female</span><small id="femaleBreakdown"></small></div>
+<div class="stat" style="background:#E3F2FD" onclick="setFilter('male')"><b id="totalMale">—</b><span>👨 Male</span><small id="maleBreakdown"></small></div>
+<div class="stat" onclick="setFilter('banned')"><b id="bannedUsers">0</b><span>Suspended</span><small>Tap → Suspended</small></div>
+<div class="stat" onclick="setFilter('online')"><b id="onlineUsers">—</b><span>● Online</span><small>Tap → Online</small></div>
+</div></div>
+<div class="card" id="sendTextBox"><h3>✉️ Send Text to ANY User — by ID</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="sendTextUserId" placeholder="User ID * e.g. PT745536" style="flex:1"><input id="sendTextMsg" placeholder="Type message to user..." style="flex:2"><button class="btn btn-b" onclick="sendTextToUser()">📤 Send Text</button></div><p class="mini">User sees it in Me → Messages from Admin / Contact Admin. Same node adminMessages/{userId}.</p></div>
+<div class="card" id="verifyBox"><h3>📸 Female Verification / Register</h3><div class="tabs"><button class="tab active" onclick="switchVerifyTab('pending',this)">Pending</button><button class="tab" onclick="switchVerifyTab('approved',this)">Approved</button><button class="tab" onclick="switchVerifyTab('rejected',this)">Rejected</button><button class="tab" onclick="switchVerifyTab('all',this)">All</button></div><div id="verifyList"><p class="mini">Loading...</p></div></div>
+<div class="card" id="depositBox"><h3>💳 Deposits — <button class="btn btn-b" onclick="loadDeposits(true)">Load</button> <button class="btn btn-r" onclick="deleteAllTx('deposits')">🗑 Delete All Deposits</button></h3><input placeholder="🔍 Search Name / ID / M-Pesa" onkeyup="document.getElementById('depositSearch').value=this.value;renderDeposits()"><input type="hidden" id="depositSearch"><div class="tabs"><button class="tab" onclick="switchDepositTab('pending',this)">Pending</button><button class="tab" onclick="switchDepositTab('approved',this)">Approved</button><button class="tab" onclick="switchDepositTab('rejected',this)">Rejected</button><button class="tab active" onclick="switchDepositTab('all',this)">All</button></div><div id="depositList"><p class="mini">Loading...</p></div><p class="mini">Total Income (Approved): <b id="totalIncome">—</b></p></div>
+<div class="card" id="referralBox"><h3>🎁 Referrals — <button class="btn btn-b" onclick="loadReferralStats(true)">Load</button> <button class="btn btn-r" onclick="deleteAllReferrals()">🗑 Delete All Referrals</button></h3><div class="tabs"><button class="tab active" onclick="switchRefTab('all',this)">All</button><button class="tab" onclick="switchRefTab('paid',this)">Paid</button><button class="tab" onclick="switchRefTab('unpaid',this)">Unpaid</button><button class="tab" onclick="switchRefTab('leaders',this)">Leaders</button></div><div id="referralList"><p class="mini">Loading...</p></div><p class="mini">Total: <b id="totalReferrals">—</b> • Bonus: <b id="totalBonusPaid">—</b></p></div>
+<div class="card" id="withdrawBox"><h3>💰 Withdrawals — <button class="btn btn-b" onclick="loadWithdrawalsFirebase(true)">Load</button> <button class="btn btn-r" onclick="deleteAllTx('withdrawals')">🗑 Delete All Withdrawals</button></h3><div id="withdrawList"><p class="mini">Loading...</p></div><p class="mini">Pending: <b id="pendingWithdrawalsCount">—</b></p></div>
+<div class="card" id="adminInboxBox"><h3>💬 Messages from Users — WhatsApp Style — <button class="btn btn-b" onclick="loadAdminInbox()">Load</button></h3><div id="adminInboxList"><p class="mini">Tap Load → tap a user → full chat opens. You can send + Delete for Everyone per message.</p></div></div>
+<div class="card"><h3>💎 Credit Male Accounts — ID Only</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="creditMaleId" placeholder="ID * - e.g. 12345" style="flex:2"><input id="creditMaleCoins" placeholder="Coins * e.g. 500" type="number" style="flex:1"><input id="creditMaleName" placeholder="Name (optional)" style="flex:1"><button class="btn btn-p" onclick="sendCoinsToMale()">📤 Send</button></div><p class="mini">Enter ID + Coins only. Name is optional - we find the user by ID.</p></div>
+<div class="card" id="anchorBox"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h3>👥 Anchor data — <span id="listCount">Hidden</span></h3><p class="mini">Female = Income • Male = Coins • Tap a tab to show users, tap ✕ Exit to hide them.</p></div><button class="btn btn-r" id="exitAnchorBtn" onclick="exitAnchors()" style="display:none">✕ Exit</button></div>
+<div class="toolbar"><input id="anchorSearch" placeholder="🔍 Search Name / ID / Email" onkeyup="onSearch()"><select id="sortSel" onchange="renderAnchors()"><option value="coinsDesc">Sort: Coins High → Low</option><option value="coinsAsc">Sort: Coins Low → High</option><option value="name">Sort: Name A-Z</option><option value="newest">Sort: Newest</option></select><button class="btn btn-b" onclick="downloadCurrent()">⬇ Download Current List</button></div>
+<div class="tabs" id="anchorTabs"></div>
+<div id="anchorWrap"><div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.<br>Nothing is shown until you tap — so the page stays clean and fast with 1000 users.</div></div>
+<div class="pager" id="anchorPager" style="display:none"><button class="btn btn-gr" onclick="changePage(-1)">← Prev</button><span id="pageInfo"></span><button class="btn btn-gr" onclick="changePage(1)">Next →</button></div>
 </div>
 </div>
-<div class="bottom-nav"><button class="active" onclick="showPage('home',this)"><span class="bn-icon">🏠</span><span class="bn-label">Home</span></button><button onclick="openInboxSafe()"><span class="bn-icon">💬</span><span class="bn-label">Chats</span></button><button onclick="showPage('income',this)"><span class="bn-icon">💰</span><span class="bn-label">Earnings</span></button><button onclick="showPage('profile',this)"><span class="bn-icon">👤</span><span class="bn-label">Profile</span></button></div>
-<div id="boyProfilePopup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;background:#fff;border-radius:25px 25px 0 0;padding:20px;max-height:92vh;overflow-y:auto"><div style="display:flex;justify-content:space-between;align-items:center"><b id="boyProfileName" style="font-size:20px">Boy</b><button onclick="closeBoyProfile()" style="border:none;background:none;font-size:30px;cursor:pointer">×</button></div><div style="text-align:center;margin:14px 0"><img id="boyProfileAvatar" src="logo-192.png" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid #FFD700"></div><p id="boyProfileCity" style="text-align:center;color:#888;font-size:14px"></p><p id="boyProfileBio" style="text-align:center;color:#333;margin:10px 0"></p><div id="boyProfileHobbiesWrap" style="display:none;text-align:center;margin:6px 0 10px"><div style="font-size:12px;color:#888">🎯 Hobbies</div><div id="boyProfileHobbies" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px"></div></div><div style="display:flex;gap:8px;margin:14px 0"><button id="boyFollowBtn" onclick="localToggleFollowFemale()" style="flex:1;background:#2196F3;color:#fff;border:none;padding:13px;border-radius:25px;font-weight:800;font-size:16px;cursor:pointer">+ Follow</button><button onclick="sendFriendRequestFromBoyProfile()" style="background:#333;color:#fff;border:none;padding:13px 16px;border-radius:25px;font-weight:700;cursor:pointer">🤝 Friend</button></div><div style="display:flex;justify-content:space-around;text-align:center;margin-bottom:10px"><div><b id="boyCountFollowers" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Followers</div></div><div><b id="boyCountFollowing" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Following</div></div><div><b id="boyCountFriends" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Friends</div></div><div><b id="boyCountVisitors" style="font-size:18px">0</b><div style="font-size:11px;color:#888">Visitors</div></div></div><div style="display:flex;gap:8px"><button class="btn btn-orange" style="flex:1" onclick="chatFromBoyProfile()">💬 Chat</button><button class="btn btn-grey" style="flex:1" onclick="closeBoyProfile()">Close</button></div></div></div>
-<div id="withdrawPopup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;background:#fff;border-radius:25px 25px 0 0;padding:20px;max-height:92vh;overflow-y:auto"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:22px">Request Withdrawal</b><button onclick="closeWithdraw()" style="border:none;background:none;font-size:30px;cursor:pointer">×</button></div><label>Receiving M-Pesa Number</label><input id="withdrawPhone" type="tel" placeholder="07XXXXXXXX"><label>Coins to Withdraw</label><input id="withdrawCoins" type="number" min="5000" placeholder="Min 5000 coins" oninput="updateWithdrawPreview()"><div id="withdrawPreview" style="margin:10px 0;color:#666;font-size:14px">Min 5000 Coins = KES 150 - Fee KES 7.50 = You get KES 142.50</div><label>Withdrawal PIN</label><input id="withdrawPin" type="password" inputmode="numeric" placeholder="Enter 4-6 digit PIN"><p style="margin:10px 0;color:#888;font-size:13px">1000 Coins = KES 30. Fee: KES 100 = KES 5. Min 5000 Coins.</p><button onclick="submitWithdraw()" style="width:100%;padding:16px;border:none;border-radius:16px;background:#C86BFF;color:#fff;font-size:18px;font-weight:700;cursor:pointer">Submit Request</button></div></div>
-<div id="adminChatPopupFemale" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;background:#fff;border-radius:25px 25px 0 0;padding:20px;max-height:92vh;overflow-y:auto"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:22px">Contact Admin</b><button onclick="closeAdminChatFemale()" style="border:none;background:none;font-size:30px;cursor:pointer">×</button></div><p style="font-size:12px;color:#888;margin:6px 0">For withdrawal / account help</p><div id="adminChatHistoryFemale" style="max-height:180px;overflow-y:auto;margin-bottom:10px"></div><label>Your Message</label><input id="adminMessageFemale" placeholder="Type message to Admin..."><button class="btn btn-orange" style="width:100%;margin-top:12px" onclick="sendToAdminFemale()">Send to Admin</button></div></div>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<div class="overlay" id="userDetailOverlay" onclick="if(event.target===this) closeUserDetail()"><div class="dbox">
+<div style="display:flex;justify-content:space-between"><h2 id="detailTitle">User</h2><button onclick="closeUserDetail()" style="border:none;background:#eee;width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer">✕</button></div>
+<div style="text-align:center;margin:12px 0"><img id="detailAvatar" style="width:100px;height:100px;border-radius:50%;object-fit:cover;border:3px solid #FFD700"><div id="detailOnline" style="font-weight:700;margin-top:6px"></div><div id="detailLastSeen" class="mini"></div></div>
+<div id="detailRows"></div>
+<div><h4 style="margin:12px 0 6px">📸 Photos</h4><div id="detailPhotos" class="photos"></div><p id="detailBio" style="background:#f8f8f8;padding:10px;border-radius:10px"></p></div>
+<div id="detailActivity"></div>
+<div id="detailWithdrawalsWrap" style="display:none;margin-top:12px"><h4 style="margin:12px 0 6px">💰 Withdrawal History (Female)</h4><div id="detailWithdrawals"></div><p class="mini" id="detailWithdrawalsTotal"></p></div>
+<div id="detailDepositsWrap" style="display:none;margin-top:12px"><h4 style="margin:12px 0 6px">💳 Deposit History (Male)</h4><div id="detailDeposits"></div></div>
+<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" id="detailApproveBtn" onclick="approveLadyAdmin(_detailId)">✅ Approve Lady</button><button class="btn btn-r" id="detailBanBtn" onclick="toggleBan(_detailId);openUserDetail(_detailId)">Suspend / Un-Suspend</button><button class="btn btn-r" onclick="deleteUserForever(_detailId)">🗑 Delete Forever</button><button class="btn btn-b" onclick="downloadOneUserExcel()">⬇ Download This User</button></div>
+<div style="margin-top:16px;border-top:1px solid #eee;padding-top:12px"><h4 style="margin-bottom:8px">💬 Message to this User (Admin → User) — WhatsApp Style</h4><div id="adminMsgHistory" style="max-height:220px;overflow-y:auto;background:#ECE5DD;padding:10px;border-radius:12px"></div><div style="display:flex;gap:6px;margin-top:8px"><input id="adminMsgText" placeholder="Type message to this user..."><button class="btn btn-b" onclick="sendAdminMessageToUser(_detailId, document.getElementById('adminMsgText').value)">Send</button></div><p class="mini">User sees this in Me → Messages from Admin. 🗑 deletes for Everyone (user also loses it).</p></div>
+<div style="margin-top:12px"><label class="mini">Adjust Coins</label><div style="display:flex;gap:6px"><input id="detailCoinsAdjust" type="number" placeholder="e.g. 500 or -200"><button class="btn btn-p" onclick="adjustCoinsDetail()">Apply</button></div></div>
+<div style="margin-top:8px"><label class="mini">Reset Login Password</label><div style="display:flex;gap:6px"><input id="detailNewPassword" placeholder="Min 6 chars"><button class="btn btn-o" onclick="resetLoginPassword()">🔑 Reset</button></div></div>
+<div style="margin-top:8px"><label class="mini">Reset Withdrawal PIN</label><div style="display:flex;gap:6px"><input id="detailNewPin" placeholder="1234" inputmode="numeric"><button class="btn btn-o" onclick="resetWithdrawalPin()">🔐 Reset PIN</button></div></div>
+<p id="detailResetMsg" style="font-size:13px;color:#0a7;margin-top:8px"></p>
+</div></div>
+<div class="overlay" id="adminChatOverlay" onclick="if(event.target===this) closeAdminChat()"><div class="dbox" style="max-width:520px">
+<div style="display:flex;justify-content:space-between;align-items:center"><h2 id="adminChatUserTitle">Chat</h2><button onclick="closeAdminChat()" style="border:none;background:#eee;width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer">✕</button></div>
+<div id="adminChatThread" style="background:#ECE5DD;border-radius:12px;padding:10px;max-height:360px;overflow-y:auto;margin:12px 0"></div>
+<div style="display:flex;gap:6px"><input id="adminChatInput" placeholder="Type message..."><button class="btn btn-g" onclick="sendAdminChatMessage()">Send</button></div>
+<p class="mini" style="margin-top:6px">🗑 = Delete for Everyone — user will no longer see that message.</p>
+</div></div>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
 <script>
 const firebaseConfig={apiKey:"AIzaSyAXwKw7n28LiJx2W4PBkQG7_glL0sVog8M",authDomain:"patanisha-49561.firebaseapp.com",databaseURL:"https://patanisha-49561-default-rtdb.firebaseio.com",projectId:"patanisha-49561",storageBucket:"patanisha-49561.firebasestorage.app",messagingSenderId:"363879415134",appId:"1:363879415134:web:81b99ab93290a3e45723cf",measurementId:"G-GLXLGVWLHF"};
-try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);window.PatanishaDB=firebase.database();window.PatanishaDBType='rtdb';}catch(e){console.log('Firebase init',e);}
-</script>
-<script src="social.js"></script>
-<script src="referral.js"></script>
-<script src="chat-manager/female.js?v=1034"></script>
-<script>
-const KES_PER_1000_COINS=30;const FEE_RATE=0.05;const MIN_WITHDRAW_COINS=5000;
-function coinsToKES(c){return (Number(c||0)*KES_PER_1000_COINS/1000);}
-function withdrawFeeKES(c){return coinsToKES(c)*FEE_RATE;}
-function withdrawNetKES(c){return coinsToKES(c)-withdrawFeeKES(c);}
-function shortName(n){if(!n)return 'User';let p=String(n).trim().split(' ');return p.length>1?p[0]+' '+p[1][0]+'.':p[0];}
-function fullName(u){return (u&&(u.name||u.displayName))||'User';}
-function showToast(m){let t=document.createElement('div');t.textContent=m;t.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:12px 18px;border-radius:20px;z-index:999999;font-size:14px;max-width:90%;text-align:center';document.body.appendChild(t);setTimeout(()=>t.remove(),2500);}
-function copyMyId(){var id=myProfile?(myProfile.displayId||myProfile.id||''):'';if(!id)return;try{navigator.clipboard.writeText(id);}catch(e){}showToast('✅ ID copied: '+id);}
-function getHobbiesText(u){if(!u)return[];var h=u.hobbies||u.hobby||u.interests||u.interest||u.likes||u.activities||u.hobbyList||u.interestList||'';if(Array.isArray(h))return h.filter(Boolean);if(typeof h==='string'&&h.trim())return h.split(',').map(function(x){return x.trim();}).filter(Boolean);return[];}
-function localToggleFollowFemale(){var u=_currentBoy;if(!u)return;if(!myProfile.following)myProfile.following=[];var idx=myProfile.following.indexOf(u.id);var btn=document.getElementById('boyFollowBtn');if(idx>=0){myProfile.following.splice(idx,1);if(btn){btn.textContent='+ Follow';btn.style.background='#2196F3';}showToast('Unfollowed '+shortName(u.name));try{if(window.PatanishaDB){window.PatanishaDB.ref('followRequests/'+u.id+'/'+myProfile.id).remove();window.PatanishaDB.ref('followers/'+u.id+'/'+myProfile.id).remove();window.PatanishaDB.ref('follows/'+myProfile.id+'/'+u.id).remove();}}catch(e){}}else{myProfile.following.push(u.id);if(btn){btn.textContent='✓ Following';btn.style.background='#666';}showToast('✅ Follow request sent to '+shortName(u.name)+' — he will Accept it');try{if(window.PatanishaDB){window.PatanishaDB.ref('followRequests/'+u.id+'/'+myProfile.id).set({fromId:myProfile.id,fromName:myProfile.name||'',fromAvatar:myProfile.avatar||'',toId:u.id,status:'pending',ts:Date.now()});window.PatanishaDB.ref('followers/'+u.id+'/'+myProfile.id).set({id:myProfile.id,name:myProfile.name||'',avatar:myProfile.avatar||'',status:'pending',ts:Date.now()});window.PatanishaDB.ref('follows/'+myProfile.id+'/'+u.id).set(true);}}catch(e){}}try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}if(typeof refreshSocialCounts==='function')refreshSocialCounts().catch(()=>{});}
-function formatLastSeen(ts){if(!ts)return 'Offline';var diff=Date.now()-Number(ts);if(diff<0)diff=0;var min=Math.floor(diff/60000);if(min<10)return 'Online';if(min<60)return min+'min ago';var hrs=Math.floor(min/60);if(hrs<24)return hrs+(hrs===1?'hr ago':'hrs ago');var days=Math.floor(hrs/24);if(days===1)return '1day ago';if(days<7)return days+'days ago';var weeks=Math.floor(days/7);return weeks+(weeks===1?'week ago':'weeks ago');}
-function isOnlineNow(u){if(!u)return false;if(u.online===true)return true;var ls=u.lastSeen||u.onlineAt||u.lastActive||u.lastTs||0;return ls&&(Date.now()-Number(ls)<10*60*1000);}
-function startPresence(){if(!myProfile||!window.PatanishaDB)return;var ref=window.PatanishaDB.ref('users/'+myProfile.id);function markOnline(){try{ref.update({online:true,lastSeen:Date.now(),name:myProfile.name||'',gender:'Female',city:myProfile.city||'',avatar:myProfile.avatar||'',displayId:myProfile.displayId||myProfile.id});}catch(e){}try{myProfile.online=true;myProfile.lastSeen=Date.now();}catch(e){}}markOnline();setInterval(markOnline,15000);document.addEventListener('visibilitychange',function(){if(!document.hidden)markOnline();});window.addEventListener('beforeunload',function(){try{ref.update({online:false,lastSeen:Date.now()});}catch(e){}});}
-function syncFromFirebase(){if(!myProfile||!window.PatanishaDB)return;try{window.PatanishaDB.ref('users/'+myProfile.id+'/withdrawalPin').on('value',function(s){if(s.val()){myPin=String(s.val());try{localStorage.setItem('patanisha_pin_'+myProfile.id,myPin);}catch(e){}var _p=document.getElementById('editPin');if(_p)_p.value=myPin;}});window.PatanishaDB.ref('users/'+myProfile.id+'/password').on('value',function(s){if(s.val()&&s.val()!==myProfile.password){myProfile.password=s.val();try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}showToast('🔑 Admin updated your login password');}});window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value',function(s){var v=s.val();if(v!=null&&Number(v)>Number(myProfile.coins||0)){myProfile.coins=Number(v);try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}refreshMe();}});}catch(e){}}
-function creditLadyCoins(amount,reason,dedupeKey){amount=Number(amount||0);if(!amount||!myProfile||!window.PatanishaDB)return false;if(dedupeKey){try{var seen=JSON.parse(localStorage.getItem('patanisha_credited_gifts')||'[]');if(seen.indexOf(dedupeKey)>=0)return false;seen.push(dedupeKey);if(seen.length>300)seen=seen.slice(-300);localStorage.setItem('patanisha_credited_gifts',JSON.stringify(seen));}catch(e){}}var entry={amount:amount,coins:amount,earned:amount,reason:reason||'Chat reply',type:reason||'Chat reply',ts:Date.now(),date:new Date().toLocaleString(),from:'chat'};try{window.PatanishaDB.ref('users/'+myProfile.id+'/coins').transaction(function(cur){return (Number(cur||0)+amount);});window.PatanishaDB.ref('earnings/'+myProfile.id).push(entry);window.PatanishaDB.ref('coinHistory/'+myProfile.id).push(entry);window.PatanishaDB.ref('users/'+myProfile.id+'/coinHistory').push(entry);}catch(e){}myProfile.coins=Number(myProfile.coins||0)+amount;try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}refreshMe();loadFemaleEarnings();return true;}
-window.creditLadyCoins=creditLadyCoins;
-function onGiftReceived(msg){if(!msg)return;var giftVal=Number(msg.giftCoins||msg.giftValue||msg.coins||msg.value||100);var giftName=msg.giftName||msg.gift||msg.giftType||'Heart';var key='gift_'+(msg.id||msg.key||msg.ts||JSON.stringify(msg).slice(0,80));var credited=creditLadyCoins(giftVal,'Gift - '+giftName,key);if(credited)showToast('🎁 You got +'+giftVal+' coins gift! Reply to get +10 more');else showToast('🎁 Gift +'+giftVal+' already added • Reply to get +10 more');}
-window.onGiftReceived=onGiftReceived;
-var _giftAutoStarted=false;
-function startGiftAutoCredit(){if(_giftAutoStarted||!myProfile||!window.PatanishaDB)return;_giftAutoStarted=true;function scanMsg(chatKey,msgKey,m){if(!m||typeof m!=='object')return;var isGift=!!(m.gift||m.giftName||m.giftType||m.isGift||m.type==='gift');if(!isGift)return;var toId=m.toId||m.receiverId||m.to||'';var fromId=m.fromId||m.senderId||m.from||'';if(toId&&String(toId)!==String(myProfile.id))return;if(fromId&&String(fromId)===String(myProfile.id))return;if(!toId&&chatKey&&String(chatKey).indexOf(String(myProfile.id))<0)return;var giftVal=Number(m.giftCoins||m.giftValue||m.coins||m.value||100);var giftName=m.giftName||m.gift||m.giftType||'Heart';var key='gift_'+(m.id||msgKey||m.ts||'');var credited=creditLadyCoins(giftVal,'Gift - '+giftName,key);if(credited)showToast('🎁 Missed gift fixed: +'+giftVal+' coins');}try{window.PatanishaDB.ref('chats').once('value').then(function(snap){snap.forEach(function(chatSnap){var chatKey=chatSnap.key;var chatVal=chatSnap.val()||{};if(chatVal.messages&&typeof chatVal.messages==='object'){Object.keys(chatVal.messages).forEach(function(k){scanMsg(chatKey,k,chatVal.messages[k]);});}else if(typeof chatVal==='object'){Object.keys(chatVal).forEach(function(k){var v=chatVal[k];if(v&&typeof v==='object')scanMsg(chatKey,k,v);});}});}).catch(function(){});window.PatanishaDB.ref('messages').once('value').then(function(snap){snap.forEach(function(chatSnap){var chatVal=chatSnap.val()||{};if(chatVal&&typeof chatVal==='object'){Object.keys(chatVal).forEach(function(k){scanMsg(chatSnap.key,k,chatVal[k]);});}});}).catch(function(){});}catch(e){}}
-function listenAdminMessagesFemale(){if(!myProfile||!window.PatanishaDB)return;window.PatanishaDB.ref('adminMessages/'+myProfile.id).on('value',function(snap){var list=[];snap.forEach(function(c){var v=c.val()||{};list.push(v);});list.sort(function(a,b){return (a.ts||0)-(b.ts||0);});var box=document.getElementById('adminInboxFemale');if(box){if(!list.length){box.innerHTML='<p style="font-size:12px;color:#888">No messages from Admin</p>';}else{box.innerHTML=list.map(function(m){var isMe=(m.fromId===myProfile.id||m.from===myProfile.name);return '<div style="background:#FFF7E6;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe?'You':'Admin')+':</b> '+String(m.text||m.message||'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>';}).join('');}}var hist=document.getElementById('adminChatHistoryFemale');if(hist){if(!list.length){hist.innerHTML='<p style="font-size:12px;color:#888">No messages yet</p>';}else{hist.innerHTML=list.slice(-20).map(function(m){var isMe2=(m.fromId===myProfile.id||m.from===myProfile.name);return '<div style="background:#f5f5f5;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe2?'You':'Admin')+':</b> '+String(m.text||m.message||'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>';}).join('');}}});}
-function openAdminChatFemale(){document.getElementById('adminChatPopupFemale').style.display='flex';listenAdminMessagesFemale();}
-function closeAdminChatFemale(){document.getElementById('adminChatPopupFemale').style.display='none';}
-function sendToAdminFemale(){var msg=(document.getElementById('adminMessageFemale').value||'').trim();if(!msg){showToast('Type a message');return;}try{if(window.PatanishaDB){var payload={from:myProfile.name||'User',fromId:myProfile.id,fromName:myProfile.name||'',to:'admin',text:msg,message:msg,date:new Date().toLocaleString(),ts:Date.now(),status:'unread'};window.PatanishaDB.ref('adminMessages/'+myProfile.id).push(payload);window.PatanishaDB.ref('adminInbox').push(payload);window.PatanishaDB.ref('contactAdmin').push(payload);}}catch(e){}document.getElementById('adminMessageFemale').value='';showToast('✅ Sent to Admin - wait for reply here');listenAdminMessagesFemale();}
-function switchProfileTab(tab){document.getElementById('profileViewTab').classList.toggle('hidden',tab!=='view');document.getElementById('profileEditTab').classList.toggle('hidden',tab!=='edit');document.getElementById('tabViewProfile').classList.toggle('active',tab==='view');document.getElementById('tabEditProfile').classList.toggle('active',tab==='edit');if(tab==='view')renderProfileView();if(tab==='edit')loadFemalePhotoPreviews();}
-function renderProfileView(){if(!myProfile)return;var photos=(myProfile.photos||[]).filter(Boolean);var main=photos[0]||myProfile.avatar||'logo-192.png';document.getElementById('profileAvatarView').src=main;document.getElementById('profileViewName').textContent=fullName(myProfile)+(myProfile.age?' • '+myProfile.age:'');document.getElementById('profileViewMeta').textContent='📍 '+(myProfile.city||'Ruiru')+' • ID:'+(myProfile.displayId||myProfile.id||'');document.getElementById('profileViewBio').textContent=myProfile.bio||'Say Hi 👋';var _myH=getHobbiesText(myProfile);var _myWrap=document.getElementById('profileViewHobbiesWrap');if(_myWrap){_myWrap.style.display=_myH.length?'block':'none';var _myBox=document.getElementById('profileViewHobbies');if(_myBox)_myBox.innerHTML=_myH.map(function(h){return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h)+'</span>';}).join('');}var box=document.getElementById('profileViewPhotos');if(!photos.length){box.innerHTML='<p style="grid-column:1/-1;text-align:center;color:#888;font-size:13px">No photos yet — tap Edit to add</p>';return;}box.innerHTML=photos.map(function(p){return '<img src="'+p+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">';}).join('');}
-function handleFemalePhoto(file,idx){if(!file)return;var r=new FileReader();r.onload=function(e){var img=new Image();img.onload=function(){var maxW=800,w=img.width,h=img.height;if(w>maxW){h=h*(maxW/w);w=maxW;}var c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);var data=c.toDataURL('image/jpeg',0.7);if(!myProfile.photos)myProfile.photos=[];myProfile.photos[idx]=data;if(idx===0)myProfile.avatar=data;var im=document.getElementById('fPhoto'+idx);var tx=document.getElementById('fPhotoTxt'+idx);if(im){im.src=data;im.style.display='block';}if(tx)tx.style.display='none';try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}try{if(window.PatanishaDB&&myProfile.id){window.PatanishaDB.ref('users/'+myProfile.id).update({photos:myProfile.photos,avatar:myProfile.avatar,gender:'Female'});}}catch(e){}var cnt=myProfile.photos.filter(Boolean).length;var hEl=document.getElementById('fPhotoHint');if(hEl)hEl.textContent=cnt>=3?'✅ '+cnt+' photos saved — boys see these':'Add at least 3 photos ('+cnt+'/3)';renderProfileView();showToast('Photo '+(idx+1)+' saved ✅');};img.src=e.target.result;};r.readAsDataURL(file);}
-function loadFemalePhotoPreviews(){if(!myProfile||!myProfile.photos)return;myProfile.photos.forEach(function(p,i){var im=document.getElementById('fPhoto'+i);var tx=document.getElementById('fPhotoTxt'+i);if(im&&p){im.src=p;im.style.display='block';if(tx)tx.style.display='none';}});var cnt=myProfile.photos.filter(Boolean).length;var h=document.getElementById('fPhotoHint');if(h)h.textContent=cnt>=3?'✅ '+cnt+' photos saved — boys see these':'Add at least 3 photos ('+cnt+'/3)';}
-function openInboxSafe(){if(window.ChatManager&&window.ChatManager.openInbox)window.ChatManager.openInbox();else alert('Chat not loaded - female.js failed. Check script is female.js?v=1034');}
-function endCall(){try{if(window.ChatManager&&window.ChatManager.endCall)window.ChatManager.endCall();}catch(e){}document.querySelectorAll('#callScreen').forEach(function(el){el.style.display='none';el.remove();});}
-function openSocialProfile(u){if(!u)return;var foundId=u.id||u.displayId||'';var idx=-1;for(var i=0;i<users.length;i++){if(String(users[i].id)===String(foundId)||String(users[i].displayId||'')===String(foundId)){idx=i;break;}}if(idx<0){users.push(u);idx=users.length-1;}else{users[idx]=u;}openBoyProfile(idx);}
-let myProfile=null,users=[],currentFilter='all';
-try{myProfile=JSON.parse(localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'null');}catch(e){}
-if(!myProfile){location.href='register/index.html';}
-if(myProfile&&myProfile.gender&&String(myProfile.gender).toLowerCase()!=='female'){try{localStorage.setItem('patanisha_myProfile_male',JSON.stringify(myProfile));}catch(e){}location.href='male/index.html';throw new Error('Redirecting male to male page');}
-if(!myProfile.referralCode){myProfile.referralCode=myProfile.displayId||myProfile.id;try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}}
-let myPin=localStorage.getItem('patanisha_pin_'+(myProfile&&myProfile.id))||'';
-function refreshMe(){if(!myProfile)return;document.getElementById('meName').textContent='Hi, '+shortName(myProfile.name)+' 👋';document.getElementById('meCoins').textContent=myProfile.coins||0;document.getElementById('meAvatar').src=myProfile.avatar||'logo-192.png';document.getElementById('profileAvatar').src=myProfile.avatar||'logo-192.png';document.getElementById('profileCoins').textContent=myProfile.coins||0;document.getElementById('profileValue').textContent='KES '+coinsToKES(myProfile.coins||0).toFixed(2);document.getElementById('incomeBalance').textContent=myProfile.coins||0;var _bonus=myProfile.referralEarned||myProfile.referralEarnedCoins||myProfile.bonusCoins||0;var _be=document.getElementById('incomeBonus');if(_be)_be.textContent=_bonus+' coins';var _pid=document.getElementById('profileID');if(_pid)_pid.textContent=(myProfile.displayId||myProfile.id||'-')+' 📋 Copy';document.getElementById('incomeValue').textContent='KES '+coinsToKES(myProfile.coins||0).toFixed(2);document.getElementById('incomeNet').textContent='KES '+withdrawNetKES(myProfile.coins||0).toFixed(2);document.getElementById('editName').value=myProfile.name||'';document.getElementById('editCity').value=myProfile.city||'';document.getElementById('editAge').value=myProfile.age||'';document.getElementById('editBio').value=myProfile.bio||'';document.getElementById('editMpesa').value=myProfile.mpesa||'';document.getElementById('editPin').value=myPin||'';document.getElementById('profileMpesa').textContent=myProfile.mpesa||'Not set';document.getElementById('withdrawPhone').value=myProfile.mpesa||'';renderProfileView();loadFemalePhotoPreviews();if(typeof refreshSocialCounts==='function')refreshSocialCounts().then(c=>{if(c){document.getElementById('meFriends').textContent=c.friends;document.getElementById('meFollowing').textContent=c.following;document.getElementById('meFollowers').textContent=c.followers;document.getElementById('meVisitors').textContent=c.visitors;}}).catch(()=>{});if(typeof renderReferralBox==='function')renderReferralBox();if(typeof updateProfileDownloadBtn==='function')updateProfileDownloadBtn();}
-function saveProfile(){myProfile.name=document.getElementById('editName').value.trim()||myProfile.name;myProfile.city=document.getElementById('editCity').value.trim();myProfile.age=document.getElementById('editAge').value;myProfile.bio=document.getElementById('editBio').value.trim();myProfile.mpesa=document.getElementById('editMpesa').value.trim();let pin=document.getElementById('editPin').value.trim();if(pin){if(pin.length<4||pin.length>6){alert('PIN must be 4-6 digits');return;}myPin=pin;localStorage.setItem('patanisha_pin_'+myProfile.id,pin);}myProfile.gender='Female';localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));if(window.PatanishaDB&&myProfile.id){window.PatanishaDB.ref('users/'+myProfile.id).update({name:myProfile.name,city:myProfile.city,age:myProfile.age,bio:myProfile.bio,mpesa:myProfile.mpesa,photos:myProfile.photos||[],avatar:myProfile.avatar,withdrawalPin:pin||myPin||'',pin:pin||myPin||'',gender:'Female'});}refreshMe();showToast('✅ Profile saved');switchProfileTab('view');}
-function syncMyProfileToFirebase(){try{if(!window.PatanishaDB||!myProfile||!myProfile.id)return;if(String(myProfile.gender||'').toLowerCase()!=='female')return;myProfile.gender='Female';window.PatanishaDB.ref('users/'+myProfile.id).update({id:myProfile.id,name:myProfile.name||'',email:myProfile.email||'',city:myProfile.city||'',age:myProfile.age||'',bio:myProfile.bio||'',mpesa:myProfile.mpesa||'',photos:myProfile.photos||[],avatar:myProfile.avatar||'',gender:'Female',displayId:myProfile.displayId||myProfile.id,verificationStatus:myProfile.verificationStatus||myProfile.verification||'approved',online:true,lastSeen:Date.now()});}catch(e){}}
-function logout(){if(confirm('Log out?')){localStorage.removeItem('patanisha_myProfile');localStorage.removeItem('patanisha_myProfile_female');localStorage.removeItem('patanisha_myProfile_male');location.href='register/index.html';}}
-function showPage(p,btn){['home','income','profile'].forEach(x=>document.getElementById('page-'+x).classList.toggle('hidden',x!==p));var _tabs=document.getElementById('homeTabsWrap');if(_tabs)_tabs.style.display=(p==='home'?'block':'none');document.querySelectorAll('.bottom-nav button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(p==='income')renderIncome();if(p==='profile')refreshMe();window.scrollTo(0,0);}
-function filterFemaleTab(tab,btn){currentFilter=tab;document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');closeFemaleSearch();renderBoys();}
-function filterGender(f,btn){filterFemaleTab(f==='online'?'online':'recommend',btn);}
-function openFemaleSearch(){document.getElementById('femaleSearchBar').style.display='block';var i=document.getElementById('femaleSearchInput');if(i)i.focus();}
-function closeFemaleSearch(){var b=document.getElementById('femaleSearchBar');if(b)b.style.display='none';}
-function searchBoyById(){var q=document.getElementById('femaleSearchInput').value.trim().toUpperCase();if(!q){showToast('Enter ID e.g. PT585065');return;}var found=users.find(u=>((u.displayId||u.id||'').toUpperCase()===q)||((u.displayId||u.id||'').toUpperCase().includes(q))||((u.name||'').toUpperCase().includes(q)));if(found){var idx=users.findIndex(x=>x.id===found.id);var _n=String(fullName(found));var _c=String(found.city||'Ruiru');document.getElementById('boysList').innerHTML='<div class="card" onclick="openBoyProfile('+idx+')"><div class="avatar-wrap"><img src="'+(found.avatar||'logo-192.png')+'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>'+_n+' ♂ '+(found.age||'')+'</b><span>📍 '+_c+' • ID:'+(found.displayId||found.id)+' • '+(isOnlineNow(found)?'● Online':'● '+formatLastSeen(found.lastSeen))+'</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex('+idx+')">💬 Chat</button></div></div>';document.getElementById('noBoys').classList.add('hidden');return;}showToast('Searching Firebase for '+q+'...');try{if(!window.PatanishaDB){showToast('No boy found with ID: '+q);return;}window.PatanishaDB.ref('users').once('value').then(function(all){var v=null;all.forEach(function(c){var vv=c.val()||{};if((vv.displayId||vv.id||c.key)==q){v=vv;v.id=c.key;}});if(!v){showToast('No boy found with ID: '+q);return;}if(!users.find(function(x){return x.id===v.id}))users.push(v);var idx=users.findIndex(function(x){return x.id===v.id});var _n2=String(fullName(v));var _c2=String(v.city||'Ruiru');document.getElementById('boysList').innerHTML='<div class="card" onclick="openBoyProfile('+idx+')"><div class="avatar-wrap"><img src="'+(v.avatar||'logo-192.png')+'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"></div><div class="info"><b>'+_n2+' ♂ '+(v.age||'')+'</b><span>📍 '+_c2+' • ID:'+(v.displayId||v.id)+' • '+(isOnlineNow(v)?'● Online':'● '+formatLastSeen(v.lastSeen))+'</span></div><div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex('+idx+')">💬 Chat</button></div></div>';document.getElementById('noBoys').classList.add('hidden');}).catch(function(){showToast('No boy found with ID: '+q);});}catch(e){showToast('No boy found with ID: '+q);}}
-let _currentBoy=null;
-function openBoyProfile(idx){let u=users[idx];if(!u)return;_currentBoy=u;if(typeof recordProfileVisit==='function')recordProfileVisit(u);document.getElementById('boyProfileName').textContent=fullName(u)+' ♂ '+(u.age||'');document.getElementById('boyProfileAvatar').src=u.avatar||'logo-192.png';var _on=isOnlineNow(u);var _cityEl=document.getElementById('boyProfileCity');_cityEl.innerHTML='📍 '+(u.city||'Ruiru')+' • ID:'+(u.displayId||u.id)+' • <span style="color:'+(_on?'#2196F3':'#888')+';font-weight:'+(_on?'800':'400')+'">'+(_on?'● Online':'● '+formatLastSeen(u.lastSeen))+'</span>';document.getElementById('boyProfileBio').textContent=(u.bio||u.about||'')?(u.bio||u.about):'Say Hi 👋';var _h=getHobbiesText(u);var _wrap=document.getElementById('boyProfileHobbiesWrap');var _box=document.getElementById('boyProfileHobbies');if(_wrap&&_box){if(_h.length){_wrap.style.display='block';_box.innerHTML=_h.map(function(h){return '<span style="background:#FFF3E0;border:1px solid #FFD700;padding:6px 12px;border-radius:20px;font-size:13px;color:#333">'+String(h)+'</span>';}).join('');}else{_wrap.style.display='none';_box.innerHTML='';}}document.getElementById('boyProfilePopup').style.display='flex';updateBoyFollowUI();}
-function closeBoyProfile(){document.getElementById('boyProfilePopup').style.display='none';}
-async function updateBoyFollowUI(){let u=_currentBoy,btn=document.getElementById('boyFollowBtn');if(!u||!btn)return;var _isF=(myProfile.following||[]).indexOf(u.id)>=0;btn.textContent=_isF?'✓ Following':'+ Follow';btn.style.background=_isF?'#666':'#2196F3';try{let db=window.PatanishaDB;if(!db||!myProfile)return;let f=await db.ref('followers/'+u.id).once('value');document.getElementById('boyCountFollowers').textContent=f.numChildren();let fg=await db.ref('follows/'+u.id).once('value');document.getElementById('boyCountFollowing').textContent=fg.numChildren();let fr=await db.ref('friends/'+u.id).once('value');document.getElementById('boyCountFriends').textContent=fr.numChildren();let v=await db.ref('profileViews/'+u.id).once('value');document.getElementById('boyCountVisitors').textContent=v.numChildren();}catch(e){}}
-async function toggleFollowFromBoyProfile(){localToggleFollowFemale();}
-async function sendFriendRequestFromBoyProfile(){let u=_currentBoy;if(!u)return;if(typeof sendFriendRequest==='function'){sendFriendRequest(u);return;}}
-function chatFromBoyProfile(){if(!_currentBoy)return;let idx=users.findIndex(x=>x.id===_currentBoy.id);closeBoyProfile();if(idx>=0&&window.ChatManager)ChatManager.openChatByIndex(idx);else alert('Chat not loaded - female.js failed');}
-function loadBoys(){let list=[];try{list=JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]');}catch(e){}try{let u=JSON.parse(localStorage.getItem('patanishaUsers')||'[]');u.forEach(x=>{if(!list.find(y=>y.id===x.id))list.push(x);});}catch(e){}users=list.filter(u=>u&&u.gender&&u.gender.toLowerCase()==='male'&&u.id!==myProfile.id);if(window.PatanishaDB){window.PatanishaDB.ref('users').once('value').then(s=>{let arr=[];s.forEach(c=>{let v=c.val();v.id=c.key;v.displayId=v.displayId||v.id;arr.push(v);});arr.filter(u=>u.gender&&u.gender.toLowerCase()==='male'&&u.id!==myProfile.id).forEach(u=>{if(!users.find(x=>x.id===u.id))users.push(u);});try{localStorage.setItem('patanisha_allAccounts',JSON.stringify(users));}catch(e){}renderBoys();}).catch(()=>{});}renderBoys();}
-function renderBoys(){let box=document.getElementById('boysList');let list=users;if(currentFilter==='nearby'){let myTown=(myProfile.city||'Ruiru').trim().toLowerCase();list=users.filter(u=>(u.city||'').trim().toLowerCase()===myTown);}else if(currentFilter==='online'){list=users.filter(u=>isOnlineNow(u));}if(!list.length){document.getElementById('noBoys').classList.remove('hidden');box.innerHTML='';return;}document.getElementById('noBoys').classList.add('hidden');box.innerHTML=list.map(function(u,i){let idx=users.findIndex(function(x){return x.id===u.id;});let online=isOnlineNow(u);let status=online?'● Online':'● '+formatLastSeen(u.lastSeen||u.onlineAt||u.lastActive);let name=String(fullName(u));let city=String(u.city||'Ruiru');return '<div class="card" onclick="openBoyProfile('+idx+')">'+'<div class="avatar-wrap"><img src="'+(u.avatar||'logo-192.png')+'" onerror="this.onerror=null;this.src=\'logo-192.png\'" style="width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700"><span class="'+(online?'dot-blue':'dot-grey')+'"></span></div>'+'<div class="info"><b title="'+name+'">'+name+' ♂ '+(u.age||'')+'</b><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📍 '+city+'</span><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:'+(online?'#2196F3':'#888')+';font-weight:'+(online?'700':'400')+'">'+status+'</span></div>'+'<div class="actions"><button class="btn btn-orange" onclick="event.stopPropagation();ChatManager.openChatByIndex('+idx+')">💬 Chat</button></div>'+'</div>';}).join('');}
-function loadFemaleEarnings(){if(!myProfile||!window.PatanishaDB)return Promise.resolve();var paths=['earnings/'+myProfile.id,'coinHistory/'+myProfile.id,'income/'+myProfile.id,'users/'+myProfile.id+'/coinHistory','users/'+myProfile.id+'/earningsList','users/'+myProfile.id+'/earnings'];return Promise.all(paths.map(function(p){return window.PatanishaDB.ref(p).once('value').then(function(s){var v=s.val();if(v==null)return[];if(typeof v==='number')return[{amount:v,reason:'Balance',ts:Date.now()}];if(Array.isArray(v))return v;var a=[];s.forEach(function(c){var vv=c.val()||{};vv.ts=vv.ts||vv.createdAt||vv.date||0;if(typeof vv.ts==='string')vv.ts=Date.parse(vv.ts)||0;vv.amount=vv.amount||vv.coins||vv.earned||0;vv.reason=vv.reason||vv.type||'Chat';a.push(vv);});return a;}).catch(function(){return[];});})).then(function(groups){var all=[].concat.apply([],groups);if(!all.length&&myProfile.income&&myProfile.income.length)all=myProfile.income;all.sort(function(a,b){return (b.ts||0)-(a.ts||0);});var box=document.getElementById('incomeList');if(!box)return;if(!all.length){var bal=Number(myProfile.coins||0);if(bal>0){box.innerHTML='<div class="row"><span>Chat replies • Total earned</span><b>+'+bal+' coins = KES '+coinsToKES(bal).toFixed(2)+'</b></div><p style="font-size:12px;color:#888;margin-top:8px">History was not saved by old chat version - fixed from now. New replies will show one-by-one below.</p>';return;}box.innerHTML='<p style="color:#888;font-size:13px">No earnings yet. Chat with boys to earn.</p>';return;}box.innerHTML=all.slice(0,50).map(function(x){return '<div class="row"><span>'+(x.reason||'Chat')+' • '+new Date(x.ts||Date.now()).toLocaleDateString()+'</span><b>+'+(x.amount||0)+' coins = KES '+coinsToKES(x.amount||0).toFixed(2)+'</b></div>';}).join('');});}
-function renderIncome(){refreshMe();loadFemaleEarnings();}
-function updateWithdrawPreview(){let coins=Number(document.getElementById('withdrawCoins').value||0);let el=document.getElementById('withdrawPreview');if(!coins){el.innerHTML='Min 5000 Coins = KES 150 - Fee KES 7.50 = You get KES 142.50';return;}el.innerHTML=coins+' Coins = KES '+coinsToKES(coins).toFixed(2)+' - Fee KES '+withdrawFeeKES(coins).toFixed(2)+' = You get KES '+withdrawNetKES(coins).toFixed(2);}
-function openWithdraw(){document.getElementById('withdrawPopup').style.display='flex';updateWithdrawPreview();}
-function closeWithdraw(){document.getElementById('withdrawPopup').style.display='none';}
-function submitWithdraw(){let coins=Number(document.getElementById('withdrawCoins').value||0);let phone=document.getElementById('withdrawPhone').value.trim();let pin=document.getElementById('withdrawPin').value.trim();if(!/^0\d{9}$/.test(phone)){alert('Enter valid M-Pesa number e.g. 0712345678');return;}if(coins<MIN_WITHDRAW_COINS){alert('Min 5000 coins to withdraw');return;}if(coins>(myProfile.coins||0)){alert('Not enough coins. Balance: '+(myProfile.coins||0));return;}if(myPin&&pin!==myPin){alert('Wrong PIN');return;}if(!myPin&&(pin.length<4||pin.length>6)){alert('Set a 4-6 digit PIN in Profile first, then use it here');return;}if(!myPin){myPin=pin;localStorage.setItem('patanisha_pin_'+myProfile.id,pin);}let net=withdrawNetKES(coins);if(window.PatanishaDB){window.PatanishaDB.ref('withdrawals').push({userId:myProfile.id,name:myProfile.name,phone:phone,coins:coins,grossKES:coinsToKES(coins),feeKES:withdrawFeeKES(coins),netKES:net,status:'pending',createdAt:Date.now()});}myProfile.coins-=coins;myProfile.mpesa=phone;localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));refreshMe();alert('✅ Request sent! '+coins+' coins = KES '+coinsToKES(coins).toFixed(2)+' Fee KES '+withdrawFeeKES(coins).toFixed(2)+' You will receive KES '+net.toFixed(2)+' to '+phone);closeWithdraw();}
-refreshMe();syncMyProfileToFirebase();startPresence();syncFromFirebase();listenAdminMessagesFemale();loadBoys();loadFemaleEarnings();startGiftAutoCredit();setTimeout(function(){if(typeof checkMissedCalls==='function')checkMissedCalls();},2000);
-</script>
-<div id="installPopup" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:999999;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;background:#fff;border-radius:25px 25px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));text-align:center"><div style="width:60px;height:5px;background:#ddd;border-radius:10px;margin:0 auto 14px"></div><img src="logo-192.png" style="width:80px;height:80px;border-radius:20px;object-fit:cover"><h2 style="font-size:22px;margin:12px 0 4px;color:#111">Download Patanisha App 📲</h2><p style="font-size:14px;color:#666;line-height:1.5">Faster • Full screen • No browser bar<br>Chat, Voice & Video calls work better in the App.</p><button id="installAppBtn" style="width:100%;padding:16px;border:none;border-radius:16px;background:linear-gradient(135deg,#FF8C00,#FF5252);color:#fff;font-size:17px;font-weight:800;cursor:pointer;margin-top:12px">⬇️ Download App - FREE</button><p id="installStatus" style="display:none;font-size:13px;color:#E65100;margin-top:10px">⏳ Preparing install... please wait 2 seconds and tap again</p><button onclick="closeInstallPopup()" style="width:100%;padding:14px;border:none;background:none;color:#888;font-size:14px;font-weight:700;cursor:pointer;margin-top:4px">Maybe Later</button></div></div>
-<script>
-(function(){var deferredPrompt=null;var popup=document.getElementById('installPopup');var isInstalled=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone;function updateProfileDownloadBtn(){var btn=document.getElementById('profileDownloadBtn');var title=document.getElementById('profileDownloadTitle');var sub=document.getElementById('profileDownloadSub');var box=document.getElementById('profileDownloadBox');if(!btn)return;if(isInstalled){btn.textContent='✅ Installed';btn.style.background='#25D366';btn.style.color='#fff';if(title)title.textContent='Patanisha App Installed ✅';if(sub)sub.textContent='You are using the App version';if(box)box.style.background='linear-gradient(135deg,#25D366,#128C7E)';}else{btn.textContent='⬇️ Download';if(title)title.textContent='Download Patanisha App 📲';if(sub)sub.textContent='Faster • Full screen • No browser bar';if(box)box.style.background='linear-gradient(135deg,#FF8C00,#FF5252)';}}window.updateProfileDownloadBtn=updateProfileDownloadBtn;updateProfileDownloadBtn();if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});}window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredPrompt=e;});window.openInstallFromProfile=function(){if(isInstalled){showToast('✅ App already installed - open it from Home Screen');return;}try{localStorage.removeItem('patanisha_installed');}catch(e){}if(popup)popup.style.display='flex';};window.closeInstallPopup=function(){if(popup)popup.style.display='none';};var installBtn=document.getElementById('installAppBtn');if(installBtn)installBtn.addEventListener('click',async function(){if(deferredPrompt){installBtn.textContent='⏳ Installing...';deferredPrompt.prompt();var choice=await deferredPrompt.userChoice;if(choice.outcome==='accepted'){installBtn.textContent='✅ Installing... check Home Screen';}else{installBtn.textContent='⬇️ Download App - FREE';showToast('Tap Download again, then tap Install');}deferredPrompt=null;}else{var st=document.getElementById('installStatus');if(st)st.style.display='block';installBtn.textContent='⏳ Please wait... tap again in 2s';setTimeout(function(){installBtn.textContent='⬇️ Download App - FREE';},2000);if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});}});window.addEventListener('appinstalled',function(){isInstalled=true;try{localStorage.setItem('patanisha_installed','1');}catch(e){}updateProfileDownloadBtn();if(popup)popup.style.display='none';showToast('✅ App installed - check Home Screen');});})();
+try{if(typeof firebase!=='undefined'&&!firebase.apps.length)firebase.initializeApp(firebaseConfig);window.PatanishaDB=firebase.database();}catch(e){}
 </script>
 <script>
-(function(){function closeAllPopups(){var closed=false;var ids=['boyProfilePopup','withdrawPopup','installPopup','adminChatPopupFemale'];ids.forEach(function(id){var el=document.getElementById(id);if(el&&el.style.display!=='none'&&el.style.display!==''){el.style.display='none';closed=true;}});return closed;}function goHomeOnBack(){try{var homePage=document.getElementById('page-home');var onHome=homePage&&!homePage.classList.contains('hidden');if(!onHome){if(typeof showPage==='function')showPage('home');else if(homePage)homePage.classList.remove('hidden');window.scrollTo(0,0);return true;}}catch(e){}return false;}try{history.pushState({patanishaHome:1},'');}catch(e){}window.addEventListener('popstate',function(e){var wasPopup=closeAllPopups();if(wasPopup){try{history.pushState({patanishaHome:1},'');}catch(e){}return;}try{history.pushState({patanishaHome:1},'');}catch(e){}goHomeOnBack();try{history.pushState({patanishaHome:1},'');}catch(e){}});})();
-</script>
-<script>
-window.openChats=function(){if(window.ChatManager)ChatManager.openInbox();else alert('Chat not loaded - female.js failed. Check script is female.js?v=1034');};
-window.openInbox=window.openChats;window.showChats=window.openChats;window.openInboxSafe=window.openChats;
-window.openChatByIndex=function(i){if(window.ChatManager)ChatManager.openChatByIndex(i);else alert('Chat not loaded - female.js failed');};
-window.openChatById=function(id){if(!window.ChatManager){alert('Chat not loaded - female.js failed');return;}if(typeof id==='number')ChatManager.openChatByIndex(id);else ChatManager.openChatById(id);};
-window.openChatFromHome=window.openChatById;window.openChatFromProfile=window.openChatById;
+let banned=JSON.parse(localStorage.getItem('patanishaBanned'))||[];
+let S={tab:null,page:1,pageSize:20,search:'',sort:'coinsDesc',verify:'pending',deposit:'all',ref:'all'};
+let C={users:[],deposits:[],withdrawals:[],verifs:[],refs:[],bonus:{}};
+let _detailId=null,_detailUser=null,_cacheAt=0,_loading=null,_loaded={verify:false,deposit:false,referral:false,withdraw:false},_searchT=null,_chatUid=null;
+const $=id=>document.getElementById(id);
+function getDB(){if(window.PatanishaDB)return window.PatanishaDB;try{if(typeof firebase!=='undefined'&&firebase.database){window.PatanishaDB=firebase.database();return window.PatanishaDB;}}catch(e){}return null;}
+function showAlert(m,t){let a=$('alert');a.className='alert '+(t==='error'?'error':'success');a.innerText=m;a.style.display='block';setTimeout(()=>a.style.display='none',3000);}
+function fbOnce(ref){let db=getDB();if(!db)return Promise.resolve(null);return Promise.race([db.ref(ref).once('value'),new Promise(r=>setTimeout(()=>r(null),8000))]);}
+function esc(v){return String(v==null?'':v).replace(/</g,'&lt;');}
+function isMale(u){return (u&&u.gender||'').toLowerCase().startsWith('male');}
+function coinsOf(u){if(!u) return 0; return isMale(u)?Number(u.coins||0):Number(u.earnings!=null?u.earnings:u.coins||0);}
+function isOnline(u){let ls=u.lastSeen||u.onlineAt||0;return u.online===true&&(!ls||Date.now()-ls<120000)||(ls&&Date.now()-ls<120000);}
+function fmtTime(ts){if(!ts)return'Never';let d=Date.now()-ts;if(d<60000)return'Just now';if(d<3600000)return Math.floor(d/60000)+' min ago';if(d<86400000)return Math.floor(d/3600000)+' hours ago';return new Date(ts).toLocaleString();}
+function csvCell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+function downloadCSV(name,header,rows){let csv=header.map(csvCell).join(',')+'\r\n'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');let b=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();URL.revokeObjectURL(a.href);}
+function normUser(v, key){
+  if(!v) return null;
+  let id = v.id||v.userId||v.displayId||key||'';
+  if(!id) return null;
+  return Object.assign({}, v, {id:String(id), displayId:String(v.displayId||v.userId||v.id||id), gender: v.gender||'Female'});
+}
+function findUserById(id){
+  if(!id) return null;
+  let s=String(id).trim().toLowerCase();
+  return C.users.find(x=>String(x.id).toLowerCase()===s || String(x.displayId||'').toLowerCase()===s || String(x.userId||'').toLowerCase()===s) || null;
+}
+async function loadUsers(force){
+  if(!force&&C.users.length&&Date.now()-_cacheAt<30000)return;
+  if(_loading)return _loading;
+  _loading=(async()=>{
+    $('topMeta').innerText='Loading users…';
+    let snap=await fbOnce('users');let map=new Map();
+    if(snap)snap.forEach(c=>{let v=c.val()||{};let n=normUser(v,c.key);if(!n) return;if(map.has(String(n.id)))Object.assign(map.get(String(n.id)),n,{id:String(n.id)});else map.set(String(n.id),n);});
+    C.users=[...map.values()];
+    C.users.forEach(u=>{ if((u.banned===true||u.verificationStatus==='banned') && !banned.includes(String(u.id))) banned.push(String(u.id)); });
+    localStorage.setItem('patanishaBanned', JSON.stringify(banned));
+    _cacheAt=Date.now();
+    let f=C.users.filter(u=>!isMale(u)),m=C.users.filter(isMale);
+    $('totalUsers').innerText=C.users.length;$('totalFemale').innerText=f.length;$('totalMale').innerText=m.length;$('bannedUsers').innerText=banned.length;$('onlineUsers').innerText=C.users.filter(isOnline).length;
+    $('userBreakdown').innerText='👩 '+f.length+' • 👨 '+m.length;$('femaleBreakdown').innerText='💰 '+f.reduce((s,u)=>s+coinsOf(u),0).toFixed(0)+' coins';$('maleBreakdown').innerText='🪙 '+m.reduce((s,u)=>s+coinsOf(u),0)+' coins';
+    $('topMeta').innerText=C.users.length+' users • '+f.length+' female • '+m.length+' male • Updated '+new Date().toLocaleTimeString();
+    _loading=null;
+  })();return _loading;
+}
+async function loadAllFast(){
+  try{
+    await loadUsers(true);
+    await Promise.all([loadVerifications(true), loadDeposits(true), loadReferralStats(true), loadWithdrawalsFirebase(true)]);
+  }catch(e){}
+}
+function refreshAll(force){if(force){_cacheAt=0;_loaded={verify:false,deposit:false,referral:false,withdraw:false};}loadAllFast().then(()=>{if(S.tab)renderAnchors();});showAlert('Refreshed','success');}
+window.addEventListener('load',()=>{
+  buildTabs();
+  $('topMeta').innerText='Loading everything...';
+  loadAllFast();
+});
+function buildTabs(){let tabs=[['all','All Anchors'],['female','Female'],['male','Male'],['pending','Pending Approval'],['banned','Suspended'],['online','● Online Now']];$('anchorTabs').innerHTML=tabs.map(function(t){ var k=t[0], l=t[1]; return '<button class="tab '+(S.tab===k?'active':'')+'" onclick="setFilter(\''+k+'\')">'+l+'</button>'; }).join('');}
+async function setFilter(tab){await loadUsers(false);S.tab=tab;S.page=1;buildTabs();renderAnchors();document.getElementById('anchorBox').scrollIntoView({behavior:'smooth'});}
+function exitAnchors(){S.tab=null;S.page=1;S.search='';$('anchorSearch').value='';buildTabs();$('anchorWrap').innerHTML='<div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.<br>Nothing is shown until you tap.</div>';$('anchorPager').style.display='none';$('exitAnchorBtn').style.display='none';$('listCount').innerText='Hidden';window.scrollTo({top:0,behavior:'smooth'});}
+function onSearch(){if(!S.tab)return;clearTimeout(_searchT);_searchT=setTimeout(()=>{S.search=$('anchorSearch').value.trim().toLowerCase();S.page=1;renderAnchors();},250);}
+function changePage(d){if(!S.tab)return;let total=filteredUsers().length,max=Math.max(1,Math.ceil(total/S.pageSize));S.page=Math.min(max,Math.max(1,S.page+d));renderAnchors();}
+function filteredUsers(){
+  let list=C.users;
+  if(S.tab!=='banned') list=list.filter(u=>!banned.includes(String(u.id)) && u.banned!==true && u.verificationStatus!=='banned');
+  if(S.tab==='female')list=list.filter(u=>!isMale(u));if(S.tab==='male')list=list.filter(isMale);if(S.tab==='pending')list=list.filter(u=>u.verificationStatus==='pending');if(S.tab==='banned')list=list.filter(u=>banned.includes(String(u.id))||u.banned===true||u.verificationStatus==='banned');if(S.tab==='online')list=list.filter(isOnline);if(S.search)list=list.filter(u=>((u.name||'').toLowerCase().includes(S.search)||(String(u.id||'').toLowerCase().includes(S.search))||(u.email||'').toLowerCase().includes(S.search)));let s=$('sortSel').value;if(s==='coinsDesc')list=[...list].sort((a,b)=>coinsOf(b)-coinsOf(a));if(s==='coinsAsc')list=[...list].sort((a,b)=>coinsOf(a)-coinsOf(b));if(s==='name')list=[...list].sort((a,b)=>(a.name||'').localeCompare(b.name||''));if(s==='newest')list=[...list].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));return list;}
+function renderAnchors(){
+  if(!S.tab){$('anchorWrap').innerHTML='<div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.</div>';return;}
+  let list=filteredUsers();let max=Math.max(1,Math.ceil(list.length/S.pageSize));if(S.page>max)S.page=max;let page=list.slice((S.page-1)*S.pageSize,S.page*S.pageSize);
+  $('listCount').innerText=list.length+' users';$('exitAnchorBtn').style.display='inline-block';$('anchorPager').style.display='flex';$('pageInfo').innerText='Page '+S.page+' / '+max+' • '+list.length+' users';
+  if(!page.length){$('anchorWrap').innerHTML='<div class="empty">No users in this filter.</div>';return;}
+  $('anchorWrap').innerHTML='<div style="overflow-x:auto"><table><thead><tr><th></th><th>ID</th><th>Name</th><th>Coins</th><th>Gender</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+page.map(u=>{let ban=banned.includes(String(u.id))||u.banned===true||u.verificationStatus==='banned';let safeId=String(u.id).replace(/'/g,'');return '<tr><td><div style="width:36px;height:36px;border-radius:50%;background:#FFD600;display:flex;align-items:center;justify-content:center;font-weight:700">'+esc((u.name||'?')[0].toUpperCase())+'</div></td><td><b>'+esc(u.id)+'</b></td><td>'+esc(u.name||'User')+' '+(isOnline(u)?'●':'')+'</td><td><b>'+coinsOf(u).toFixed(2)+'</b></td><td>'+(isMale(u)?'Male':'Female')+'</td><td><span class="pill '+(ban?'pill-ban':u.verificationStatus==='pending'?'pill-pen':'pill-ok')+'">'+(ban?'SUSPENDED':(u.verificationStatus||'approved').toUpperCase())+'</span></td><td style="white-space:nowrap;display:flex;gap:6px"><button class="btn btn-y" onclick="openUserDetail(\''+safeId+'\')">details</button><button class="btn '+(ban?'btn-gr':'btn-r')+'" onclick="event.stopPropagation();toggleBan(\''+safeId+'\')">'+(ban?'Un-Suspend':'Suspend')+'</button><button class="btn btn-r" onclick="event.stopPropagation();deleteUserForever(\''+safeId+'\')">🗑</button></td></tr>';}).join('')+'</tbody></table></div>';
+}
+async function downloadFemale(){if(!C.users.length)await loadUsers(false);let list=C.users.filter(u=>!isMale(u)).sort((a,b)=>coinsOf(b)-coinsOf(a));if(!list.length)return showAlert('No female users loaded','error');downloadCSV('Patanisha_Female_ID_Name_Coins.csv',['ID','Name','Coins'],list.map(u=>[u.id||'',u.name||'',coinsOf(u)]));showAlert('✅ Downloaded '+list.length+' female users','success');}
+function downloadCurrent(){if(!S.tab)return showAlert('Tap Female / Male / All first','error');let list=filteredUsers();downloadCSV('Patanisha_Current_List.csv',['ID','Name','Coins'],list.map(u=>[u.id||'',u.name||'',coinsOf(u)]));showAlert('✅ Downloaded '+list.length+' users','success');}
+function downloadOneUserExcel(){if(!_detailUser)return;downloadCSV('Patanisha_'+(_detailUser.id||'user')+'.csv',['ID','Name','Coins'],[[_detailUser.id||'',_detailUser.name||'',coinsOf(_detailUser)]]);}
+async function openUserDetail(id){
+  _detailId=String(id);$('detailResetMsg').textContent='';$('userDetailOverlay').style.display='block';$('detailTitle').textContent='Loading…';$('detailRows').innerHTML='';$('detailPhotos').innerHTML='';$('detailWithdrawals').innerHTML='';$('detailDeposits').innerHTML='';$('detailWithdrawalsWrap').style.display='none';$('detailDepositsWrap').style.display='none';$('adminMsgHistory').innerHTML='<p class="mini">Loading messages...</p>';$('adminMsgText').value='';
+  let u=C.users.find(x=>String(x.id)===String(id))||null;let snap=await fbOnce('users/'+id);let fb=snap?snap.val()||{}:{};if(Object.keys(fb).length)u=Object.assign({},u||{},normUser(fb,id),{id:String(id)});if(!u){$('detailTitle').textContent='User not found';return;}_detailUser=u;$('detailTitle').textContent=(u.name||'User')+' • '+u.id;$('detailAvatar').src=u.avatar||'https://via.placeholder.com/100/FFD600/000?text=•';$('detailOnline').innerHTML=isOnline(u)?'<span style="color:#00C853">● ONLINE</span>':'<span style="color:#888">○ OFFLINE</span>';$('detailLastSeen').textContent='Last seen: '+fmtTime(u.lastSeen||u.onlineAt);let male=isMale(u);let row=(k,v)=>'<div class="drow"><span>'+k+'</span><b>'+v+'</b></div>';$('detailRows').innerHTML=row('Name',esc(u.name||'-'))+row('ID',esc(u.id||'-'))+row('Email',esc(u.email||'-'))+'<div class="drow"><span>Gender</span><b>'+(male?'Male':'Female')+'</b></div><div style="display:flex;gap:6px;margin:6px 0"><button class="btn btn-b" onclick="fixGender(\''+String(id).replace(/'/g,'')+'\',\'Male\')">♂️ Set Male</button><button class="btn btn-p" onclick="fixGender(\''+String(id).replace(/'/g,'')+'\',\'Female\')">♀️ Set Female</button></div>'+row('City',esc(u.city||'-'))+row('Age',u.age||'-')+row('Coins / Income',coinsOf(u))+row('Verification',(u.verificationStatus||'approved').toUpperCase())+row('Status',banned.includes(String(id))||u.banned===true?'SUSPENDED':'Active');let photos=Array.isArray(u.photos)?u.photos.filter(Boolean):[];if(!photos.length&&u.avatar)photos=[u.avatar];window._detailPhotos=photos;$('detailPhotos').innerHTML=photos.length?photos.map((p,i)=>'<img src="'+p+'" onclick="openDetailPhoto('+i+')" loading="lazy">').join(''):'<p class="mini">No photos</p>';$('detailBio').textContent='Bio: '+(u.bio||'No bio');$('detailActivity').innerHTML='<div class="drow"><span>Friends</span><b>'+((u.friends||[]).length)+'</b></div><div class="drow"><span>Followers</span><b>'+((u.followers||[]).length)+'</b></div>';$('detailApproveBtn').style.display=(!male)?'inline-block':'none';$('detailBanBtn').textContent=(banned.includes(String(id))||u.banned===true)?'Un-Suspend':'Suspend';
+  loadDetailHistory(id,male); loadAdminMsgHistory(id);
+}
+// ===== ADMIN MESSAGES - WHATSAPP STYLE =====
+async function loadAdminMsgHistory(uid){
+  let snap=await fbOnce('adminMessages/'+uid);
+  var list=[];
+  if(snap) snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); });
+  list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+  var box=$('adminMsgHistory');
+  if(!list.length){ box.innerHTML='<p class="mini">No messages yet</p>'; return; }
+  box.innerHTML=list.slice(-50).map(function(m){
+    var isAdmin = (m.from==='admin' || m.fromId==='admin' || m.from==='Admin');
+    var cls = isAdmin ? 'chat-bubble chat-admin' : 'chat-bubble chat-user';
+    var who = isAdmin ? 'You' : ('User ' + esc(m.from||m.fromName||m.fromId||''));
+    return '<div class="'+cls+'"><b>'+who+':</b> ' + esc(m.text||m.message||'') + '<div style="font-size:11px;color:#888;margin-top:4px">'+new Date(m.ts||Date.now()).toLocaleString()+' <button onclick="deleteAdminMessage(\''+uid+'\',\''+m._key+'\')" style="border:none;background:none;cursor:pointer;font-size:14px" title="Delete for Everyone">🗑</button></div></div>';
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+async function sendAdminMessageToUser(userId, text){
+  text=(text||'').trim();
+  if(!userId) return showAlert('Open a user first','error');
+  if(!text) return showAlert('Type a message','error');
+  let db=getDB();if(!db) return showAlert('No Firebase','error');
+  try{
+    await db.ref('adminMessages/'+userId).push({from:'admin', fromId:'admin', fromName:'Admin', to:String(userId), text:text, message:text, ts:Date.now(), read:false});
+    $('adminMsgText').value='';
+    showAlert('✅ Message sent to user','success');
+    loadAdminMsgHistory(userId);
+    if(_chatUid===String(userId)) loadAdminChatThread(userId);
+  }catch(e){ showAlert(e.message,'error'); }
+}
+async function sendTextToUser(){
+  var uid=($('sendTextUserId').value||'').trim();
+  var txt=($('sendTextMsg').value||'').trim();
+  if(!uid) return showAlert('Enter User ID','error');
+  if(!txt) return showAlert('Type a message','error');
+  await sendAdminMessageToUser(uid, txt);
+  $('sendTextMsg').value='';
+  showAlert('✅ Text sent to '+uid,'success');
+}
+async function deleteAdminMessage(uid, key){
+  if(!confirm('Delete this message for Everyone?\nUser will no longer see it. This is WhatsApp-style Delete for Everyone.')) return;
+  let db=getDB(); if(!db) return;
+  try{ await db.ref('adminMessages/'+uid+'/'+key).remove(); }catch(e){}
+  try{
+    let s2=await fbOnce('adminInbox');
+    if(s2) s2.forEach(function(c){ let v=c.val()||{}; if(String(v.fromId||'')===String(uid) || String(v.to||'')===String(uid)){ /* keep flat copy check by ts - delete if text matches handled below */ } });
+  }catch(e){}
+  showAlert('🗑 Message deleted for Everyone','success');
+  loadAdminMsgHistory(uid);
+  if(_chatUid===String(uid)) loadAdminChatThread(uid);
+  loadAdminInbox();
+}
+async function deleteAdminMessageFlat(key){
+  let db=getDB(); if(!db) return;
+  try{ await db.ref('adminInbox/'+key).remove(); }catch(e){}
+}
+async function loadAdminInbox(){
+  let box=$('adminInboxList'); box.innerHTML='Loading...';
+  let snap=await fbOnce('adminMessages');
+  if(!snap){ box.innerHTML='No messages'; return; }
+  let byUser={};
+  snap.forEach(function(userSnap){
+    let uid=userSnap.key;
+    userSnap.forEach(function(c){
+      let v=c.val()||{}; v._key=c.key;
+      if(!byUser[uid]) byUser[uid]=[];
+      byUser[uid].push(v);
+    });
+  });
+  let uids=Object.keys(byUser);
+  if(!uids.length){ box.innerHTML='<p class="mini">No messages from users yet.</p>'; return; }
+  uids.sort(function(a,b){ let la=byUser[a][byUser[a].length-1]||{}, lb=byUser[b][byUser[b].length-1]||{}; return (lb.ts||0)-(la.ts||0); });
+  box.innerHTML = uids.slice(0,50).map(function(uid){
+    let msgs=byUser[uid].sort(function(a,b){return (a.ts||0)-(b.ts||0);});
+    let last=msgs[msgs.length-1]||{};
+    let u=findUserById(uid);
+    let name=u?(u.name||uid):(last.from||uid);
+    let safeUid=String(uid).replace(/'/g,'');
+    let unread=msgs.filter(function(m){return m.from!=='admin'&&m.fromId!=='admin';}).length;
+    return '<div class="tx"><div><b>'+esc(name)+' • '+esc(uid)+'</b><br><small>'+esc(last.text||last.message||'')+'<br>'+new Date(last.ts||Date.now()).toLocaleString()+' • '+msgs.length+' msgs • '+unread+' from user</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="openAdminChat(\''+safeUid+'\')">💬 Open Chat</button><button class="btn btn-y" onclick="openUserDetail(\''+safeUid+'\')">details</button><button class="btn btn-r" onclick="deleteAdminChatForEveryone(\''+safeUid+'\')">🗑 Delete Chat</button></div></div>';
+  }).join('');
+}
+async function deleteAdminChatForEveryone(uid){
+  if(!confirm('Delete ALL chat with '+uid+' for Everyone?\nUser will lose all messages in this chat.')) return;
+  let db=getDB(); if(!db) return;
+  await db.ref('adminMessages/'+uid).remove();
+  showAlert('🗑 Chat deleted for Everyone','success');
+  loadAdminInbox();
+  if(_chatUid===String(uid)) closeAdminChat();
+}
+function openAdminChat(uid){
+  _chatUid=String(uid);
+  let u=findUserById(uid);
+  $('adminChatUserTitle').textContent='💬 '+(u?(u.name||uid):uid)+' • '+uid;
+  $('adminChatOverlay').style.display='block';
+  $('adminChatInput').value='';
+  loadAdminChatThread(uid);
+}
+function closeAdminChat(){ _chatUid=null; $('adminChatOverlay').style.display='none'; }
+async function loadAdminChatThread(uid){
+  let box=$('adminChatThread');
+  let snap=await fbOnce('adminMessages/'+uid);
+  var list=[];
+  if(snap) snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); });
+  list.sort(function(a,b){return (a.ts||0)-(b.ts||0);});
+  if(!list.length){ box.innerHTML='<p class="mini">No messages yet — send the first one below.</p>'; return; }
+  box.innerHTML=list.map(function(m){
+    var isAdmin=(m.from==='admin'||m.fromId==='admin');
+    var cls=isAdmin?'chat-bubble chat-admin':'chat-bubble chat-user';
+    var who=isAdmin?'You':('User '+(m.from||''));
+    return '<div class="'+cls+'"><b>'+esc(who)+':</b> '+esc(m.text||m.message||'')+'<div style="font-size:11px;color:#888;margin-top:4px">'+new Date(m.ts||Date.now()).toLocaleString()+' <button onclick="deleteAdminMessage(\''+uid+'\',\''+m._key+'\')" style="border:none;background:none;cursor:pointer" title="Delete for Everyone">🗑</button></div></div>';
+  }).join('');
+  box.scrollTop=box.scrollHeight;
+}
+async function sendAdminChatMessage(){
+  if(!_chatUid) return;
+  var txt=($('adminChatInput').value||'').trim(); if(!txt) return;
+  await sendAdminMessageToUser(_chatUid, txt);
+  $('adminChatInput').value='';
+  loadAdminChatThread(_chatUid);
+}
+async function loadDetailHistory(uid,isMaleUser){
+  $('detailWithdrawalsWrap').style.display=isMaleUser?'none':'block';
+  $('detailDepositsWrap').style.display=isMaleUser?'block':'none';
+  if(isMaleUser){
+    let snap=await fbOnce('deposits');let list=[];
+    if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid))list.push({key:c.key,...v});});
+    list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    $('detailDeposits').innerHTML=list.length?list.slice(0,20).map(d=>'<div class="drow"><span>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins<br><small>'+esc(d.mpesaCode||'')+' • '+new Date(d.createdAt||Date.now()).toLocaleDateString()+'</small></span><b>'+(d.status||'pending').toUpperCase()+'</b></div>').join(''):'<p class="mini">No deposits</p>';
+  }else{
+    let snap=await fbOnce('withdrawals');let list=[];
+    if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid))list.push({key:c.key,...v});});
+    list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    let approved=list.filter(w=>w.status==='approved');let pending=list.filter(w=>!w.status||w.status==='pending');
+    let totalPaid=approved.reduce((s,w)=>s+Number(w.netKES||0),0);let totalCoins=approved.reduce((s,w)=>s+Number(w.coins||0),0);
+    $('detailWithdrawalsTotal').innerHTML='✅ Paid: <b>'+approved.length+' withdrawals • '+totalCoins+' coins • KES '+totalPaid.toFixed(2)+'</b> &nbsp;|&nbsp; ⏳ Pending: <b>'+pending.length+'</b> &nbsp;|&nbsp; Total: <b>'+list.length+'</b>';
+    $('detailWithdrawals').innerHTML=list.length?list.slice(0,20).map(w=>'<div class="drow"><span>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+'<br><small>'+esc(w.phone||'')+' • '+new Date(w.createdAt||Date.now()).toLocaleDateString()+'</small></span><b>'+(w.status||'pending').toUpperCase()+'</b></div>').join(''):'<p class="mini">No withdrawals yet — she has never withdrawn.</p>';
+  }
+}
+function closeUserDetail(){ $('userDetailOverlay').style.display='none';}
+function openDetailPhoto(i){let p=window._detailPhotos||[];if(!p[i])return;let d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:999999;display:flex;align-items:center;justify-content:center;padding:12px';d.innerHTML='<img src="'+p[i]+'" style="max-width:100%;max-height:90vh;border-radius:12px">';d.onclick=()=>d.remove();document.body.appendChild(d);}
+async function fixGender(id,g){if(!confirm('Set '+id+' to '+g+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+id+'/gender').set(g);}catch(e){showAlert(e.message,'error');return;}let u=C.users.find(x=>String(x.id)===String(id));if(u)u.gender=g;_cacheAt=0;showAlert('✅ Gender set to '+g,'success');if(S.tab)renderAnchors();openUserDetail(id);}
+async function adjustCoinsDetail(){
+  let amt=parseInt($('detailCoinsAdjust').value||'0');if(!amt||!_detailId)return showAlert('Enter coins','error');
+  let db=getDB();if(!db)return showAlert('No Firebase','error');
+  let u=_detailUser||C.users.find(x=>String(x.id)===String(_detailId))||{};
+  let male=isMale(u);
+  let field=male?'coins':'earnings';
+  let snap=await fbOnce('users/'+_detailId+'/'+field);
+  let cur=Number((snap&&snap.val())||coinsOf(u)||0);
+  let next=cur+amt;
+  let upd={}; upd[field]=next; if(!male) upd['coins']=next;
+  await db.ref('users/'+_detailId).update(upd);
+  $('detailResetMsg').textContent='✅ '+field+': '+cur+' → '+next;
+  _cacheAt=0;await loadUsers(true);if(S.tab)renderAnchors();openUserDetail(_detailId);
+}
+async function resetLoginPassword(){let np=$('detailNewPassword').value.trim();if(!np||np.length<6)return showAlert('Password min 6 chars','error');if(!confirm('Reset password for '+_detailId+' to '+np+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_DetailId+'/password').set(np);}catch(e){}$('detailResetMsg').textContent='✅ Password reset to: '+np;showAlert('Password reset','success');}
+async function resetWithdrawalPin(){let pin=$('detailNewPin').value.trim();if(!/^\d{4,6}$/.test(pin))return showAlert('PIN 4-6 digits','error');if(!confirm('Reset PIN for '+_detailId+' to '+pin+'?'))return;let db=getDB();if(db)try{await db.ref('users/'+_DetailId+'/withdrawalPin').set(pin);await db.ref('users/'+_DetailId+'/pin').set(pin);}catch(e){}$('detailResetMsg').textContent='✅ PIN reset to: '+pin;showAlert('PIN reset','success');}
+async function toggleBan(id){
+  id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error');
+  let isBanned=banned.includes(id);
+  if(!isBanned){
+    if(!confirm('SUSPEND this user?\n'+id+'\nThey will be blocked in the app and moved to Suspended list.'))return;
+    await db.ref('users/'+id+'/banned').set(true);
+    await db.ref('users/'+id+'/verificationStatus').set('banned');
+    banned.push(id);localStorage.setItem('patanishaBanned',JSON.stringify(banned));
+    C.users=C.users.filter(u=>String(u.id)!==id);
+    _cacheAt=0;await loadUsers(true);
+    showAlert('⛔ Suspended + Moved to Suspended list','success');
+  }else{
+    if(!confirm('UN-SUSPEND this user?\n'+id+'\nThey will be able to use the app again.'))return;
+    await db.ref('users/'+id+'/banned').set(false);
+    await db.ref('users/'+id+'/verificationStatus').set('approved');
+    banned=banned.filter(x=>x!==id);localStorage.setItem('patanishaBanned',JSON.stringify(banned));
+    _cacheAt=0;await loadUsers(true);
+    showAlert('✅ Un-Suspended','success');
+  }
+  $('bannedUsers').innerText=banned.length;
+  if(S.tab)renderAnchors();
+}
+async function deleteUserForever(id){
+  id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error');
+  let u=C.users.find(x=>String(x.id)===String(id));let name=u?(u.name||'User'):id;
+  if(!confirm('DELETE FOREVER?\n'+name+' • '+id+'\n\nThis will delete:\n- users/'+id+'\n- verifications/'+id+'\n\nCannot be undone!'))return;
+  if(!confirm('Are you SURE? Tap OK again to delete '+name))return;
+  try{
+    await db.ref('users/'+id).remove();
+    await db.ref('verifications/'+id).remove();
+    banned=banned.filter(x=>x!==id);localStorage.setItem('patanishaBanned',JSON.stringify(banned));
+    C.users=C.users.filter(x=>String(x.id)!==id);_cacheAt=0;
+    $('bannedUsers').innerText=banned.length;
+    showAlert('🗑 Deleted Forever: '+name,'success');
+    closeUserDetail();
+    if(S.tab)renderAnchors();
+  }catch(e){showAlert(e.message,'error');}
+}
+async function deleteTxByBtn(btn){
+  let path=btn.getAttribute('data-path');
+  let key=btn.getAttribute('data-key');
+  if(!path||!key) return showAlert('Missing key - refresh page','error');
+  if(!confirm('Delete this transaction?\n'+path+' / '+key+'\nCannot be undone.'))return;
+  let db=getDB();if(!db)return showAlert('No Firebase','error');
+  try{
+    await db.ref(path+'/'+key).remove();
+    showAlert('🗑 Deleted','success');
+    if(path==='deposits'){ C.deposits=C.deposits.filter(d=>String(d.key)!==String(key)); renderDeposits(); }
+    if(path==='withdrawals'){ C.withdrawals=C.withdrawals.filter(w=>String(w.key)!==String(key)); renderWithdrawals(); }
+  }catch(e){showAlert(e.message,'error');}
+}
+async function deleteTx(path,key,label){ return deleteTxByBtn({getAttribute:function(n){ if(n==='data-path')return path; if(n==='data-key')return key; return null; }}); }
+async function deleteAllTx(path){if(!confirm('Delete ALL '+path+'? Cannot be undone.'))return;let db=getDB();if(!db)return;await db.ref(path).remove();showAlert('🗑 All '+path+' deleted','success');if(path==='deposits')loadDeposits(true);if(path==='withdrawals')loadWithdrawalsFirebase(true);}
+async function loadDeposits(force){
+  if(_loaded.deposit&&!force){renderDeposits();return;}
+  let box=$('depositList');box.innerHTML='Loading…';C.deposits=[];
+  let snap=await fbOnce('deposits');
+  if(!snap){box.innerHTML='Timeout - tap Load again';return;}
+  snap.forEach(c=>{let v=c.val()||{}; C.deposits.push({key:c.key, userId:v.userId||v.uid||v.id||'', name:v.name||'', amountKES:v.amountKES||v.amount||0, amount:v.amount||v.amountKES||0, coins:v.coins||0, mpesaCode:v.mpesaCode||v.code||v.mpesa||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0, raw:v});});
+  C.deposits.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  $('totalIncome').innerText='KES '+C.deposits.filter(d=>d.status==='approved').reduce((s,d)=>s+Number(d.amountKES||d.amount||0),0).toLocaleString();
+  _loaded.deposit=true;renderDeposits();
+}
+function switchDepositTab(t,btn){S.deposit=t;document.querySelectorAll('#depositBox .tab').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(!_loaded.deposit)loadDeposits();else renderDeposits();}
+function renderDeposits(){
+  let list=C.deposits;
+  if(S.deposit!=='all')list=list.filter(d=>(d.status||'pending')===S.deposit);
+  let q=($('depositSearch').value||'').toLowerCase().trim();
+  if(q)list=list.filter(d=>((d.name||'')+' '+(d.userId||'')+' '+(d.mpesaCode||'')).toLowerCase().includes(q));
+  if(!list.length){$('depositList').innerHTML='<p class="mini">No deposits in '+S.deposit+' — try All tab. Total loaded: '+C.deposits.length+'</p>';return;}
+  $('depositList').innerHTML=list.slice(0,50).map(d=>'<div class="tx"><div><b>'+esc(d.name||'Unknown')+' • '+esc(d.userId||'')+'</b><br><small>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins • '+esc(d.mpesaCode||'')+' • '+(d.status||'pending').toUpperCase()+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+((!d.status||d.status==='pending')?'<button class="btn btn-g" onclick="approveDeposit(this)" data-key="'+d.key+'" data-uid="'+(d.userId||'')+'" data-coins="'+(d.coins||0)+'">✅ Approve</button><button class="btn btn-r" onclick="rejectDeposit(this)" data-key="'+d.key+'">❌ Reject</button>':'')+'<button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="deposits" data-key="'+d.key+'">🗑 Delete</button></div></div>').join('');
+}
+async function approveDeposit(btnOrKey,uid,coins){
+  let key=null;
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); coins=btnOrKey.getAttribute('data-coins'); }
+  else key=btnOrKey;
+  if(!key)return;
+  if(!confirm('Approve +'+coins+' to '+uid+'?'))return;let db=getDB();if(!db)return;await db.ref('deposits/'+key+'/status').set('approved');let s=await fbOnce('users/'+uid+'/coins');await db.ref('users/'+uid+'/coins').set(Number((s&&s.val())||0)+Number(coins||0));_cacheAt=0;loadDeposits(true);
+}
+async function rejectDeposit(btnOrKey){
+  let key=null;
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute) key=btnOrKey.getAttribute('data-key'); else key=btnOrKey;
+  if(!key)return;
+  if(!confirm('Reject deposit?'))return;let db=getDB();await db.ref('deposits/'+key+'/status').set('rejected');loadDeposits(true);
+}
+async function loadVerifications(force){
+  if(_loaded.verify&&!force){renderVerifications();return;}
+  C.verifs=[];
+  let snap=await fbOnce('verifications');
+  if(snap)snap.forEach(c=>{let v=c.val()||{};C.verifs.push({userId:v.userId||c.key, name:v.name||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0, raw:v});});
+  if(!C.users.length) await loadUsers(false);
+  C.users.forEach(u=>{
+    if(isMale(u)) return;
+    if(C.verifs.find(x=>String(x.userId)===String(u.id))) return;
+    let st=(u.verificationStatus||'').toLowerCase();
+    if(st==='banned') return;
+    C.verifs.push({userId:String(u.id), name:u.name||'User', status:st||'pending', createdAt:u.createdAt||0});
+  });
+  C.verifs.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));_loaded.verify=true;renderVerifications();
+}
+function switchVerifyTab(t,btn){S.verify=t;document.querySelectorAll('#verifyBox .tab').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(!_loaded.verify)loadVerifications();else renderVerifications();}
+function renderVerifications(){
+  let list=C.verifs;
+  if(S.verify!=='all')list=list.filter(v=>(v.status||'pending')===S.verify);
+  if(!list.length){$('verifyList').innerHTML='<p class="mini">No ladies in '+S.verify+' — try All tab. Total: '+C.verifs.length+'</p>';return;}
+  $('verifyList').innerHTML=list.slice(0,30).map(v=>'<div class="tx"><div><b>'+esc(v.name||'Unknown')+' • '+esc(v.userId||'')+'</b><br><small>'+(v.status||'pending').toUpperCase()+'</small></div><div style="display:flex;gap:6px"><button class="btn btn-g" onclick="approveLadyAdmin(\''+v.userId+'\')">✅ Approve</button><button class="btn btn-r" onclick="rejectLadyAdmin(\''+v.userId+'\')">❌ Reject</button><button class="btn btn-y" onclick="openUserDetail(\''+v.userId+'\')">details</button></div></div>').join('');
+}
+async function approveLadyAdmin(id){let db=getDB();if(db)try{await db.ref('verifications/'+id+'/status').set('approved');await db.ref('users/'+id+'/verificationStatus').set('approved');}catch(e){}showAlert('✅ Approved','success');_loaded.verify=false;loadVerifications(true);loadUsers(true);}
+async function rejectLadyAdmin(id){if(!confirm('Reject '+id+'?'))return;let db=getDB();if(db)try{await db.ref('verifications/'+id+'/status').set('rejected');await db.ref('users/'+id+'/verificationStatus').set('rejected');}catch(e){}showAlert('❌ Rejected','success');_loaded.verify=false;loadVerifications(true);}
+async function loadReferralStats(force){
+  if(_loaded.referral&&!force){renderReferralList();return;}
+  $('referralList').innerHTML='<p class="mini">Loading...</p>';
+  C.refs=[];C.bonus={};let total=0;
+  function addRef(referrerId, referredId, v, source){
+    if(!referrerId||!referredId) return;
+    if(String(referrerId)===String(referredId)) return;
+    v=v||{}; if(typeof v!=='object') v={};
+    let paid=!!(v.rewardPaid||v.paid||v.status==='paid'||v.status==='approved'||v.bonusPaid);
+    let name=v.name||v.referredName||v.username||'';
+    let u=findUserById(referredId); if(!name&&u) name=u.name||'';
+    if(!name) name='User '+String(referredId).slice(0,6);
+    let ts=v.ts||v.createdAt||v.time||0;
+    if(C.refs.find(r=>String(r.referrerId)===String(referrerId)&&String(r.referredId)===String(referredId))) return;
+    if(paid)total+=100;
+    C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts,source:source||'', _key: String(referrerId)+'_'+String(referredId)});
+    if(!C.bonus[referrerId])C.bonus[referrerId]={count:0,coins:0};
+    C.bonus[referrerId].count++;if(paid)C.bonus[referrerId].coins+=100;
+  }
+  try{
+    let snap=await fbOnce('referrals');
+    if(snap)snap.forEach(rs=>{
+      let rid=rs.key;let v=rs.val()||{};
+      if(v && typeof v==='object' && (v.referredId||v.name||v.rewardPaid!==undefined||v.paid!==undefined||v.referrerId)){
+        addRef(v.referrerId||rid, v.referredId||rs.key, v, 'referrals');
+      } else if(v && typeof v==='object'){
+        Object.keys(v).forEach(k=>{ let ch=v[k]||{}; if(typeof ch==='object') addRef(rid,k,ch,'referrals'); else addRef(rid,k,{name:String(ch)},'referrals'); });
+      }
+    });
+  }catch(e){}
+  try{
+    let snap2=await fbOnce('referralBonuses');
+    if(snap2)snap2.forEach(c=>{let v=c.val()||{}; if(v.referrerId||v.referredId) addRef(v.referrerId||c.key, v.referredId||c.key, v, 'referralBonuses'); else if(typeof v==='object'){ Object.keys(v).forEach(k=>{ addRef(c.key,k,v[k]||{},'referralBonuses'); }); }});
+  }catch(e){}
+  try{
+    if(!C.users.length) await loadUsers(false);
+    C.users.forEach(u=>{
+      let ref=u.referredBy||u.referrerId||u.referralBy||u.invitedBy||u.refBy||u.referrer||'';
+      if(ref) addRef(ref, u.id, {name:u.name, ts:u.createdAt||0, rewardPaid:!!(u.referralPaid||u.referralRewardPaid)}, 'users.referredBy');
+      if(u.referrals && typeof u.referrals==='object'){
+        Object.keys(u.referrals).forEach(k=>{ addRef(u.id, k, u.referrals[k]||{}, 'users.referrals'); });
+      }
+    });
+  }catch(e){}
+  $('totalReferrals').innerText=C.refs.length;$('totalBonusPaid').innerText=total;_loaded.referral=true;renderReferralList();
+}
+function switchRefTab(t,btn){S.ref=t;document.querySelectorAll('#referralBox .tab').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(!_loaded.referral)loadReferralStats();else renderReferralList();}
+function renderReferralList(){
+  let box=$('referralList');
+  if(S.ref==='leaders'){let l=Object.entries(C.bonus).sort((a,b)=>b[1].coins-a[1].coins).slice(0,20);box.innerHTML=l.length?l.map(function(entry,i){ var id=entry[0], v=entry[1]; return '<div class="tx"><b>'+(i+1)+'. '+esc(id)+' • '+v.count+' joined</b><b>+'+v.coins+'</b></div>'; }).join(''):'<p class="mini">No referrals — nobody used a link yet. Check: does your app save referredBy on signup?</p>';return;}
+  let list=[...C.refs].sort((a,b)=>b.ts-a.ts);
+  if(S.ref==='paid')list=list.filter(x=>x.paid);if(S.ref==='unpaid')list=list.filter(x=>!x.paid);
+  if(!list.length){ box.innerHTML='<p class="mini">No referrals in '+S.ref+' — total found: '+C.refs.length+'. If you tested a link, check that signup saves referredBy.</p>'; return; }
+  box.innerHTML=list.slice(0,50).map(function(r,idx){
+    let payBtn = r.paid ? '<span>✅ +100 paid</span>' : '<button class="btn btn-g" onclick="payReferralBonus(this)" data-referrer="'+r.referrerId+'" data-referred="'+r.referredId+'">💰 Pay +100</button>';
+    return '<div class="tx"><b>👤 '+esc(r.name)+' • '+esc(r.referredId)+'</b><span>Referrer: '+esc(r.referrerId)+' • '+(r.paid?'✅ +100':'⏳ NOT YET')+'</span><div style="display:flex;gap:6px">'+payBtn+'<button class="btn btn-r" onclick="deleteReferral(\''+r.referrerId+'\',\''+r.referredId+'\')">🗑 Delete for Everyone</button></div></div>';
+  }).join('');
+}
+async function payReferralBonus(btn){
+  let referrerId=btn.getAttribute('data-referrer');
+  let referredId=btn.getAttribute('data-referred');
+  if(!referrerId||!referredId) return;
+  if(!confirm('Pay +100 coins to link owner?\nReferrer: '+referrerId+'\nReferred: '+referredId)) return;
+  let db=getDB();if(!db)return showAlert('No Firebase','error');
+  try{
+    let u=findUserById(referrerId);
+    if(!u){ let s=await fbOnce('users/'+referrerId); if(s&&s.val()) u=normUser(s.val(),referrerId); }
+    if(!u) return showAlert('Referrer not found: '+referrerId,'error');
+    let male=isMale(u);
+    let field=male?'coins':'earnings';
+    let s2=await fbOnce('users/'+u.id+'/'+field); let cur=Number((s2&&s2.val())||coinsOf(u)||0);
+    let upd={}; upd[field]=cur+100; if(!male) upd['coins']=cur+100;
+    await db.ref('users/'+u.id).update(upd);
+    try{ await db.ref('referrals/'+referrerId+'/'+referredId+'/rewardPaid').set(true); }catch(e){}
+    try{ await db.ref('referrals/'+referrerId+'/'+referredId+'/paid').set(true); }catch(e){}
+    try{ await db.ref('referralBonuses/'+referrerId+'/'+referredId).set({referrerId:referrerId,referredId:referredId,amount:100,paid:true,ts:Date.now()}); }catch(e){}
+    try{ await db.ref('users/'+referredId+'/referralPaid').set(true); }catch(e){}
+    showAlert('✅ +100 paid to '+ (u.name||referrerId),'success');
+    _loaded.referral=false; _cacheAt=0; await loadReferralStats(true); await loadUsers(true);
+  }catch(e){ showAlert(e.message,'error'); }
+}
+// ===== REFERRAL DELETE - PERMANENT, ALL SOURCES =====
+async function deleteReferral(referrerId, referredId){
+  if(!confirm('Delete this referral for Everyone?\nReferrer: '+referrerId+'\nReferred: '+referredId+'\nIt will NOT come back after refresh. This does NOT take back +100 already paid.')) return;
+  let db=getDB(); if(!db) return;
+  let fields=['referredBy','referrerId','referralBy','invitedBy','refBy','referrer','referralPaid','referralRewardPaid','referralBonusPaid'];
+  try{
+    await db.ref('referrals/'+referrerId+'/'+referredId).remove();
+    await db.ref('referrals/'+referredId).remove();
+    await db.ref('referralBonuses/'+referrerId+'/'+referredId).remove();
+    await db.ref('referralBonuses/'+referredId).remove();
+    await db.ref('referralBonuses/'+referrerId).remove();
+    await db.ref('users/'+referrerId+'/referrals/'+referredId).remove();
+    await db.ref('users/'+referrerId+'/referralList/'+referredId).remove();
+    await db.ref('users/'+referrerId+'/referred/'+referredId).remove();
+    for(let f of fields){ try{ await db.ref('users/'+referredId+'/'+f).remove(); }catch(e){} }
+    // If referred user was created with this referrer, clear it even if field name differs
+    try{ let s=await fbOnce('users/'+referredId); let v=s?s.val()||{}:{}; for(let k of Object.keys(v)){ if(/referr|invit|refBy/i.test(k) && String(v[k])===String(referrerId)){ await db.ref('users/'+referredId+'/'+k).remove(); } } }catch(e){}
+    // Tombstone so old cached referral.js cannot re-create it
+    await db.ref('deletedReferrals/'+referrerId+'_'+referredId).set({referrerId:referrerId,referredId:referredId,deletedAt:Date.now()});
+  }catch(e){ showAlert(e.message,'error'); return; }
+  C.refs = C.refs.filter(r=> !(String(r.referrerId)===String(referrerId) && String(r.referredId)===String(referredId)));
+  if(C.bonus[referrerId]){ C.bonus[referrerId].count=Math.max(0,C.bonus[referrerId].count-1); }
+  _cacheAt=0;
+  showAlert('🗑 Referral deleted for Everyone — will NOT come back','success');
+  renderReferralList();
+}
+async function deleteAllReferrals(){
+  if(!confirm('Delete ALL referrals for Everyone? Cannot be undone. Bonuses already paid will NOT be taken back.')) return;
+  let db=getDB(); if(!db) return;
+  try{
+    await db.ref('referrals').remove();
+    await db.ref('referralBonuses').remove();
+    await db.ref('adminInbox').remove();
+    if(!C.users.length) await loadUsers(true);
+    let fields=['referredBy','referrerId','referralBy','invitedBy','refBy','referrer','referralPaid','referralRewardPaid','referralBonusPaid'];
+    for(let u of C.users){
+      for(let f of fields){ try{ await db.ref('users/'+u.id+'/'+f).remove(); }catch(e){} }
+      try{ await db.ref('users/'+u.id+'/referrals').remove(); }catch(e){}
+      try{ await db.ref('users/'+u.id+'/referralList').remove(); }catch(e){}
+    }
+  }catch(e){ showAlert(e.message,'error'); return; }
+  C.refs=[]; C.bonus={};
+  _cacheAt=0; _loaded.referral=false;
+  showAlert('🗑 All referrals deleted for Everyone','success');
+  renderReferralList();
+}
+async function loadWithdrawalsFirebase(force){if(_loaded.withdraw&&!force){renderWithdrawals();return;}C.withdrawals=[];let snap=await fbOnce('withdrawals');if(snap)snap.forEach(c=>{let v=c.val()||{}; C.withdrawals.push({key:c.key, userId:v.userId||v.uid||v.id||'', name:v.name||'', coins:v.coins||0, netKES:v.netKES||0, phone:v.phone||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0});});C.withdrawals.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));_loaded.withdraw=true;renderWithdrawals();}
+function renderWithdrawals(){
+  let list=C.withdrawals.filter(w=>!w.status||w.status==='pending');
+  $('pendingWithdrawalsCount').innerText=list.length;
+  if(!list.length){$('withdrawList').innerHTML='<p class="mini">No pending withdrawals — total loaded: '+C.withdrawals.length+'</p>';return;}
+  $('withdrawList').innerHTML=list.slice(0,30).map(w=>'<div class="tx"><div><b>'+esc(w.name||'Unknown')+' • '+esc(w.userId||'')+'</b><br><small>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+' • '+esc(w.phone||'')+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="approveWithdrawalFirebase(\''+w.key+'\')">✅ Approve</button><button class="btn btn-r" onclick="rejectWithdrawalFirebase(this)" data-key="'+w.key+'" data-coins="'+(w.coins||0)+'" data-uid="'+(w.userId||'')+'">❌ Reject</button><button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="withdrawals" data-key="'+w.key+'">🗑 Delete</button></div></div>').join('');
+}
+async function approveWithdrawalFirebase(key){let db=getDB();if(!db)return;await db.ref('withdrawals/'+key+'/status').set('approved');showAlert('Approved','success');loadWithdrawalsFirebase(true);}
+async function rejectWithdrawalFirebase(btnOrKey,coins,uid){
+  let key=null;
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); coins=btnOrKey.getAttribute('data-coins'); uid=btnOrKey.getAttribute('data-uid'); } else key=btnOrKey;
+  if(!key)return;
+  let db=getDB();if(!db)return;
+  await db.ref('withdrawals/'+key+'/status').set('rejected');
+  if(uid&&coins){
+    try{
+      let s=await fbOnce('users/'+uid+'/earnings'); let cur=Number((s&&s.val())||0);
+      await db.ref('users/'+uid).update({earnings:cur+Number(coins), coins:cur+Number(coins)});
+      await db.ref('earnings/'+uid).push({amount:Number(coins),reason:'Withdrawal rejected - refunded',ts:Date.now()});
+    }catch(e){}
+  }
+  showAlert('Rejected + refunded','success');loadWithdrawalsFirebase(true);
+}
+async function sendCoinsToMale(){
+  let id=($('creditMaleId').value||'').trim();
+  let coinsStr=($('creditMaleCoins').value||'').trim();
+  let name=($('creditMaleName').value||'').trim();
+  if(!id||!coinsStr)return showAlert('Enter ID + Coins only','error');
+  let coins=parseInt(coinsStr,10);
+  if(!coins||coins<=0)return showAlert('Enter valid coins','error');
+  if(!C.users.length) await loadUsers(false);
+  let u=findUserById(id);
+  if(!u){let s=await fbOnce('users/'+id);if(s&&s.val()){u=normUser(s.val(),id); C.users.push(u);}}
+  if(!u)return showAlert('User not found for ID: '+id,'error');
+  let db=getDB();if(!db)return;
+  let male=isMale(u);
+  let field=male?'coins':'earnings';
+  let s2=await fbOnce('users/'+u.id+'/'+field); let cur=Number((s2&&s2.val())||coinsOf(u)||0);
+  let upd={}; upd[field]=cur+coins; if(!male) upd['coins']=cur+coins;
+  await db.ref('users/'+u.id).update(upd);
+  _cacheAt=0;showAlert('✅ '+coins+' coins sent to '+(u.name||name||u.id)+' (ID '+u.id+')','success');
+  $('creditMaleName').value='';$('creditMaleId').value='';$('creditMaleCoins').value='';
+  await loadUsers(true);
+}
 </script>
 </body>
 </html>
