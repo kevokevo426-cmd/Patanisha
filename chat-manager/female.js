@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1052 LAST FINAL - All fixes: gift, no free 10, 60min refund, no pushState, video autotrim, call wording
+// v1054 LAST FINAL - Autodelete: >10 chats + >7 days = permanent delete. All v1052+v1053 fixes inside.
 window.FEMALE_RUNS = true;
 (function() {
   try {
@@ -71,6 +71,48 @@ function saveCachedMsgs(id, msgs) {
   try { localStorage.setItem('patanisha_msgs_' + id, JSON.stringify((msgs || []).slice(-100))); }
   catch (e) {}
 }
+// ---- AUTODELETE: >10 chats + >7 days = permanent ----
+var _autoDeleteRunning = false;
+async function _autoDeleteOldChats(silent) {
+  try {
+    if (_autoDeleteRunning) return 0;
+    if (!myProfile || !_myId()) return 0;
+    _autoDeleteRunning = true;
+    var talked = getTalkedTo();
+    if (!talked.length) { _autoDeleteRunning = false; return 0; }
+    var now = Date.now();
+    var WEEK = 7 * 24 * 60 * 60 * 1000;
+    var currentId = (window.ChatManager && ChatManager.currentChatUser) ? String(_otherId(ChatManager.currentChatUser)) : '';
+    var sorted = talked.slice().sort(function(a, b) { return (b.lastTs || 0) - (a.lastTs || 0); });
+    var toDelete = [];
+    var seenDel = {};
+    sorted.forEach(function(t) {
+      var tid = String(_otherId(t));
+      if (tid === currentId) return;
+      if ((now - (t.lastTs || 0)) > WEEK) { if (!seenDel[tid]) { seenDel[tid] = 1; toDelete.push(t); } }
+    });
+    var over = sorted.slice(10);
+    over.forEach(function(t) {
+      var tid = String(_otherId(t));
+      if (tid === currentId) return;
+      if (!seenDel[tid]) { seenDel[tid] = 1; toDelete.push(t); }
+    });
+    if (!toDelete.length) { _autoDeleteRunning = false; return 0; }
+    var delIds = toDelete.map(function(t) { return String(_otherId(t)); });
+    var remaining = talked.filter(function(t) { return delIds.indexOf(String(_otherId(t))) < 0; });
+    try { localStorage.setItem('patanisha_talkedTo_' + _myId(), JSON.stringify(remaining)); } catch (e) {}
+    var db = getDB();
+    for (var i = 0; i < toDelete.length; i++) {
+      var u = toDelete[i];
+      try { var cids = _allChatIds(u); for (var c = 0; c < cids.length; c++) { try { localStorage.removeItem('patanisha_msgs_' + cids[c]); } catch (e) {} if (db) { try { await db.ref('chats/' + cids[c]).remove(); } catch (e) {} } } } catch (e) {}
+      try { if (db) await db.ref('pendingEarnings/' + _safeFbId(_myId())).once('value').then(function(snap) { snap.forEach(function(ch) { var v = ch.val() || {}; if (String(v.fromId) === String(_otherId(u)) && v.status === 'pending') { db.ref('pendingEarnings/' + _safeFbId(_myId()) + '/' + ch.key).remove().catch(function() {}); } }); }); } catch (e) {}
+    }
+    _autoDeleteRunning = false;
+    if (!silent && typeof showToast !== 'undefined' && toDelete.length) showToast('🧹 Autodeleted ' + toDelete.length + ' old chat(s) - older than 7 days / beyond 10');
+    return toDelete.length;
+  } catch (e) { _autoDeleteRunning = false; return 0; }
+}
+window._autoDeleteOldChats = _autoDeleteOldChats;
 function showTopPopup(t, bg) {
   var o = document.getElementById('globalTopPopup');
   if (o) o.remove();
@@ -626,11 +668,13 @@ ChatManager.openInbox = function() {
   if (old) old.remove();
   var html = '<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Boys</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
-  var talked = getTalkedTo();
-  var all = this.getChatUsers();
-  var instant = talked.map(function(t) { var u = all.find(function(x) { return String(_otherId(x)) === String(_otherId(t)); }) || {}; return { id: _otherId(t), name: t.name || u.name || 'User', avatar: u.avatar || t.avatar || 'https://via.placeholder.com/80', city: u.city || '', lastMsg: '', lastTs: t.lastTs || 0 }; });
-  this._renderInboxList(instant);
-  _withTimeout(loadUnreadCounts(instant), 3000).then(function(updated) { if (updated) ChatManager._renderInboxList(updated); });
+  _autoDeleteOldChats(true).then(function() {
+    var talked = getTalkedTo();
+    var all = ChatManager.getChatUsers();
+    var instant = talked.map(function(t) { var u = all.find(function(x) { return String(_otherId(x)) === String(_otherId(t)); }) || {}; return { id: _otherId(t), name: t.name || u.name || 'User', avatar: u.avatar || t.avatar || 'https://via.placeholder.com/80', city: u.city || '', lastMsg: '', lastTs: t.lastTs || 0 }; });
+    ChatManager._renderInboxList(instant);
+    _withTimeout(loadUnreadCounts(instant), 3000).then(function(updated) { if (updated) ChatManager._renderInboxList(updated); });
+  });
   try { checkMyExpiredPending(); } catch (e) {}
 };
 ChatManager.openInboxChat = function(idx) { var u = this._inboxList && this._inboxList[idx]; if (u) this.openChat(u); };
@@ -668,7 +712,7 @@ ChatManager.openChat = async function(user) {
 ChatManager._buildChatPopup = function(user, blocked, blockedBy) {
   var emojiBtns = ['😊','😂','❤️','😍','👋','🔥','😘','🥰','😉','👍','🙏','💋','😢','😎','🎉','💖','🌹','😇','🤗','😜'].map(function(e) { return '<button onclick="ChatManager.insertEmoji(this.textContent)" style="background:none;border:none;font-size:26px;cursor:pointer;padding:4px">' + e + '</button>'; }).join('');
   var html = '<div id="chatPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;display:flex;flex-direction:column;color:#fff;height:100dvh">'
-    + '<div style="display:flex;align-items:center;gap:6px;padding:8px;background:#E91E63;flex-shrink:0;width:100%;box-sizing:border-box;overflow:hidden"><button onclick="ChatManager.closeChat()" style="background:#fff;color:#000;border:none;padding:8px 10px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap">← Back</button><img src="' + getAvatarUrl(user) + '" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;background:#fff"><div style="flex:1;min-width:0;line-height:1.25"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:15px">' + getDisplayName(user) + '</b><div style="font-size:11px;color:#FCE4EC">● Online • FREE for you • Reply to earn</div><div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800">💰 ' + (myProfile ? myProfile.earnings || 0 : 0) + '</div></div><button onclick="toggleFollowInChat()" style="background:#E91E63;color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer">+ Follow</button><button id="chatBlockBtn" onclick="toggleBlockUser()" style="background:' + (blocked ? '#D32F2F' : '#333') + ';color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer">' + (blocked ? 'Unblock' : 'Block') + '</button></div>'
+    + '<div style="display:flex;align-items:center;gap:6px;padding:8px;background:#E91E63;flex-shrink:0;width:100%;box-sizing:border-box;overflow:hidden"><button onclick="ChatManager.closeChat()" style="background:#fff;color:#000;border:none;padding:8px 10px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap">← Back</button><img src="' + getAvatarUrl(user) + '" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;background:#fff"><div style="flex:1;min-width:0;line-height:1.25"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:15px">' + getDisplayName(user) + '</b><div style="font-size:11px;color:#FCE4EC">● Online • FREE for you • Reply to earn</div><div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800">💰 ' + (myProfile ? myProfile.earnings || 0 : 0) + '</div></div><button id="chatFollowBtn" onclick="toggleFollowInChat(this)" style="background:#E91E63;color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer">+ Follow</button><button id="chatBlockBtn" onclick="toggleBlockUser()" style="background:' + (blocked ? '#D32F2F' : '#333') + ';color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer">' + (blocked ? 'Unblock' : 'Block') + '</button></div>'
     + ((blocked || blockedBy) ? '<div style="background:#D32F2F;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700">' + (blocked ? '🚫 You blocked this user.' : '🚫 This user blocked you.') + '</div>' : '')
     + '<div id="pendingBanner" style="display:none;background:#FF9800;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700"></div>'
     + '<div id="chatMessages" style="flex:1;min-height:0;overflow-y:auto;padding:15px 15px 10px;background:#0D1117"></div>'
@@ -982,7 +1026,7 @@ ChatManager._autoTrimVideo = function(file, maxSec, cb) {
     video.onloadedmetadata = function() {
       var w = video.videoWidth || 480;
       var h = video.videoHeight || 480;
-      var scale = Math.min(1, 480 / Math.max(w, h));
+      var scale = Math.min(1, 360 / Math.max(w, h));
       var cw = Math.round(w * scale / 2) * 2;
       var ch = Math.round(h * scale / 2) * 2;
       var canvas = document.createElement('canvas');
@@ -990,8 +1034,8 @@ ChatManager._autoTrimVideo = function(file, maxSec, cb) {
       var ctx = canvas.getContext('2d');
       var stream = canvas.captureStream(24);
       var rec = null;
-      try { rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8', videoBitsPerSecond: 800000 }); }
-      catch (e) { try { rec = new MediaRecorder(stream, { videoBitsPerSecond: 800000 }); } catch (e2) { URL.revokeObjectURL(url); cb(null); return; } }
+      try { rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8', videoBitsPerSecond: 500000 }); }
+      catch (e) { try { rec = new MediaRecorder(stream, { videoBitsPerSecond: 500000 }); } catch (e2) { URL.revokeObjectURL(url); cb(null); return; } }
       var chunks = [];
       rec.ondataavailable = function(e) { if (e.data.size) chunks.push(e.data); };
       rec.onstop = function() {
@@ -1002,6 +1046,7 @@ ChatManager._autoTrimVideo = function(file, maxSec, cb) {
         fr.onload = function(e) { cb(e.target.result); };
         fr.readAsDataURL(blob);
       };
+      try { video.playbackRate = 2.0; } catch (e) {}
       video.play().catch(function() {});
       rec.start(500);
       var drawTimer = setInterval(function() {
@@ -1033,6 +1078,7 @@ ChatManager.sendVideo = async function(toUser, videoData) {
   this._msgs = [].concat(this._msgs || [], [newMsg]);
   saveCachedMsgs(chatId, this._msgs);
   this.renderMessages(this._msgs, true);
+  if (typeof showToast !== 'undefined') showToast('📤 Uploading video... please wait');
   try { var key = await writeAll(toUser, Object.assign({}, newMsg, { status: 'sent' })); newMsg.status = 'sent'; newMsg._key = key; delete newMsg._tempId; saveCachedMsgs(chatId, this._msgs); this.renderMessages(this._msgs, true); return true; } catch (e) { return false; }
 };
 ChatManager.mediaRecorder = null;
@@ -1139,12 +1185,17 @@ window.openChatFromHome = function(id) { return window.openChatById(id); };
 window.openChats = function() { return ChatManager.openInbox(); };
 window.showChats = function() { return ChatManager.openInbox(); };
 window.openInbox = function() { return ChatManager.openInbox(); };
-window.openInboxSafe = function() { if (window.ChatManager && ChatManager.openInbox) ChatManager.openInbox(); else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1052'); };
-window.toggleFollowInChat = async function() {
+window.openInboxSafe = function() { if (window.ChatManager && ChatManager.openInbox) ChatManager.openInbox(); else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1054'); };
+window.toggleFollowInChat = async function(btn) {
   var u = ChatManager.currentChatUser;
   if (!u) return;
-  if (typeof toggleFollow === 'function') { await toggleFollow(u); return; }
-  if (typeof showToast !== 'undefined') showToast('Reload page');
+  var b = btn || document.getElementById('chatFollowBtn');
+  var isFollowing = b && b.textContent.indexOf('Following') >= 0;
+  if (b) { b.textContent = isFollowing ? '+ Follow' : '✓ Following'; b.style.background = isFollowing ? '#E91E63' : '#25D366'; b.disabled = true; }
+  try { if (typeof toggleFollow === 'function') await toggleFollow(u); } catch (e) {}
+  if (b) b.disabled = false;
+  if (typeof updateChatFollowUI === 'function') { try { updateChatFollowUI(); } catch (e) {} }
+  setTimeout(function() { var bb = document.getElementById('chatFollowBtn'); if (bb && !isFollowing && bb.textContent.indexOf('Following') < 0) { bb.textContent = '✓ Following'; bb.style.background = '#25D366'; } }, 300);
 };
 window.sendFriendRequestInChat = function() { var u = ChatManager.currentChatUser; if (!u) return; if (typeof sendFriendRequest === 'function') sendFriendRequest(u); };
 window.selectGiftBtn = function(el) { if (!el) return; ChatManager.selectGift(Number(el.getAttribute('data-idx') || 0), el.getAttribute('data-panel') || 'giftPanelPopup'); };
@@ -1154,6 +1205,8 @@ window.refreshMyEarningsFromFirebase = refreshMyEarningsFromFirebase;
 try { _listenForIncomingCalls(); } catch (e) {}
 try { setTimeout(function() { if (typeof _listenGlobalNotifs === 'function') _listenGlobalNotifs(); }, 1500); } catch (e) {}
 try { setInterval(function() { if (typeof checkMyExpiredPending === 'function') checkMyExpiredPending(); }, 60000); } catch (e) {}
+try { setTimeout(function() { _autoDeleteOldChats(true); }, 5000); } catch (e) {}
+try { setInterval(function() { _autoDeleteOldChats(true); }, 60 * 60 * 1000); } catch (e) {}
 (function() {
   function closeTopPopups() {
     var closed = false;
