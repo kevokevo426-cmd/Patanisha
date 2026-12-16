@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1042 FINAL - SPREAD OUT - Photo 10 / Video 20 held, Voice 60min, Notifs all, Income fixed, Security
+// v1042 FINAL SPREAD OUT - Photo 10 / Video 20 held, Voice 60min, Notifs all, Income fixed, Security
 window.FEMALE_RUNS = true;
 
 (function() {
@@ -111,10 +111,12 @@ function getTalkedTo() {
   try { return JSON.parse(localStorage.getItem('patanisha_talkedTo_' + _myId()) || '[]'); }
   catch (e) { return []; }
 }
+
 function getCachedMsgs(id) {
   try { return JSON.parse(localStorage.getItem('patanisha_msgs_' + id) || '[]'); }
   catch (e) { return []; }
 }
+
 function saveCachedMsgs(id, msgs) {
   try { localStorage.setItem('patanisha_msgs_' + id, JSON.stringify((msgs || []).slice(-100))); }
   catch (e) {}
@@ -130,7 +132,7 @@ function showTopPopup(t, bg) {
   d.onclick = function() {
     d.remove();
     if (window._lastNotifyUser && window.ChatManager) {
-      try { ChatManager.openChat(window._lastNotifyUser); } catch(e){}
+      try { ChatManager.openChat(window._lastNotifyUser); } catch (e) {}
     }
   };
   document.body.appendChild(d);
@@ -138,7 +140,6 @@ function showTopPopup(t, bg) {
 }
 window.showTopPopup = showTopPopup;
 
-// ---- ONE NOTIFIER FOR EVERYTHING - works on Home / Earnings / Profile ----
 function _notifyEverywhere(type, fromName, preview, fromUser) {
   if (fromUser) window._lastNotifyUser = fromUser;
   var icon = '💬';
@@ -153,10 +154,10 @@ function _notifyEverywhere(type, fromName, preview, fromUser) {
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(icon + ' ' + fromName, { body: preview, icon: 'logo-192.png', tag: type + '_' + fromName });
     }
-  } catch(e){}
-  try { var a = new Audio('https://actions.google.com/sounds/v1/communications/message_alert.ogg'); a.play().catch(function(){}); } catch(e){}
-  try { if (navigator.vibrate) navigator.vibrate([300, 100, 300]); } catch(e){}
-  try { if (document.getElementById('chatInboxPopup') && window.ChatManager) ChatManager.openInbox(); } catch(e){}
+  } catch (e) {}
+  try { var a = new Audio('https://actions.google.com/sounds/v1/communications/message_alert.ogg'); a.play().catch(function() {}); } catch (e) {}
+  try { if (navigator.vibrate) navigator.vibrate([300, 100, 300]); } catch (e) {}
+  try { if (document.getElementById('chatInboxPopup') && window.ChatManager) ChatManager.openInbox(); } catch (e) {}
 }
 window._notifyEverywhere = _notifyEverywhere;
 
@@ -167,9 +168,9 @@ function _listenForNewMessages() {
   window._newMsgListenerOn = true;
   try {
     if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(function(){});
+      Notification.requestPermission().catch(function() {});
     }
-  } catch(e){}
+  } catch (e) {}
   db.ref('chats').on('child_changed', function(snap) {
     try {
       var chat = snap.val() || {};
@@ -191,7 +192,7 @@ function _listenForNewMessages() {
       if (last.type === 'voice') nType = 'voice_note';
       if (last.giftCoins || last.giftName) nType = 'gift';
       _notifyEverywhere(nType, fromName, preview, { id: last.fromId, name: fromName });
-    } catch(e){}
+    } catch (e) {}
   });
 }
 window._listenForNewMessages = _listenForNewMessages;
@@ -328,7 +329,6 @@ async function releaseMyPending(fromUser) {
       } catch (e) {}
     }
     if (total === 0) total = 10;
-    // SINGLE CREDIT ONLY - fix double credit bug
     await db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; });
     await db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; });
     try { await db.ref('earnings/' + _safeFbId(_myId())).push({ amount: total, reason: 'Chat reply to ' + fromUser.name, fromId: _otherId(fromUser), fromName: fromUser.name, ts: Date.now() }); } catch (e) {}
@@ -399,6 +399,7 @@ async function isBlocked(otherId) {
     return !!s.val();
   } catch (e) { return false; }
 }
+
 async function isBlockedByOther(otherId) {
   if (!myProfile || !otherId) return false;
   try {
@@ -456,7 +457,6 @@ function _mediaHtml(m, mine) {
   if (isPhoto) {
     var src = m.photo || m.url || m.media || '';
     if (!m.lockedForMale || unlocked || mine) {
-      // SECURE: no long-press save, watermark
       return '<div oncontextmenu="return false" ondragstart="return false" style="position:relative;display:inline-block;max-width:200px;-webkit-touch-callout:none;user-select:none">'
         + '<img src="' + src + '" draggable="false" oncontextmenu="return false" style="max-width:200px;border-radius:10px;pointer-events:none;-webkit-touch-callout:none">'
         + '<div style="position:absolute;inset:0;background:transparent"></div>'
@@ -916,14 +916,13 @@ function _startCallBilling() {
     _callSeconds++;
     var ct = document.getElementById('callCoinText');
     if (ct) ct.textContent = 'Earnings: ' + (myProfile ? myProfile.earnings || 0 : 0) + ' coins • ' + formatCallTime(_callSeconds);
-    // PAY PER MINUTE - income fix
     if (_callSeconds % 60 === 0 && _callSeconds > 0) {
       var rate = (_currentCallType === 'video' ? 100 : 50);
       try {
         getDB().ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function(c) { return (Number(c) || 0) + rate; });
         getDB().ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function(c) { return (Number(c) || 0) + rate; });
         getDB().ref('earnings/' + _safeFbId(_myId())).push({ amount: rate, reason: (_currentCallType === 'video' ? 'Video' : 'Voice') + ' call 1 min', ts: Date.now() });
-      } catch(e){}
+      } catch (e) {}
     }
   }, 1000);
 }
@@ -1019,7 +1018,6 @@ function _handleIncomingCall(snap) {
   if (fromIds.some(function(x) { return myIds.indexOf(x) >= 0; })) return;
   var toIds = [call.to, call.toDisplayId].filter(Boolean);
   if (!toIds.some(function(x) { return myIds.indexOf(x) >= 0; })) return;
-  // NOTIFY EVEN ON HOME PAGE
   var cName = call.fromName || 'Boy';
   if (call.type === 'video') _notifyEverywhere('video_call', cName, 'Incoming Video Call - Tap to answer', { id: call.from, name: cName, avatar: call.fromAvatar || '' });
   else _notifyEverywhere('voice_call', cName, 'Incoming Voice Call - Tap to answer', { id: call.from, name: cName, avatar: call.fromAvatar || '' });
@@ -1309,7 +1307,6 @@ ChatManager.startListening = function() {
   this.renderMessages(cached);
   var db = getDB();
   if (!db || !this.currentChatId) return;
-  // SINGLE CHAT ID ONLY - fix empty black screen from multi-ID overwrite
   var ids = [this.currentChatId];
   var self = this;
   this._listeners = [];
@@ -1338,7 +1335,6 @@ ChatManager.startListening = function() {
 ChatManager.renderMessages = function(msgs) {
   var box = document.getElementById('chatMessages');
   if (!box) return;
-  // LIVE GIFT CREDIT
   (msgs || []).forEach(function(m) {
     if (m.giftCoins && String(m.fromId) !== String(_myId()) && !m._giftCredited) {
       m._giftCredited = true;
@@ -1428,7 +1424,6 @@ ChatManager.closeChat = function() {
   this._listeners = [];
   var el = document.getElementById('chatPopup');
   if (el) el.remove();
-  // FIXED: do NOT auto-open inbox - just close, no jump to Home
 };
 
 ChatManager.sendChatMessage = async function() {
@@ -1770,10 +1765,7 @@ ChatManager.openGiftPanel = function(user) {
   var giftBtns = this.giftList.map(function(g, i) {
     return '<button data-idx="' + i + '" data-panel="' + giftId + '" onclick="selectGiftBtn(this)" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">' + g.icon + '</div><div style="font-size:14px;font-weight:600;color:#F59E0B">' + g.coins + ' coins</div><div style="margin-top:5px;font-size:14px">' + g.name + '</div></button>';
   }).join('');
-  var html = '<div id="' + giftId + '" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - FREE</div><button onclick="document.getElementById(&quot;' + giftId + '&quot;).remove()" style="background:#21262D;color:#fff;border:none;border-radius:50%;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">' + giftBtns + '</div></div><div style="padding:12px 20px;border-top:Continuing from where it stopped — paste this **after** the last line you got, to finish the file. Do not re-paste the top part:
-
-```js
-border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">' + getDisplayName(user) + '</strong> • FREE for you</div></div></div>';
+  var html = '<div id="' + giftId + '" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - FREE</div><button onclick="document.getElementById(&quot;' + giftId + '&quot;).remove()" style="background:#21262D;color:#fff;border:none;border-radius:50%;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">' + giftBtns + '</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">' + getDisplayName(user) + '</strong> • FREE for you</div></div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
 };
 
@@ -1792,7 +1784,8 @@ ChatManager.sendGift = async function(gift, toUser, giftPanelId) {
   saveCachedMsgs(chatId, this._msgs);
   this.renderMessages(this._msgs);
   try { await writeAll(toUser, newMsg); } catch (e) {}
-  if (document.getElementById(giftPanelId)) document.getElementById(giftPanelId).remove();
+  if (document.getElementById(giftPanelId)) document.get```js
+ElementById(giftPanelId).remove();
   await releaseMyPending(toUser);
   if (typeof showToast !== 'undefined') showToast('🎁 Gift sent - FREE for you');
 };
