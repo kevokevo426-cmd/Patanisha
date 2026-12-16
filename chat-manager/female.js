@@ -1784,8 +1784,7 @@ ChatManager.sendGift = async function(gift, toUser, giftPanelId) {
   saveCachedMsgs(chatId, this._msgs);
   this.renderMessages(this._msgs);
   try { await writeAll(toUser, newMsg); } catch (e) {}
-  if (document.getElementById(giftPanelId)) document.get```js
-ElementById(giftPanelId).remove();
+  if (document.getElementById(giftPanelId)) document.getElementById(giftPanelId).remove();
   await releaseMyPending(toUser);
   if (typeof showToast !== 'undefined') showToast('🎁 Gift sent - FREE for you');
 };
