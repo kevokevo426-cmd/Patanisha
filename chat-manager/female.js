@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1047 FINAL - Gift fix, No free 10, 60min refund back, Faster 25 msgs
+// v1052 LAST FINAL - All fixes: gift, no free 10, 60min refund, no pushState, video autotrim, call wording
 window.FEMALE_RUNS = true;
 (function() {
   try {
@@ -425,9 +425,9 @@ function recordCallEvent(toUser, type, status, seconds) {
   _recordedCallEvents.add(key);
   if (_recordedCallEvents.size > 50) { var first = _recordedCallEvents.values().next().value; _recordedCallEvents.delete(first); }
   var typeLabel = (type === 'video') ? 'Video' : 'Voice';
-  var text = 'Missed ' + typeLabel + ' call from ' + (myProfile.name || '');
-  if (status === 'rejected') text = typeLabel + ' call declined by ' + (toUser.name || '');
-  if (status === 'ended') text = typeLabel + ' Call Ended • ' + formatCallTime(seconds || 0);
+  var text = 'You called ' + (toUser.name || 'User') + ' • No answer';
+  if (status === 'rejected') text = 'You declined ' + typeLabel + ' call from ' + (toUser.name || 'User');
+  if (status === 'ended') text = typeLabel + ' Call with ' + (toUser.name || 'User') + ' • ' + formatCallTime(seconds || 0);
   var entry = { fromId: _myId(), fromName: myProfile.name, fromAvatar: myProfile.avatar || '', toId: toUser.id, toName: toUser.name || '', type: type || 'voice', status: status || 'missed', seconds: seconds || 0, text: text, ts: Date.now(), callId: callId };
   try {
     if (window.PatanishaDB) {
@@ -622,7 +622,6 @@ ChatManager._renderInboxList = function(list) {
   }).join('');
 };
 ChatManager.openInbox = function() {
-  try { history.pushState({ patanisha: 'inbox' }, ''); } catch (e) {}
   var old = document.getElementById('chatInboxPopup');
   if (old) old.remove();
   var html = '<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Boys</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';
@@ -648,7 +647,6 @@ ChatManager.closeInbox = function() { var el = document.getElementById('chatInbo
 ChatManager.openChat = async function(user) {
   if (!user || !user.id) { if (typeof showToast !== 'undefined') showToast('❌ Could not open chat'); return; }
   if (typeof myProfile === 'undefined' || !myProfile || !_myId()) { if (typeof showToast !== 'undefined') showToast('❌ Please login / reload'); return; }
-  try { history.pushState({ patanisha: 'chat', id: user.id }, ''); } catch (e) {}
   _listenForIncomingCalls();
   _startEarningsLiveListener();
   saveTalkedTo(user);
@@ -939,12 +937,81 @@ ChatManager.handlePhotoSelected = function(file) {
 };
 ChatManager.handleVideoSelected = function(file) {
   if (!file) return;
-  if (!file.type.startsWith('video/')) { if (typeof showToast !== 'undefined') showToast('Please select a video.'); return; }
-  if (file.size > 15 * 1024 * 1024) { if (typeof showToast !== 'undefined') showToast('Video too big - max 15MB'); return; }
   var self = this;
-  var reader = new FileReader();
-  reader.onload = function(e) { self.sendVideo(self.currentChatUser, e.target.result); };
-  reader.readAsDataURL(file);
+  var name = String(file.name || '').toLowerCase();
+  var isVideoByName = name.indexOf('.mp4') >= 0 || name.indexOf('.webm') >= 0 || name.indexOf('.mov') >= 0 || name.indexOf('.3gp') >= 0 || name.indexOf('.mkv') >= 0;
+  var isVideoByType = file.type && String(file.type).indexOf('video/') === 0;
+  if (!isVideoByType && !isVideoByName) {
+    if (typeof showToast !== 'undefined') showToast('Please select a video. Got: ' + (file.type || 'unknown') + ' / ' + (file.name || 'no name'));
+    return;
+  }
+  var url = URL.createObjectURL(file);
+  var probe = document.createElement('video');
+  probe.preload = 'metadata';
+  probe.src = url;
+  probe.onloadedmetadata = function() {
+    var dur = probe.duration || 0;
+    URL.revokeObjectURL(url);
+    var needsTrim = dur > 30 || file.size > 15 * 1024 * 1024;
+    if (!needsTrim) {
+      var r = new FileReader();
+      r.onload = function(e) { self.sendVideo(self.currentChatUser, e.target.result); };
+      r.readAsDataURL(file);
+      return;
+    }
+    if (typeof showToast !== 'undefined') showToast('✂️ Autotrimming video to 30s to fit...');
+    ChatManager._autoTrimVideo(file, 30, function(dataUrl) {
+      if (!dataUrl) { if (typeof showToast !== 'undefined') showToast('❌ Trim failed - try a shorter video'); return; }
+      self.sendVideo(self.currentChatUser, dataUrl);
+    });
+  };
+  probe.onerror = function() {
+    URL.revokeObjectURL(url);
+    var r2 = new FileReader();
+    r2.onload = function(e) { self.sendVideo(self.currentChatUser, e.target.result); };
+    r2.readAsDataURL(file);
+  };
+};
+ChatManager._autoTrimVideo = function(file, maxSec, cb) {
+  try {
+    var url = URL.createObjectURL(file);
+    var video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.src = url;
+    video.onloadedmetadata = function() {
+      var w = video.videoWidth || 480;
+      var h = video.videoHeight || 480;
+      var scale = Math.min(1, 480 / Math.max(w, h));
+      var cw = Math.round(w * scale / 2) * 2;
+      var ch = Math.round(h * scale / 2) * 2;
+      var canvas = document.createElement('canvas');
+      canvas.width = cw; canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      var stream = canvas.captureStream(24);
+      var rec = null;
+      try { rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8', videoBitsPerSecond: 800000 }); }
+      catch (e) { try { rec = new MediaRecorder(stream, { videoBitsPerSecond: 800000 }); } catch (e2) { URL.revokeObjectURL(url); cb(null); return; } }
+      var chunks = [];
+      rec.ondataavailable = function(e) { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = function() {
+        URL.revokeObjectURL(url);
+        var blob = new Blob(chunks, { type: 'video/webm' });
+        if (blob.size > 15 * 1024 * 1024) { cb(null); return; }
+        var fr = new FileReader();
+        fr.onload = function(e) { cb(e.target.result); };
+        fr.readAsDataURL(blob);
+      };
+      video.play().catch(function() {});
+      rec.start(500);
+      var drawTimer = setInterval(function() {
+        try { ctx.drawImage(video, 0, 0, cw, ch); } catch (e) {}
+        if (video.currentTime >= maxSec || video.ended) { clearInterval(drawTimer); try { rec.stop(); } catch (e) {} try { video.pause(); } catch (e) {} }
+      }, 40);
+      setTimeout(function() { if (rec.state === 'recording') { clearInterval(drawTimer); try { rec.stop(); } catch (e) {} } }, (maxSec + 2) * 1000);
+    };
+    video.onerror = function() { URL.revokeObjectURL(url); cb(null); };
+  } catch (e) { cb(null); }
 };
 ChatManager.sendPhoto = async function(toUser, photoData) {
   if (!myProfile) return false;
@@ -1072,7 +1139,7 @@ window.openChatFromHome = function(id) { return window.openChatById(id); };
 window.openChats = function() { return ChatManager.openInbox(); };
 window.showChats = function() { return ChatManager.openInbox(); };
 window.openInbox = function() { return ChatManager.openInbox(); };
-window.openInboxSafe = function() { if (window.ChatManager && ChatManager.openInbox) ChatManager.openInbox(); else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1047'); };
+window.openInboxSafe = function() { if (window.ChatManager && ChatManager.openInbox) ChatManager.openInbox(); else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1052'); };
 window.toggleFollowInChat = async function() {
   var u = ChatManager.currentChatUser;
   if (!u) return;
@@ -1094,14 +1161,12 @@ try { setInterval(function() { if (typeof checkMyExpiredPending === 'function') 
     for (var i = 0; i < ids.length; i++) { var el = document.getElementById(ids[i]); if (el && el.style.display !== 'none' && el.style.display !== '') { el.style.display = 'none'; closed = true; } }
     return closed;
   }
-  try { history.pushState({ patanishaHome: 1 }, ''); } catch (e) {}
   window.addEventListener('popstate', function() {
     var wasPopup = closeTopPopups();
-    if (wasPopup) { try { history.pushState({ patanishaHome: 1 }, ''); } catch (e) {} return; }
+    if (wasPopup) return;
     var chat = document.getElementById('chatPopup');
     if (chat) { try { ChatManager.closeChat(); } catch (e2) { chat.remove(); } return; }
     var inbox = document.getElementById('chatInboxPopup');
-    if (inbox) { inbox.remove(); if (typeof showPage === 'function') showPage('home'); return; }
-    try { history.pushState({ patanishaHome: 1 }, ''); } catch (e) {}
+    if (inbox) { inbox.remove(); return; }
   });
 })();
