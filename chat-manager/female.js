@@ -1,6 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1054 LAST FINAL - Autodelete: >10 chats + >7 days = permanent delete. All v1052+v1053 fixes inside.
-// FIX ONLY: added creditLadyCoins() - gifts now credit variable amount to wallet. Nothing else changed.
+// v1054 + FIXES: wallet both-IDs, live chats, double-tick. Autodelete untouched.
 window.FEMALE_RUNS = true;
 (function() {
   try {
@@ -15,7 +14,7 @@ window.FEMALE_RUNS = true;
   } catch (e) {}
 })();
 var PHOTO_VIEW_COST = 10;
-var VIDEO_VIEW_COST = 30;
+var VIDEO_VIEW_COST = 20;
 var VOICE_COST_PER_MIN = 50;
 var VIDEO_COST_PER_MIN = 100;
 function getDB() { return window.PatanishaDB || null; }
@@ -48,10 +47,7 @@ function saveMyProfileFemale() {
   try { localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); } catch (e) {}
   try { localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); } catch (e) {}
 }
-// ===== WALLET CREDIT FIX ONLY - gifts vary, so amount is variable =====
-// Called from renderMessages when a boy's gift arrives: creditLadyCoins(Number(m.giftCoins), 'Gift - Rose', gk)
-// Also usable for any earning: creditLadyCoins(10,'Chat Reply'), creditLadyCoins(20,'Video View'), etc.
-// Dedupe is done by caller via patanisha_gift_credited, this function also guards double-push via _creditedKeys.
+// ===== FIX 1: WALLET - credit BOTH IDs, variable amount =====
 var _ladyCreditKeys = {};
 function creditLadyCoins(amount, reason, dedupeKey) {
   try {
@@ -63,15 +59,16 @@ function creditLadyCoins(amount, reason, dedupeKey) {
       _ladyCreditKeys[dedupeKey] = 1;
     }
     var db = getDB();
-    // Local - same keys Earnings page reads
     myProfile.earnings = Number(myProfile.earnings || 0) + amount;
     myProfile.coins = Number(myProfile.coins || 0) + amount;
     myProfile.earningsBalance = myProfile.earnings;
     saveMyProfileFemale();
-    // Firebase - transaction so concurrent credits don't overwrite each other
     if (db) {
-      try { db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
-      try { db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
+      var _ids = [_myId(), _myRawId()].filter(Boolean);
+      _ids.forEach(function (uid) {
+        try { db.ref('users/' + _safeFbId(uid) + '/earnings').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
+        try { db.ref('users/' + _safeFbId(uid) + '/coins').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
+      });
       try {
         db.ref('earnings/' + _safeFbId(_myId())).push({
           amount: amount,
@@ -240,6 +237,43 @@ function _listenGlobalNotifs() {
   } catch (e) {}
 }
 window._listenGlobalNotifs = _listenGlobalNotifs;
+// ===== FIX 3: LIVE CHATS - no refresh needed =====
+var _chatsLiveOn = false;
+function _listenForNewChats() {
+  if (_chatsLiveOn) return;
+  _chatsLiveOn = true;
+  var db = getDB();
+  if (!db || !myProfile) return;
+  db.ref('chats').on('child_changed', function (snap) {
+    try {
+      var v = snap.val() || {};
+      var meta = v.meta || {};
+      var me = _myId();
+      var meRaw = _myRawId();
+      var isMine = [meta.aId, meta.bId].indexOf(me) >= 0 || [meta.aId, meta.bId].indexOf(meRaw) >= 0;
+      if (!isMine) return;
+      if (document.getElementById('chatPopup')) return;
+      // Don't popup for my own messages
+      var lastFromIsMe = false;
+      try {
+        var msgs = v.messages || {};
+        var keys = Object.keys(msgs);
+        if (keys.length) {
+          var last = msgs[keys[keys.length - 1]] || {};
+          if (String(last.fromId) === String(me) || String(last.fromId) === String(meRaw)) lastFromIsMe = true;
+        }
+      } catch (e) {}
+      if (lastFromIsMe) return;
+      var fromName = (String(meta.aId) === String(me) || String(meta.aId) === String(meRaw) ? meta.bName : meta.aName) || 'Boy';
+      var fromUser = { id: (String(meta.aId) === String(me) || String(meta.aId) === String(meRaw) ? meta.bId : meta.aId), name: fromName };
+      _notifyEverywhere('text', fromName, meta.lastMsg || 'New message', fromUser);
+      if (document.getElementById('chatInboxPopup') && window.ChatManager) {
+        try { ChatManager.openInbox(); } catch (e) {}
+      }
+    } catch (e) {}
+  });
+}
+window._listenForNewChats = _listenForNewChats;
 async function refreshMyEarningsFromFirebase() {
   try {
     var db = getDB();
@@ -297,8 +331,12 @@ async function releaseMyPending(fromUser) {
       } catch (e) {}
     }
     if (total === 0) return 0;
-    await db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; });
-    await db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; });
+    // FIX 1b: credit BOTH IDs so it never drops on reload
+    var _ids2 = [_myId(), _myRawId()].filter(Boolean);
+    for (var ii = 0; ii < _ids2.length; ii++) {
+      try { await db.ref('users/' + _safeFbId(_ids2[ii]) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; }); } catch (e) {}
+      try { await db.ref('users/' + _safeFbId(_ids2[ii]) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; }); } catch (e) {}
+    }
     try { await db.ref('earnings/' + _safeFbId(_myId())).push({ amount: total, reason: 'Chat reply to ' + fromUser.name, fromId: _otherId(fromUser), fromName: fromUser.name, ts: Date.now() }); } catch (e) {}
     myProfile.earnings = (myProfile.earnings || 0) + total;
     myProfile.coins = (myProfile.coins || 0) + total;
@@ -823,7 +861,7 @@ ChatManager.startListening = function() {
 ChatManager.renderMessages = function(msgs, force) {
   var box = document.getElementById('chatMessages');
   if (!box) return;
-  var renderKey = (msgs || []).length + '_' + ((msgs || []).length ? ((msgs[msgs.length - 1] || {}).ts || 0) + '_' + ((msgs[msgs.length - 1] || {}).text || '') : '');
+  var renderKey = (msgs || []).length + '_' + ((msgs || []).length ? ((msgs[msgs.length - 1] || {}).ts || 0) + '_' + ((msgs[msgs.length - 1] || {}).text || '') + '_' + ((msgs[msgs.length - 1] || {}).status || '') : '');
   if (!force && renderKey === this._lastRenderKey) return;
   this._lastRenderKey = renderKey;
   (msgs || []).forEach(function(m) {
@@ -875,7 +913,14 @@ ChatManager.renderMessages = function(msgs, force) {
       else if (st2 === 'timeout') earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Timeout, Missed ' + realAmt + ' coins • Refunded to him 🪙</div>';
       else earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Reply to get ' + realAmt + ' coins 🪙</div>';
     }
-    return '<div style="display:flex;align-items:flex-end;gap:6px;justify-content:' + (mine ? 'flex-end' : 'flex-start') + ';margin:8px 0"><span style="display:inline-block;background:' + (mine ? '#E91E63' : '#161B22') + ';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;text-align:left">' + inner + earnHtml + '<div style="font-size:10px;color:#aaa;margin-top:3px">' + (m.time || '') + '</div></span></div>';
+    // FIX: DOUBLE TICK - ✓ grey = unread, ✓✓ blue = viewed
+    var tickHtml = '';
+    if (mine) {
+      if (m.status === 'sending') tickHtml = '<span style="color:#aaa;margin-left:4px">🕐</span>';
+      else if (m.status === 'read' || m.read === true || m.seen === true) tickHtml = '<span style="color:#4FC3F7;font-weight:800;margin-left:4px">✓✓</span>';
+      else tickHtml = '<span style="color:#aaa;margin-left:4px">✓</span>';
+    }
+    return '<div style="display:flex;align-items:flex-end;gap:6px;justify-content:' + (mine ? 'flex-end' : 'flex-start') + ';margin:8px 0"><span style="display:inline-block;background:' + (mine ? '#E91E63' : '#161B22') + ';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;text-align:left">' + inner + earnHtml + '<div style="font-size:10px;color:#aaa;margin-top:3px">' + (m.time || '') + tickHtml + '</div></span></div>';
   }).join('');
   if (wasAtBottom || force) box.scrollTop = box.scrollHeight;
 };
@@ -1246,6 +1291,7 @@ window.showPendingBanner = showPendingBanner;
 window.refreshMyEarningsFromFirebase = refreshMyEarningsFromFirebase;
 try { _listenForIncomingCalls(); } catch (e) {}
 try { setTimeout(function() { if (typeof _listenGlobalNotifs === 'function') _listenGlobalNotifs(); }, 1500); } catch (e) {}
+try { setTimeout(function() { if (typeof _listenForNewChats === 'function') _listenForNewChats(); }, 1500); } catch (e) {}
 try { setInterval(function() { if (typeof checkMyExpiredPending === 'function') checkMyExpiredPending(); }, 60000); } catch (e) {}
 try { setTimeout(function() { _autoDeleteOldChats(true); }, 5000); } catch (e) {}
 try { setInterval(function() { _autoDeleteOldChats(true); }, 60 * 60 * 1000); } catch (e) {}
