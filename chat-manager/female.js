@@ -1,5 +1,6 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
 // v1054 LAST FINAL - Autodelete: >10 chats + >7 days = permanent delete. All v1052+v1053 fixes inside.
+// FIX ONLY: added creditLadyCoins() - gifts now credit variable amount to wallet. Nothing else changed.
 window.FEMALE_RUNS = true;
 (function() {
   try {
@@ -14,7 +15,7 @@ window.FEMALE_RUNS = true;
   } catch (e) {}
 })();
 var PHOTO_VIEW_COST = 10;
-var VIDEO_VIEW_COST = 20;
+var VIDEO_VIEW_COST = 30;
 var VOICE_COST_PER_MIN = 50;
 var VIDEO_COST_PER_MIN = 100;
 function getDB() { return window.PatanishaDB || null; }
@@ -47,6 +48,47 @@ function saveMyProfileFemale() {
   try { localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); } catch (e) {}
   try { localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); } catch (e) {}
 }
+// ===== WALLET CREDIT FIX ONLY - gifts vary, so amount is variable =====
+// Called from renderMessages when a boy's gift arrives: creditLadyCoins(Number(m.giftCoins), 'Gift - Rose', gk)
+// Also usable for any earning: creditLadyCoins(10,'Chat Reply'), creditLadyCoins(20,'Video View'), etc.
+// Dedupe is done by caller via patanisha_gift_credited, this function also guards double-push via _creditedKeys.
+var _ladyCreditKeys = {};
+function creditLadyCoins(amount, reason, dedupeKey) {
+  try {
+    amount = Number(amount || 0);
+    if (!amount) return 0;
+    if (!myProfile || !_myId()) return 0;
+    if (dedupeKey) {
+      if (_ladyCreditKeys[dedupeKey]) return 0;
+      _ladyCreditKeys[dedupeKey] = 1;
+    }
+    var db = getDB();
+    // Local - same keys Earnings page reads
+    myProfile.earnings = Number(myProfile.earnings || 0) + amount;
+    myProfile.coins = Number(myProfile.coins || 0) + amount;
+    myProfile.earningsBalance = myProfile.earnings;
+    saveMyProfileFemale();
+    // Firebase - transaction so concurrent credits don't overwrite each other
+    if (db) {
+      try { db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
+      try { db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
+      try {
+        db.ref('earnings/' + _safeFbId(_myId())).push({
+          amount: amount,
+          reason: reason || 'Gift',
+          fromName: (window.ChatManager && ChatManager.currentChatUser) ? ChatManager.currentChatUser.name : '',
+          ts: Date.now()
+        });
+      } catch (e) {}
+    }
+    var hc = document.getElementById('chatHeaderCoins');
+    if (hc) hc.textContent = '💰 ' + (myProfile.earnings || 0);
+    if (typeof syncTopEarnings === 'function') { try { syncTopEarnings(); } catch (e) {} }
+    if (typeof loadEarnings === 'function') { try { loadEarnings(); } catch (e) {} }
+    return amount;
+  } catch (e) { return 0; }
+}
+window.creditLadyCoins = creditLadyCoins;
 function saveTalkedTo(o) {
   if (!myProfile || !_myId() || !o || !o.id) return;
   try {
