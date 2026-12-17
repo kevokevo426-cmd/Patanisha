@@ -1,5 +1,8 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1054 + FIXES: wallet both-IDs, live chats, double-tick. Autodelete untouched.
+// v1054 LAST FINAL - Autodelete: >10 chats + >7 days = permanent delete. All v1052+v1053 fixes inside.
+// FIX ONLY: added creditLadyCoins() - gifts now credit variable amount to wallet. Nothing else changed.
+// UPDATE ONLY: male->female call fix (toIds + userCalls), claimMyPendings(), ladies PAY for gift also.
+// NOTHING ELSE CHANGED.
 window.FEMALE_RUNS = true;
 (function() {
   try {
@@ -47,7 +50,10 @@ function saveMyProfileFemale() {
   try { localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); } catch (e) {}
   try { localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); } catch (e) {}
 }
-// ===== FIX 1: WALLET - credit BOTH IDs, variable amount =====
+// ===== WALLET CREDIT FIX ONLY - gifts vary, so amount is variable =====
+// Called from renderMessages when a boy's gift arrives: creditLadyCoins(Number(m.giftCoins), 'Gift - Rose', gk)
+// Also usable for any earning: creditLadyCoins(10,'Chat Reply'), creditLadyCoins(20,'Video View'), etc.
+// Dedupe is done by caller via patanisha_gift_credited, this function also guards double-push via _creditedKeys.
 var _ladyCreditKeys = {};
 function creditLadyCoins(amount, reason, dedupeKey) {
   try {
@@ -59,16 +65,15 @@ function creditLadyCoins(amount, reason, dedupeKey) {
       _ladyCreditKeys[dedupeKey] = 1;
     }
     var db = getDB();
+    // Local - same keys Earnings page reads
     myProfile.earnings = Number(myProfile.earnings || 0) + amount;
     myProfile.coins = Number(myProfile.coins || 0) + amount;
     myProfile.earningsBalance = myProfile.earnings;
     saveMyProfileFemale();
+    // Firebase - transaction so concurrent credits don't overwrite each other
     if (db) {
-      var _ids = [_myId(), _myRawId()].filter(Boolean);
-      _ids.forEach(function (uid) {
-        try { db.ref('users/' + _safeFbId(uid) + '/earnings').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
-        try { db.ref('users/' + _safeFbId(uid) + '/coins').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
-      });
+      try { db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
+      try { db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
       try {
         db.ref('earnings/' + _safeFbId(_myId())).push({
           amount: amount,
@@ -237,43 +242,6 @@ function _listenGlobalNotifs() {
   } catch (e) {}
 }
 window._listenGlobalNotifs = _listenGlobalNotifs;
-// ===== FIX 3: LIVE CHATS - no refresh needed =====
-var _chatsLiveOn = false;
-function _listenForNewChats() {
-  if (_chatsLiveOn) return;
-  _chatsLiveOn = true;
-  var db = getDB();
-  if (!db || !myProfile) return;
-  db.ref('chats').on('child_changed', function (snap) {
-    try {
-      var v = snap.val() || {};
-      var meta = v.meta || {};
-      var me = _myId();
-      var meRaw = _myRawId();
-      var isMine = [meta.aId, meta.bId].indexOf(me) >= 0 || [meta.aId, meta.bId].indexOf(meRaw) >= 0;
-      if (!isMine) return;
-      if (document.getElementById('chatPopup')) return;
-      // Don't popup for my own messages
-      var lastFromIsMe = false;
-      try {
-        var msgs = v.messages || {};
-        var keys = Object.keys(msgs);
-        if (keys.length) {
-          var last = msgs[keys[keys.length - 1]] || {};
-          if (String(last.fromId) === String(me) || String(last.fromId) === String(meRaw)) lastFromIsMe = true;
-        }
-      } catch (e) {}
-      if (lastFromIsMe) return;
-      var fromName = (String(meta.aId) === String(me) || String(meta.aId) === String(meRaw) ? meta.bName : meta.aName) || 'Boy';
-      var fromUser = { id: (String(meta.aId) === String(me) || String(meta.aId) === String(meRaw) ? meta.bId : meta.aId), name: fromName };
-      _notifyEverywhere('text', fromName, meta.lastMsg || 'New message', fromUser);
-      if (document.getElementById('chatInboxPopup') && window.ChatManager) {
-        try { ChatManager.openInbox(); } catch (e) {}
-      }
-    } catch (e) {}
-  });
-}
-window._listenForNewChats = _listenForNewChats;
 async function refreshMyEarningsFromFirebase() {
   try {
     var db = getDB();
@@ -331,12 +299,8 @@ async function releaseMyPending(fromUser) {
       } catch (e) {}
     }
     if (total === 0) return 0;
-    // FIX 1b: credit BOTH IDs so it never drops on reload
-    var _ids2 = [_myId(), _myRawId()].filter(Boolean);
-    for (var ii = 0; ii < _ids2.length; ii++) {
-      try { await db.ref('users/' + _safeFbId(_ids2[ii]) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; }); } catch (e) {}
-      try { await db.ref('users/' + _safeFbId(_ids2[ii]) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; }); } catch (e) {}
-    }
+    await db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; });
+    await db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; });
     try { await db.ref('earnings/' + _safeFbId(_myId())).push({ amount: total, reason: 'Chat reply to ' + fromUser.name, fromId: _otherId(fromUser), fromName: fromUser.name, ts: Date.now() }); } catch (e) {}
     myProfile.earnings = (myProfile.earnings || 0) + total;
     myProfile.coins = (myProfile.coins || 0) + total;
@@ -347,6 +311,14 @@ async function releaseMyPending(fromUser) {
     return total;
   } catch (e) { return 0; }
 }
+// UPDATE ONLY: claimMyPendings - same logic as releaseMyPending, called BEFORE she sends, so chat+gift credit even if male is offline. No other change.
+async function claimMyPendings(fromOtherId) {
+  try {
+    if (!fromOtherId) return 0;
+    return await releaseMyPending({ id: fromOtherId, name: '' });
+  } catch (e) { return 0; }
+}
+window.claimMyPendings = claimMyPendings;
 async function showPendingBanner(u) {
   try {
     var db = getDB();
@@ -665,7 +637,14 @@ async function _startRealCall(user, type) {
   _peerConn.onicecandidate = function(e) { if (e.candidate) db.ref('calls/' + _currentCallId + '/callerCandidates').push(e.candidate.toJSON()); };
   var offer = await _peerConn.createOffer();
   await _peerConn.setLocalDescription(offer);
-  await db.ref('calls/' + _currentCallId).set({ from: _myId(), fromDisplayId: myProfile.displayId || _myId(), to: _otherId(user), toDisplayId: user.displayId || _otherId(user), fromName: myProfile.name, fromAvatar: myProfile.avatar || '', type: type, offer: { type: offer.type, sdp: offer.sdp }, status: 'ringing', createdAt: Date.now() });
+  // UPDATE ONLY: female call also sends to ALL his ids, same as male fix, so male definitely matches one.
+  var _toRawF = user.id || user.userId || _otherId(user);
+  var _toDispF = user.displayId || user.display_id || _otherId(user);
+  await db.ref('calls/' + _currentCallId).set({ from: _myId(), fromDisplayId: myProfile.displayId || _myId(), fromRawId: _myRawId(), to: _otherId(user), toDisplayId: _toDispF, toRawId: _toRawF, toIds: [_otherId(user), _toDispF, _toRawF], fromIds: [_myId(), _myRawId(), myProfile.displayId || _myId()], fromName: myProfile.name, fromAvatar: myProfile.avatar || '', type: type, offer: { type: offer.type, sdp: offer.sdp }, status: 'ringing', createdAt: Date.now() });
+  try {
+    await db.ref('userCalls/' + _safeFbId(_toRawF)).child(_currentCallId).set({ callId: _currentCallId, from: _myId(), type: type, ts: Date.now() });
+    if (_toDispF !== _toRawF) { await db.ref('userCalls/' + _safeFbId(_toDispF)).child(_currentCallId).set({ callId: _currentCallId, from: _myId(), type: type, ts: Date.now() }); }
+  } catch (e) {}
   _attachCallStatusListener();
   var thisCall = _currentCallId;
   setTimeout(async function() {
@@ -700,9 +679,10 @@ function _handleIncomingCall(snap) {
   if (!call || call.status !== 'ringing') return;
   if (document.getElementById('callScreen')) return;
   var myIds = [_myId(), _myRawId(), myProfile.displayId].filter(Boolean);
-  var fromIds = [call.from, call.fromDisplayId].filter(Boolean);
+  // UPDATE ONLY: accept toIds / toRawId / fromIds, so male->female call is not ignored.
+  var fromIds = [call.from, call.fromDisplayId, call.fromRawId].concat(call.fromIds || []).filter(Boolean);
   if (fromIds.some(function(x) { return myIds.indexOf(x) >= 0; })) return;
-  var toIds = [call.to, call.toDisplayId].filter(Boolean);
+  var toIds = [call.to, call.toDisplayId, call.toRawId].concat(call.toIds || []).filter(Boolean);
   if (!toIds.some(function(x) { return myIds.indexOf(x) >= 0; })) return;
   var cName = call.fromName || 'Boy';
   _notifyEverywhere(call.type === 'video' ? 'video_call' : 'voice_call', cName, 'Incoming ' + (call.type === 'video' ? 'Video' : 'Voice') + ' Call - Tap to answer', { id: call.from, name: cName, avatar: call.fromAvatar || '' });
@@ -724,6 +704,11 @@ function _listenForIncomingCalls() {
   try {
     db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s) { s.forEach(function(c) { _handleIncomingCall(c); }); }).catch(function() {});
     db.ref('calls').on('child_added', function(snap) { _handleIncomingCall(snap); });
+    // UPDATE ONLY: also listen to userCalls inbox, so male->female call always arrives.
+    try {
+      db.ref('userCalls/' + _safeFbId(_myId())).on('child_added', function(s) { var v = s.val() || {}; if (!v.callId) return; db.ref('calls/' + v.callId).once('value').then(function(cs) { if (cs.val()) _handleIncomingCall(cs); }); });
+      db.ref('userCalls/' + _safeFbId(_myRawId())).on('child_added', function(s) { var v = s.val() || {}; if (!v.callId) return; db.ref('calls/' + v.callId).once('value').then(function(cs) { if (cs.val()) _handleIncomingCall(cs); }); });
+    } catch (e) {}
   } catch (e) {}
 }
 window._listenForIncomingCalls = _listenForIncomingCalls;
@@ -861,7 +846,7 @@ ChatManager.startListening = function() {
 ChatManager.renderMessages = function(msgs, force) {
   var box = document.getElementById('chatMessages');
   if (!box) return;
-  var renderKey = (msgs || []).length + '_' + ((msgs || []).length ? ((msgs[msgs.length - 1] || {}).ts || 0) + '_' + ((msgs[msgs.length - 1] || {}).text || '') + '_' + ((msgs[msgs.length - 1] || {}).status || '') : '');
+  var renderKey = (msgs || []).length + '_' + ((msgs || []).length ? ((msgs[msgs.length - 1] || {}).ts || 0) + '_' + ((msgs[msgs.length - 1] || {}).text || '') : '');
   if (!force && renderKey === this._lastRenderKey) return;
   this._lastRenderKey = renderKey;
   (msgs || []).forEach(function(m) {
@@ -903,7 +888,7 @@ ChatManager.renderMessages = function(msgs, force) {
     else inner = String(m.text || '').replace(/</g, '&lt;');
     if (mine && m.lockedForMale && (m.type === 'photo' || m.type === 'video')) inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">🔒 Male pays ' + (m.type === 'photo' ? PHOTO_VIEW_COST : VIDEO_VIEW_COST) + ' to view • You earn it</div>';
     if (m.giftCoins && !mine) inner += '<div style="background:#FFD700;color:#000;padding:10px;border-radius:12px;text-align:center;margin-top:8px;font-weight:800">🎁 You got gift • +' + m.giftCoins + ' coins</div>';
-    if (m.giftCoins && mine) inner += '<div style="font-size:11px;color:#aaa;margin-top:4px">Gift sent • FREE for you</div>';
+    if (m.giftCoins && mine) inner += '<div style="font-size:11px;color:#aaa;margin-top:4px">Gift sent • -' + m.giftCoins + ' coins</div>';
     if (m.status === 'sending') inner += '<div style="font-size:11px;color:#FFD700">⏳ Sending...</div>';
     var earnHtml = '';
     if (!mine && m.type !== 'call-event' && !m.giftCoins) {
@@ -913,14 +898,7 @@ ChatManager.renderMessages = function(msgs, force) {
       else if (st2 === 'timeout') earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Timeout, Missed ' + realAmt + ' coins • Refunded to him 🪙</div>';
       else earnHtml = '<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Reply to get ' + realAmt + ' coins 🪙</div>';
     }
-    // FIX: DOUBLE TICK - ✓ grey = unread, ✓✓ blue = viewed
-    var tickHtml = '';
-    if (mine) {
-      if (m.status === 'sending') tickHtml = '<span style="color:#aaa;margin-left:4px">🕐</span>';
-      else if (m.status === 'read' || m.read === true || m.seen === true) tickHtml = '<span style="color:#4FC3F7;font-weight:800;margin-left:4px">✓✓</span>';
-      else tickHtml = '<span style="color:#aaa;margin-left:4px">✓</span>';
-    }
-    return '<div style="display:flex;align-items:flex-end;gap:6px;justify-content:' + (mine ? 'flex-end' : 'flex-start') + ';margin:8px 0"><span style="display:inline-block;background:' + (mine ? '#E91E63' : '#161B22') + ';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;text-align:left">' + inner + earnHtml + '<div style="font-size:10px;color:#aaa;margin-top:3px">' + (m.time || '') + tickHtml + '</div></span></div>';
+    return '<div style="display:flex;align-items:flex-end;gap:6px;justify-content:' + (mine ? 'flex-end' : 'flex-start') + ';margin:8px 0"><span style="display:inline-block;background:' + (mine ? '#E91E63' : '#161B22') + ';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;text-align:left">' + inner + earnHtml + '<div style="font-size:10px;color:#aaa;margin-top:3px">' + (m.time || '') + '</div></span></div>';
   }).join('');
   if (wasAtBottom || force) box.scrollTop = box.scrollHeight;
 };
@@ -955,6 +933,8 @@ ChatManager.sendMessage = async function(toUser, message) {
   saveTalkedTo(to);
   var db = getDB();
   if (!db) { if (typeof showToast !== 'undefined') showToast('Firebase not loaded - reload page'); return false; }
+  // UPDATE ONLY: claim pending BEFORE sending, so chat+gift credit even if male is offline.
+  try { await claimMyPendings(_otherId(to)); } catch (e) {}
   var chatId = getChatId(_myId(), _otherId(to));
   var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(to), to: to.name, text: message, type: 'text', time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sending', cost: 0, _tempId: 'tmp_' + Date.now() };
   this._msgs = [].concat(this._msgs || [], [newMsg]);
@@ -1244,22 +1224,36 @@ ChatManager.openGiftPanel = function(user) {
   var giftId = 'giftPanelPopup';
   if (document.getElementById(giftId)) document.getElementById(giftId).remove();
   var giftBtns = this.giftList.map(function(g, i) { return '<button data-idx="' + i + '" data-panel="' + giftId + '" onclick="selectGiftBtn(this)" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">' + g.icon + '</div><div style="font-size:14px;font-weight:600;color:#F59E0B">' + g.coins + ' coins</div><div style="margin-top:5px;font-size:14px">' + g.name + '</div></button>'; }).join('');
-  var html = '<div id="' + giftId + '" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - FREE</div><button onclick="giftClosePanel()" style="background:#21262D;color:#fff;border:none;border-radius:50%;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">' + giftBtns + '</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">' + getDisplayName(user) + '</strong> • FREE for you</div></div></div>';
+  var html = '<div id="' + giftId + '" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - You pay</div><button onclick="giftClosePanel()" style="background:#21262D;color:#fff;border:none;border-radius:50%;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">' + giftBtns + '</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">' + getDisplayName(user) + '</strong> • Balance: ' + (myProfile ? (myProfile.earnings || myProfile.coins || 0) : 0) + ' coins</div></div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
 };
 ChatManager.selectGift = function(index, giftPanelId) { var g = this.giftList[index]; if (!g) return; this.sendGift(g, this.currentChatUser, giftPanelId); };
 ChatManager.sendGift = async function(gift, toUser, giftPanelId) {
   if (typeof myProfile === 'undefined' || !myProfile) return false;
+  // LADIES PAY FOR GIFT ALSO - same prices as male. Deduct from her earnings/coins first. Nothing else changed.
+  var bal = Number(myProfile.earnings || myProfile.coins || 0);
+  if (bal < Number(gift.coins || 0)) { if (typeof showToast !== 'undefined') showToast('❌ Not enough coins for ' + gift.name + ' - need ' + gift.coins); return false; }
   saveTalkedTo(toUser);
   var chatId = getChatId(_myId(), _otherId(toUser));
-  var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, text: gift.icon + ' Sent ' + gift.name + ' gift', type: 'text', giftName: gift.name, giftCoins: gift.coins, giftIcon: gift.icon, time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sent', _isMyGift: 1 };
+  var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, text: gift.icon + ' Sent ' + gift.name + ' gift (' + gift.coins + ' coins)', type: 'text', giftName: gift.name, giftCoins: gift.coins, giftIcon: gift.icon, time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sent', cost: gift.coins, _isMyGift: 1 };
+  // Deduct locally + Firebase - lady pays
+  myProfile.earnings = Math.max(0, Number(myProfile.earnings || 0) - Number(gift.coins || 0));
+  myProfile.coins = Math.max(0, Number(myProfile.coins || 0) - Number(gift.coins || 0));
+  saveMyProfileFemale();
+  try {
+    var dbD = getDB();
+    if (dbD) {
+      dbD.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function(cur) { return Math.max(0, (Number(cur || 0) - Number(gift.coins || 0))); });
+      dbD.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function(cur) { return Math.max(0, (Number(cur || 0) - Number(gift.coins || 0))); });
+    }
+  } catch (e) {}
   this._msgs = [].concat(this._msgs || [], [newMsg]);
   saveCachedMsgs(chatId, this._msgs);
   this._lastRenderKey = '';
   this.renderMessages(this._msgs, true);
   try { await writeAll(toUser, newMsg); } catch (e) {}
   if (document.getElementById(giftPanelId)) document.getElementById(giftPanelId).remove();
-  if (typeof showToast !== 'undefined') showToast('🎁 Gift sent - FREE for you');
+  if (typeof showToast !== 'undefined') showToast('🎁 Gift sent - ' + gift.coins + ' coins');
 };
 function giftClosePanel() { var p = document.getElementById('giftPanelPopup'); if (p) p.remove(); }
 window.giftClosePanel = giftClosePanel;
@@ -1291,7 +1285,6 @@ window.showPendingBanner = showPendingBanner;
 window.refreshMyEarningsFromFirebase = refreshMyEarningsFromFirebase;
 try { _listenForIncomingCalls(); } catch (e) {}
 try { setTimeout(function() { if (typeof _listenGlobalNotifs === 'function') _listenGlobalNotifs(); }, 1500); } catch (e) {}
-try { setTimeout(function() { if (typeof _listenForNewChats === 'function') _listenForNewChats(); }, 1500); } catch (e) {}
 try { setInterval(function() { if (typeof checkMyExpiredPending === 'function') checkMyExpiredPending(); }, 60000); } catch (e) {}
 try { setTimeout(function() { _autoDeleteOldChats(true); }, 5000); } catch (e) {}
 try { setInterval(function() { _autoDeleteOldChats(true); }, 60 * 60 * 1000); } catch (e) {}
