@@ -2,6 +2,7 @@
 // male/chat-manager.js v1070 - MALE ONLY
 // Clean format - not squeezed
 // 1st msg FREE, then 10 coins
+// Gift: man pays, lady earns secretly - man never sees earning
 // ============================================
 
 function getDB() {
@@ -1424,7 +1425,7 @@ var ChatManager = {
       var mine = (String(m.fromId) === String(_myId()) || String(m.fromId) === String(_myRawId()));
       var mh = _mediaHtml(m, mine);
       var inner = mh ? mh : (m.type === 'voice' ? '<audio controls controlsList="nodownload" src="' + _safeUrl(m.audio || '') + '" style="max-width:200px"></audio>' : _esc(m.text || ''));
-      if (m.giftCoins) inner += '<div style="background:#FFD700;color:#000;padding:10px;border-radius:12px;text-align:center;margin-top:8px;font-weight:800">🎁 Gift • She got +' + m.giftCoins + ' coins</div>';
+      // GIFT FIX: no yellow "She got +..." box - man must never see lady earning
       if (m.status === 'failed') inner += '<div style="font-size:11px;color:#F44336;margin-top:4px">❌ Failed - tap Send again</div>';
       if (mine && (m.type === 'photo' || m.type === 'video' || m.type === 'videoMsg')) inner += '<div style="font-size:11px;color:#FFD700;margin-top:4px">Sent • -' + (m.type === 'photo' ? PHOTO_SEND_COST_MALE : VIDEO_SEND_COST_MALE) + ' coins</div>';
       if (!mine && m.lockedForMale && (m.type === 'photo' || m.type === 'video' || m.type === 'videoMsg')) inner += '<div style="font-size:11px;color:#aaa;margin-top:4px">Locked - pay ' + (m.type === 'photo' ? PHOTO_VIEW_COST : VIDEO_VIEW_COST) + ' to view</div>';
@@ -1614,6 +1615,8 @@ var ChatManager = {
     }
     _deductLocal(gift.coins, 'Gift ' + gift.name + ' to ' + toUser.name, toUser);
     deductCoinsTx(gift.coins, 'Gift ' + gift.name + ' to ' + toUser.name, toUser, 'gift_' + _myId() + '_' + _otherId(toUser) + '_' + Date.now()).catch(function () {});
+    // GIFT FIX: lady earns secretly in background - man never sees it
+    createPendingEarning(toUser, gift.coins, 'Gift ' + gift.name).catch(function () {});
     var cid = _canonical(toUser);
     var nm = {
       fromId: _myId(),
