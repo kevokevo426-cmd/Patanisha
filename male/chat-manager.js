@@ -1,5 +1,4 @@
-// male/chat-manager.js v1065 FINAL - FIXED _safeUrl, atomic coins, atomic settle, scoped listeners, 5MB video
-// No NEW badge. Notification only for received chats. Male always pays on call pick.
+// male/chat-manager.js v1066 FINAL
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(a,b){ return [String(a),String(b)].sort().join('_'); }
 function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
@@ -73,15 +72,35 @@ function _syncCoins(){
   var hc = document.getElementById('chatHeaderCoins'); if (hc) hc.textContent = '🪙 ' + (myProfile.coins || 0);
   if (typeof syncTopCoins === 'function') syncTopCoins();
 }
+async function _refreshCoinsFromFirebase(){
+  try{
+    var db=getDB(); if(!db||!_myId()) return Number(myProfile.coins||0);
+    var a=await db.ref('users/'+_safeFbId(_myId())+'/coins').once('value');
+    var b=await db.ref('users/'+_safeFbId(_myRawId())+'/coins').once('value');
+    var mx=Math.max(Number(a.val()||0), Number(b.val()||0), Number(myProfile.coins||0));
+    if(mx!==Number(myProfile.coins||0)){ myProfile.coins=mx; saveMyProfileMale(); _syncCoins(); }
+    return mx;
+  }catch(e){ return Number(myProfile.coins||0); }
+}
 async function deductCoinsTx(a, reason, toUser, txId){
   var db=getDB(); if(!db||!myProfile) return false;
   txId = txId || ('tx_'+_myId()+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,8));
   var exists = await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).once('value');
   if(exists.val()) return true;
-  var ok=false;
-  await db.ref('users/'+_safeFbId(_myRawId())+'/coins').transaction(function(c){ c=Number(c||0); if(c<a) return c; ok=true; return c-a; });
+  var ids = [_myRawId(), _myId()].filter(function(x,i,arr){ return x && arr.indexOf(x)===i; });
+  var ok=false, usedId=ids[0];
+  for(var i=0;i<ids.length;i++){
+    var s = await db.ref('users/'+_safeFbId(ids[i])+'/coins').once('value');
+    if(Number(s.val()||0) >= a){ usedId = ids[i]; ok = true; break; }
+  }
   if(!ok) return false;
-  myProfile.coins = Math.max(0,(myProfile.coins||0)-a);
+  var ok2=false;
+  await db.ref('users/'+_safeFbId(usedId)+'/coins').transaction(function(c){ c=Number(c||0); if(c<a) return c; ok2=true; return c-a; });
+  if(!ok2) return false;
+  var after = Number((await db.ref('users/'+_safeFbId(usedId)+'/coins').once('value')).val()||0);
+  myProfile.coins = after;
+  try{ db.ref('users/'+_safeFbId(_myId())+'/coins').set(after); }catch(e){}
+  try{ db.ref('users/'+_safeFbId(_myRawId())+'/coins').set(after); }catch(e){}
   if(!myProfile.usage) myProfile.usage=[]; myProfile.usage.unshift({ coins:a, reason:reason||'Chat', to:toUser?toUser.name:'', date:new Date().toLocaleString(), ts:Date.now() }); myProfile.usage=myProfile.usage.slice(0,20);
   saveMyProfileMale(); _syncCoins();
   await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).set({ amount:-a, reason:reason||'Chat', to:toUser?_otherId(toUser):'', ts:Date.now() }).catch(function(){});
@@ -91,7 +110,8 @@ function deductCoins(a, reason, toUser){ if(!myProfile) return false; if((myProf
 async function refundCoinsTx(a, reason, txId){
   var db=getDB(); if(!db||!myProfile) return; txId=txId||('refund_'+_myId()+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,8));
   var exists=await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).once('value'); if(exists.val()) return;
-  await db.ref('users/'+_safeFbId(_myRawId())+'/coins').transaction(function(c){ return (Number(c||0)+a); });
+  var ids=[_myRawId(),_myId()].filter(function(x,i,arr){ return x&&arr.indexOf(x)===i; });
+  for(var i=0;i<ids.length;i++){ await db.ref('users/'+_safeFbId(ids[i])+'/coins').transaction(function(c){ return (Number(c||0)+a); }); }
   myProfile.coins=(myProfile.coins||0)+a;
   if(!myProfile.usage) myProfile.usage=[]; myProfile.usage.unshift({ coins:a, reason:reason||'Refund', date:new Date().toLocaleString(), ts:Date.now() }); myProfile.usage=myProfile.usage.slice(0,20);
   saveMyProfileMale(); _syncCoins();
@@ -181,16 +201,18 @@ function _isMediaUnlockedForMe(m){
 async function unlockMedia(key, cost, label){
   try{
     var db = getDB(); if (!db || !ChatManager.currentChatId) return false; cost = Number(cost || 0);
-    var myCoins = Number(myProfile.coins || 0);
-    try{ var s = await db.ref('users/' + _safeFbId(_myRawId()) + '/coins').once('value'); if (s.val() != null) myCoins = Number(s.val()); }catch(e){}
+    var myCoins = await _refreshCoinsFromFirebase();
     if (myCoins < cost){ if (typeof showToast !== 'undefined') showToast('❌ Need ' + cost + ' coins to view ' + label); if (confirm('Not enough coins (' + cost + '). Recharge now?') && typeof openRecharge === 'function') openRecharge(); return false; }
     var txId='view_'+String(key).replace(/[^A-Za-z0-9_-]/g,'_')+'_'+_myId();
     var already=await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).once('value'); if(already.val()){ return true; }
     var ok = false;
-    await db.ref('users/' + _safeFbId(_myRawId()) + '/coins').transaction(function(c){ c = Number(c || 0); if (c < cost) return c; ok = true; return c - cost; });
+    var ids=[_myRawId(),_myId()].filter(function(x,i,a){ return x&&a.indexOf(x)===i; });
+    var used=ids[0];
+    for(var ii=0;ii<ids.length;ii++){ var sv=await db.ref('users/'+_safeFbId(ids[ii])+'/coins').once('value'); if(Number(sv.val()||0)>=cost){ used=ids[ii]; break; } }
+    await db.ref('users/' + _safeFbId(used) + '/coins').transaction(function(c){ c = Number(c || 0); if (c < cost) return c; ok = true; return c - cost; });
     if (!ok) return false;
     await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).set({ amount:-cost, reason:'View '+label, ts:Date.now() }).catch(function(){});
-    myProfile.coins = myCoins - cost; saveMyProfileMale(); _syncCoins();
+    myProfile.coins = Math.max(0, myCoins - cost); saveMyProfileMale(); _syncCoins();
     try{
       var t = (ChatManager._msgs || []).find(function(x){ return _msgKeyFor(x) === String(key); });
       var sid = t ? t.fromId : (ChatManager.currentChatUser ? _otherId(ChatManager.currentChatUser) : null);
@@ -583,7 +605,8 @@ var ChatManager = {
     var db = getDB(); if (!db){ showToast('Firebase not loaded - reload'); return false; }
     var first = !(await hasSentBeforeFirebase(_otherId(to))), cost = first ? 0 : CHAT_COST;
     var txId='chat_'+_myId()+'_'+_otherId(to)+'_'+Date.now();
-    if (cost > 0 && (myProfile.coins || 0) < cost){ showToast('Not enough coins! Recharge: KES 100 = 1000 Coins'); if (typeof openRecharge === 'function') openRecharge(); return false; }
+    var realCoins = await _refreshCoinsFromFirebase();
+    if (cost > 0 && realCoins < cost){ showToast('Not enough coins! Recharge: KES 100 = 1000 Coins'); if (typeof openRecharge === 'function') openRecharge(); return false; }
     if (cost > 0){ if (!await deductCoinsTx(cost, 'Chat message', to, txId)) return false; createPendingEarning(to, cost, 'Chat from ' + myProfile.name).catch(function(){}); }
     else { try{ markSent(_otherId(to)); }catch(e){} }
     var cid = _canonical(to);
@@ -605,7 +628,8 @@ var ChatManager = {
     if (typeof myProfile === 'undefined' || !myProfile) return false;
     toUser.id = _otherId(toUser); toUser.displayId = _otherId(toUser);
     if(await isBlocked(_otherId(toUser))||await isBlockedByOther(_otherId(toUser))){ showToast('Blocked'); return false; }
-    if ((myProfile.coins || 0) < gift.coins){ showToast('⚠️ Not enough coins for ' + gift.name); return false; }
+    var realCoins = await _refreshCoinsFromFirebase();
+    if (realCoins < gift.coins){ showToast('⚠️ Not enough coins for ' + gift.name); return false; }
     saveTalkedTo(toUser); var db = getDB(); if (!db){ showToast('Firebase not loaded - reload'); return false; }
     var cid = _canonical(toUser); var txId='gift_'+_myId()+'_'+_otherId(toUser)+'_'+Date.now();
     if (!await deductCoinsTx(gift.coins, 'Gift ' + gift.name + ' to ' + toUser.name, toUser, txId)) return false;
@@ -697,7 +721,8 @@ var ChatManager = {
     if (!myProfile) return false; toUser.id = _otherId(toUser); toUser.displayId = _otherId(toUser);
     if(await isBlocked(_otherId(toUser))||await isBlockedByOther(_otherId(toUser))){ showToast('Blocked'); return false; }
     saveTalkedTo(toUser);
-    if ((myProfile.coins || 0) < PHOTO_SEND_COST_MALE){ showToast('⚠️ Need 10 coins to send photo.'); if (typeof openRecharge === 'function') openRecharge(); return false; }
+    var rc = await _refreshCoinsFromFirebase();
+    if (rc < PHOTO_SEND_COST_MALE){ showToast('⚠️ Need 10 coins to send photo.'); if (typeof openRecharge === 'function') openRecharge(); return false; }
     var txId='photo_'+_myId()+'_'+_otherId(toUser)+'_'+Date.now();
     if (!await deductCoinsTx(PHOTO_SEND_COST_MALE, 'Photo to ' + toUser.name, toUser, txId)) return false;
     try{ await createPendingEarning(toUser, PHOTO_SEND_COST_MALE, 'Photo'); }catch(e){}
@@ -710,7 +735,8 @@ var ChatManager = {
     if (!myProfile) return false; toUser.id = _otherId(toUser); toUser.displayId = _otherId(toUser);
     if(await isBlocked(_otherId(toUser))||await isBlockedByOther(_otherId(toUser))){ showToast('Blocked'); return false; }
     saveTalkedTo(toUser);
-    if ((myProfile.coins || 0) < VIDEO_SEND_COST_MALE){ showToast('⚠️ Need 20 coins to send video.'); if (typeof openRecharge === 'function') openRecharge(); return false; }
+    var rc2 = await _refreshCoinsFromFirebase();
+    if (rc2 < VIDEO_SEND_COST_MALE){ showToast('⚠️ Need 20 coins to send video.'); if (typeof openRecharge === 'function') openRecharge(); return false; }
     var txId='video_'+_myId()+'_'+_otherId(toUser)+'_'+Date.now();
     if (!await deductCoinsTx(VIDEO_SEND_COST_MALE, 'Video to ' + toUser.name, toUser, txId)) return false;
     try{ await createPendingEarning(toUser, VIDEO_SEND_COST_MALE, 'Video'); }catch(e){}
@@ -746,7 +772,8 @@ var ChatManager = {
     if (typeof myProfile === 'undefined' || !myProfile) return false;
     toUser.id = _otherId(toUser); toUser.displayId = _otherId(toUser);
     if(await isBlocked(_otherId(toUser))||await isBlockedByOther(_otherId(toUser))){ showToast('Blocked'); return false; }
-    if ((myProfile.coins || 0) < VOICE_MSG_COST){ showToast('⚠️ Need 30 coins for voice'); return false; }
+    var rc3 = await _refreshCoinsFromFirebase();
+    if (rc3 < VOICE_MSG_COST){ showToast('⚠️ Need 30 coins for voice'); return false; }
     var txId='voice_'+_myId()+'_'+_otherId(toUser)+'_'+Date.now();
     if (!await deductCoinsTx(VOICE_MSG_COST, 'Voice to ' + toUser.name, toUser, txId)) return false;
     try{ await createPendingEarning(toUser, VOICE_MSG_COST, 'Voice'); }catch(e){}
@@ -776,3 +803,4 @@ window.ChatManager = ChatManager;
 })();
 setTimeout(function(){ try{ _listenIncoming(); }catch(e){} }, 1000);
 setTimeout(function(){ try{ _listenForNewMessages(); }catch(e){} }, 1200);
+setTimeout(function(){ try{ _refreshCoinsFromFirebase(); }catch(e){} }, 1500);
