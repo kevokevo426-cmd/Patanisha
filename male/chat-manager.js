@@ -1,5 +1,5 @@
-// male/chat-manager.js v1064 RECOMMENDED - atomic coins, atomic settle, scoped listeners, 5MB video
-// No NEW badge in male. Notification only for received chats. Male always pays on call pick.
+// male/chat-manager.js v1065 FINAL - FIXED _safeUrl, atomic coins, atomic settle, scoped listeners, 5MB video
+// No NEW badge. Notification only for received chats. Male always pays on call pick.
 function getDB(){ return window.PatanishaDB || null; }
 function getChatId(a,b){ return [String(a),String(b)].sort().join('_'); }
 function getDisplayName(u){ return (u && (u.name || u.displayName)) || 'User'; }
@@ -11,8 +11,16 @@ function _myRawId(){ return _normId((typeof myProfile!=='undefined' && myProfile
 function _otherId(u){ return _normId(typeof u==='string' ? u : (u && (u.displayId || u.id || u.userId) || '')); }
 function _canonical(toUser){ return getChatId(_myId(), _otherId(toUser)); }
 function _esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-function _safeUrl(u){ var s=String(u||''); if(s.indexOf('data:[STRIPPED] return s; if(s.indexOf('data:[STRIPPED] return s; if(s.indexOf('https://')===0) return s; return 'https://via.placeholder.com/80'; }
-
+function _safeUrl(u){
+  var s = String(u || '');
+  if(!s) return 'https://via.placeholder.com/80';
+  var D = 'data' + ':';
+  if(s.indexOf(D) === 0) return s;
+  if(s.indexOf('https://') === 0) return s;
+  if(s.indexOf('http://') === 0) return s;
+  if(s.indexOf('blob:') === 0) return s;
+  return 'https://via.placeholder.com/80';
+}
 async function writeAll(toUser, msg){
   var db = getDB(); if (!db) throw new Error('Firebase not loaded');
   var cid = _canonical(toUser);
@@ -65,12 +73,11 @@ function _syncCoins(){
   var hc = document.getElementById('chatHeaderCoins'); if (hc) hc.textContent = '🪙 ' + (myProfile.coins || 0);
   if (typeof syncTopCoins === 'function') syncTopCoins();
 }
-// FIX 1: ATOMIC deduct - transaction + txLedger idempotency. No .set() balance.
 async function deductCoinsTx(a, reason, toUser, txId){
   var db=getDB(); if(!db||!myProfile) return false;
   txId = txId || ('tx_'+_myId()+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,8));
   var exists = await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).once('value');
-  if(exists.val()) return true; // already charged once
+  if(exists.val()) return true;
   var ok=false;
   await db.ref('users/'+_safeFbId(_myRawId())+'/coins').transaction(function(c){ c=Number(c||0); if(c<a) return c; ok=true; return c-a; });
   if(!ok) return false;
@@ -80,10 +87,7 @@ async function deductCoinsTx(a, reason, toUser, txId){
   await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).set({ amount:-a, reason:reason||'Chat', to:toUser?_otherId(toUser):'', ts:Date.now() }).catch(function(){});
   return true;
 }
-function deductCoins(a, reason, toUser){
-  // Sync wrapper for legacy callers - checks local, real charge happens via deductCoinsTx in send paths
-  if(!myProfile) return false; if((myProfile.coins||0)<a) return false; return true;
-}
+function deductCoins(a, reason, toUser){ if(!myProfile) return false; if((myProfile.coins||0)<a) return false; return true; }
 async function refundCoinsTx(a, reason, txId){
   var db=getDB(); if(!db||!myProfile) return; txId=txId||('refund_'+_myId()+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,8));
   var exists=await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).once('value'); if(exists.val()) return;
@@ -141,7 +145,6 @@ async function releaseMyPendingsTo(otherId){
       if (!done) continue;
       var amt = Number(j.v.amount || 0);
       if (amt > 0){
-        // FIX: check earningsHistory first - if female already released it, don't pay twice
         var ex = await db.ref('users/' + _safeFbId(otherId) + '/earningsHistory/' + j.key).once('value');
         if (!ex.val()){
           await db.ref('users/' + _safeFbId(otherId) + '/coins').transaction(function(c){ return (Number(c) || 0) + amt; });
@@ -155,8 +158,7 @@ async function releaseMyPendingsTo(otherId){
   }catch(e){}
   setTimeout(function(){ _releasing.delete(otherId); }, 3000);
 }
-// FIX: No global chats scan. Release is triggered from userInbox + open chat only.
-function _startGlobalReleaseWatcher(){ /* removed in v1064 - use _listenForNewMessages + startListening */ }
+function _startGlobalReleaseWatcher(){ }
 function _bumpUnread(cid, toUser, lastMsg){
   try{
     var db = getDB(); if (!db || !toUser || !toUser.id) return;
@@ -182,7 +184,6 @@ async function unlockMedia(key, cost, label){
     var myCoins = Number(myProfile.coins || 0);
     try{ var s = await db.ref('users/' + _safeFbId(_myRawId()) + '/coins').once('value'); if (s.val() != null) myCoins = Number(s.val()); }catch(e){}
     if (myCoins < cost){ if (typeof showToast !== 'undefined') showToast('❌ Need ' + cost + ' coins to view ' + label); if (confirm('Not enough coins (' + cost + '). Recharge now?') && typeof openRecharge === 'function') openRecharge(); return false; }
-    // FIX: atomic deduct with txLedger - prevents double-charge on double-tap
     var txId='view_'+String(key).replace(/[^A-Za-z0-9_-]/g,'_')+'_'+_myId();
     var already=await db.ref('txLedger/'+_safeFbId(_myId())+'/'+txId).once('value'); if(already.val()){ return true; }
     var ok = false;
@@ -258,7 +259,6 @@ async function loadUnreadCounts(list){
   }
   return list;
 }
-// FIX: inbox from userInbox + per-chat meta, NOT whole chats scan
 async function buildMaleInboxFromFirebase(){
   var db = getDB(), out = [], seen = {};
   function add(id, name, last, ts, unread, lastFromMe){
@@ -275,7 +275,6 @@ async function buildMaleInboxFromFirebase(){
       try{ var msnap=await db.ref('chats/'+_canonical({ id:oid })+'/meta').once('value'); var meta=msnap.val()||{}; if(meta.lastMsg) last=meta.lastMsg; if(meta.lastTs) ts=meta.lastTs; var c=meta['unread_'+_myId()]; if(c==null) c=meta['unread_'+_myRawId()]; if(c!=null) un=Number(c)||0; }catch(e){}
       add(oid,on,last,ts,un,lastFromMe);
     }
-    // Also include talked-to with no inbox entry yet
     var talked=getTalkedTo(); for(var j=0;j<talked.length;j++){ if(!seen[_otherId(talked[j])]){ try{ var m2=await db.ref('chats/'+_canonical(talked[j])+'/meta').once('value'); var mm=m2.val()||{}; if(mm.lastTs) add(_otherId(talked[j]),talked[j].name||'Lady',mm.lastMsg||'',mm.lastTs||0,0,false); }catch(e){} } }
   }catch(e){}
   return out;
@@ -341,7 +340,6 @@ function _startBilling(){
     if ((myProfile.coins || 0) < 50 && _callConnected){ if (typeof showToast !== 'undefined') showToast('⚠️ Coins below 50 - call ending'); ChatManager.endCall(); }
   }, 1000);
 }
-// FIX: atomic settle - transaction claims billing, only first wins
 async function _settleBilling(other, type, sec){
   try{
     if (!_currentCallId || !sec || sec < 1) return 0;
@@ -434,7 +432,6 @@ function _listenIncoming(){
     var db = _callDB(); if (!db || !myProfile || !_myId()){ setTimeout(_listenIncoming, 2000); return; }
     if (window._callListeningOn) return; window._callListeningOn = true;
     db.ref('calls').on('child_added', function(snap){ _handleIncoming(snap); });
-    // FIX: no 4s polling - child_added + one-time catch-up on load only
     db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){ s.forEach(function(c){ _handleIncoming(c); }); }).catch(function(){});
   }catch(e){}
 }
@@ -474,7 +471,6 @@ var ChatManager = {
     var dbLive = getDB();
     if (dbLive && !window._inboxLiveOn){
       window._inboxLiveOn = true;
-      // FIX: live inbox via userInbox only, not chats on('value')
       dbLive.ref('userInbox/' + _safeFbId(_myId())).on('child_added', function(s){ var v=s.val()||{}; if(v.id) ChatManager._mergeInboxList([{ id:_otherId(v), name:v.name||'Lady', avatar:v.avatar||'', lastMsg:v.lastMsg||'', lastTs:v.lastTs||0, lastFromMe:!!v.lastFromMe }], ChatManager.getChatUsers()); });
       dbLive.ref('userInbox/' + _safeFbId(_myId())).on('child_changed', function(s){ var v=s.val()||{}; if(v.id) ChatManager._mergeInboxList([{ id:_otherId(v), name:v.name||'Lady', avatar:v.avatar||'', lastMsg:v.lastMsg||'', lastTs:v.lastTs||0, lastFromMe:!!v.lastFromMe }], ChatManager.getChatUsers()); });
     }
@@ -581,7 +577,6 @@ var ChatManager = {
     if (!message || !message.trim()) return false;
     var to = (typeof toUser === 'string') ? { name: toUser, id: toUser } : toUser;
     to.id = _otherId(to); to.displayId = _otherId(to);
-    // FIX: block check both ways
     if(await isBlocked(_otherId(to))){ showToast('You blocked '+to.name); return false; }
     if(await isBlockedByOther(_otherId(to))){ showToast('You are blocked by '+to.name); return false; }
     saveTalkedTo(to);
