@@ -106,7 +106,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <button onclick="showUsageHistory()" style="background:#333;color:#fff;border:none;padding:8px 12px;border-radius:20px;font-weight:800;font-size:12px;cursor:pointer">📋 Usage</button>
 <div class="t-coins" onclick="openCoinsPage()">🪙 <span id="topCoins">0</span></div>
 </div>
-<div class="how-box">💡 <b>How it works:</b> 1st message FREE. Then 10 coins / msg. Voice note 10 (max 1 min) • Voice Call 50/min • Video Call 100/min • Video 20 (max 30 sec). <b>Chat HELD 60 mins</b> - lady gets it only if she replies. No reply = auto refund. <b>Gifts INSTANT.</b> KES 100 = 1000 Coins.</div>
+<div class="how-box">💡 <b>How it works:</b> 1st message FREE. Then 10 coins / msg. Voice note 30 (max 1 min) • Voice Call 50/min • Video Call 100/min • Photo 10 • Video 20 (max 30 sec). <b>Chat HELD 60 mins</b> - lady gets it only if she replies. No reply = auto refund. <b>Gifts INSTANT.</b> KES 100 = 1000 Coins.</div>
 <div class="tabs">
 <button class="tab active" onclick="switchTab('recommend',this)">Recommend</button>
 <button class="tab" onclick="switchTab('nearby',this)">Nearby</button>
@@ -200,11 +200,10 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div style="margin-top:14px"><b style="color:#fff">My Recharges</b><div id="rechargeList" style="margin-top:8px"></div></div>
 </div></div></div>
 <!-- INFO / USAGE / ADMIN -->
-<div id="infoPopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('infoPopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📄 Rates</h2><p style="line-height:1.7;margin-top:10px">1st message FREE<br>Then 10 coins / msg<br>Voice note 10<br>Voice Call 50/min • Video Call 100/min<br>Photo 10 • Video 20<br>Gift = instant<br>KES 100 = 1000 Coins</p></div></div></div>
+<div id="infoPopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('infoPopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📄 Rates</h2><p style="line-height:1.7;margin-top:10px">1st message FREE<br>Then 10 coins / msg<br>Voice note 30<br>Voice Call 50/min • Video Call 100/min<br>Photo 10 • Video 20<br>Gift = instant<br>KES 100 = 1000 Coins</p></div></div></div>
 <div id="usagePopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('usagePopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📋 Usage</h2><div id="usageList" style="margin-top:10px"></div></div></div></div>
 <div id="adminChatPopupMale" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('adminChatPopupMale')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">Contact Admin</h2><div id="adminChatHistoryMale" style="max-height:180px;overflow-y:auto;margin:10px 0"></div><input id="adminMessageMale" placeholder="Type message to Admin..." style="width:100%;padding:13px;border:1px solid #30363D;border-radius:12px;background:#21262D;color:#fff"><button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="sendToAdminMale()">Send to Admin</button></div></div></div>
 <script>
-// ---------- helpers ----------
 function getRealAvatar(v) {
   if (!v) return '';
   var c = [v.photo, v.avatar, v.profilePic, v.profilePhoto, v.photoURL, v.image, v.picture, v.profileImage, v.img, v.userPhoto];
@@ -235,7 +234,6 @@ function normalizeUser(v, docId) {
   var ph = getRealPhotos(v);
   return { name: v.username || v.name || v.displayName || 'Lady', gender: v.gender || '', city: v.city || v.town || 'Ruiru', bio: v.bio || v.about || '', avatar: av || 'https://via.placeholder.com/80', photos: ph.length ? ph : (av ? [av] : []), id: id, displayId: id, online: v.online, lastSeen: v.lastSeen || v.onlineAt || v.lastActive || 0, hobbies: v.hobbies || [], following: v.following || [], followers: v.followers || [] };
 }
-// ---------- profile ----------
 let myProfile = null;
 try {
   myProfile = JSON.parse(localStorage.getItem('patanisha_myProfile_male') || 'null');
@@ -268,7 +266,6 @@ if (!myProfile.followers) myProfile.followers = [];
 if (!myProfile.visitors) myProfile.visitors = [];
 if (!myProfile.recharges) myProfile.recharges = [];
 if (!myProfile.usage) myProfile.usage = [];
-// ---------- state ----------
 let users = [];
 try {
   ['patanisha_allAccounts', 'patanishaUsers'].forEach(function (k) {
@@ -344,7 +341,6 @@ function renderList() {
 }
 function switchTab(t, el) { currentHomeTab = t; document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('active'); }); if (el) el.classList.add('active'); renderUsers(); }
 function goHome() { switchTab('recommend', document.querySelector('.tab')); window.scrollTo(0, 0); }
-// ---------- profile popup (like female) ----------
 function openProfile(idx) {
   var u = filteredUsers[idx] || users[idx];
   if (!u) return;
@@ -417,7 +413,6 @@ function searchUserById() {
     });
   } catch (e) { showToast('No user found: ' + q); }
 }
-// ---------- me / photos ----------
 function handleAdditionalPhoto(file, idx) {
   if (!file) return;
   var r = new FileReader();
@@ -485,7 +480,6 @@ function refreshTopHeader() {
   document.getElementById('topCoins').textContent = myProfile.coins || 0;
   document.getElementById('topAvatar').src = getRealAvatar(myProfile) || myProfile.avatar || 'https://via.placeholder.com/80';
 }
-// ---------- recharge + usage : delete + auto-delete 7 days ----------
 var WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 function itemTime(it) { if (it.createdAt) return Number(it.createdAt); if (it.ts) return Number(it.ts); if (it.date) { var t = Date.parse(it.date); if (!isNaN(t)) return t; } return Date.now(); }
 function autoDeleteOld() {
@@ -558,7 +552,6 @@ function showUsageHistory() {
 }
 function deleteOneUsage(i) { if (!confirm('Delete this usage?')) return; myProfile.usage.splice(i, 1); saveMyProfile(); showUsageHistory(); }
 function deleteAllUsage() { if (!confirm('Delete ALL usage?')) return; myProfile.usage = []; saveMyProfile(); showUsageHistory(); }
-// ---------- firebase / admin / photo viewer ----------
 function _mergeUser(v, docId) {
   if (!v) return false;
   var nu = normalizeUser(v, docId); if (!nu) return false;
@@ -603,7 +596,6 @@ function startPresence() {
   function mark() { try { window.PatanishaDB.ref('users/' + myProfile.id).update({ online: true, lastSeen: Date.now(), name: myProfile.name || '', gender: 'Male', city: myProfile.city || '', avatar: getRealAvatar(myProfile) || myProfile.avatar || '', displayId: myProfile.displayId || myProfile.id }); } catch (e) {} }
   mark(); setInterval(mark, 15000);
 }
-// ---------- boot ----------
 renderUsers();
 refreshTopHeader();
 listenCoins();
@@ -611,13 +603,13 @@ autoDeleteOld();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1056"></script>
+<script src="chat-manager.js?v=1057"></script>
 <script>
 loadUsersFromFirebase();
 if (typeof startPresence === 'function') startPresence();
 if (typeof listenAdminMessages === 'function') listenAdminMessages();
 setTimeout(function () { if (typeof checkMissedCalls === 'function') checkMissedCalls(); }, 2000);
-setTimeout(function () { loadUsersFromFirebase(); setTimeout(function () { renderUsers(); showToast('Loaded ' + users.length + ' ladies from Firebase'); }, 2500); }, 500);
+setTimeout(function () { loadUsersFromFirebase(); }, 500);
 </script>
 <script>
 (function () {
