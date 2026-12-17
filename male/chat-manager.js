@@ -3,6 +3,7 @@
 // Clean format - not squeezed
 // 1st msg FREE, then 10 coins
 // Gift: man pays, lady earns secretly - man never sees earning
+// Call fix: male -> female sends to ALL her ids
 // ============================================
 
 function getDB() {
@@ -706,7 +707,7 @@ async function buildMaleInboxFromFirebase(gen) {
 }
 
 // --------------------------------------------
-// Calls - keep same logic, formatted
+// Calls
 // --------------------------------------------
 var _peerConn = null;
 var _localStream = null;
@@ -1002,11 +1003,18 @@ async function _startRealCall(user, type) {
 
   var offer = await _peerConn.createOffer();
   await _peerConn.setLocalDescription(offer);
+  // CALL FIX: send to ALL her ids so female definitely matches one
+  var _toRaw = user.id || user.userId || _otherId(user);
+  var _toDisp = user.displayId || user.display_id || _otherId(user);
   await db.ref('calls/' + _currentCallId).set({
     from: _myId(),
     fromDisplayId: myProfile.displayId || _myId(),
+    fromRawId: _myRawId(),
     to: _otherId(user),
-    toDisplayId: user.displayId || _otherId(user),
+    toDisplayId: _toDisp,
+    toRawId: _toRaw,
+    toIds: [_otherId(user), _toDisp, _toRaw],
+    fromIds: [_myId(), _myRawId(), myProfile.displayId || _myId()],
     fromName: myProfile.name,
     fromAvatar: myProfile.avatar || '',
     type: type,
@@ -1014,6 +1022,12 @@ async function _startRealCall(user, type) {
     status: 'ringing',
     createdAt: Date.now()
   });
+  try {
+    await db.ref('userCalls/' + _safeFbId(_toRaw)).child(_currentCallId).set({ callId: _currentCallId, from: _myId(), type: type, ts: Date.now() });
+    if (_toDisp !== _toRaw) {
+      await db.ref('userCalls/' + _safeFbId(_toDisp)).child(_currentCallId).set({ callId: _currentCallId, from: _myId(), type: type, ts: Date.now() });
+    }
+  } catch (e) {}
   _attachStatus(user, type);
 
   var tid = _currentCallId;
@@ -1056,9 +1070,10 @@ function _handleIncoming(snap) {
   if (old && !_currentCallId) old.remove();
   else if (old) return;
   var my = [_myId(), _myRawId(), myProfile.displayId].filter(Boolean);
-  var fr = [call.from, call.fromDisplayId].filter(Boolean);
+  var fr = [call.from, call.fromDisplayId, call.fromRawId].concat(call.fromIds || []).filter(Boolean);
   if (fr.some(function (x) { return my.indexOf(x) >= 0; })) return;
-  var to = [call.to, call.toDisplayId].filter(Boolean);
+  // CALL FIX: accept toIds too
+  var to = [call.to, call.toDisplayId, call.toRawId].concat(call.toIds || []).filter(Boolean);
   if (!to.some(function (x) { return my.indexOf(x) >= 0; })) return;
   if ((myProfile.coins || 0) < 50) {
     getDB().ref('calls/' + snap.key + '/status').set('ended').catch(function () {});
