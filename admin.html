@@ -167,7 +167,6 @@ async function openUserDetail(id){
   let u=C.users.find(x=>String(x.id)===String(id))||null;let snap=await fbOnce('users/'+id);let fb=snap?snap.val()||{}:{};if(Object.keys(fb).length)u=Object.assign({},u||{},normUser(fb,id),{id:String(id)});if(!u){$('detailTitle').textContent='User not found';return;}_detailUser=u;$('detailTitle').textContent=(u.name||'User')+' • '+u.id;$('detailAvatar').src=u.avatar||'https://via.placeholder.com/100/FFD600/000?text=•';$('detailOnline').innerHTML=isOnline(u)?'<span style="color:#00C853">● ONLINE</span>':'<span style="color:#888">○ OFFLINE</span>';$('detailLastSeen').textContent='Last seen: '+fmtTime(u.lastSeen||u.onlineAt);let male=isMale(u);let row=(k,v)=>'<div class="drow"><span>'+k+'</span><b>'+v+'</b></div>';$('detailRows').innerHTML=row('Name',esc(u.name||'-'))+row('ID',esc(u.id||'-'))+row('Email',esc(u.email||'-'))+'<div class="drow"><span>Gender</span><b>'+(male?'Male':'Female')+'</b></div><div style="display:flex;gap:6px;margin:6px 0"><button class="btn btn-b" onclick="fixGender(\''+String(id).replace(/'/g,'')+'\',\'Male\')">♂️ Set Male</button><button class="btn btn-p" onclick="fixGender(\''+String(id).replace(/'/g,'')+'\',\'Female\')">♀️ Set Female</button></div>'+row('City',esc(u.city||'-'))+row('Age',u.age||'-')+row('Coins / Income',coinsOf(u))+row('Verification',(u.verificationStatus||'approved').toUpperCase())+row('Status',banned.includes(String(id))||u.banned===true?'SUSPENDED':'Active');let photos=Array.isArray(u.photos)?u.photos.filter(Boolean):[];if(!photos.length&&u.avatar)photos=[u.avatar];window._detailPhotos=photos;$('detailPhotos').innerHTML=photos.length?photos.map((p,i)=>'<img src="'+p+'" onclick="openDetailPhoto('+i+')" loading="lazy">').join(''):'<p class="mini">No photos</p>';$('detailBio').textContent='Bio: '+(u.bio||'No bio');$('detailActivity').innerHTML='<div class="drow"><span>Friends</span><b>'+((u.friends||[]).length)+'</b></div><div class="drow"><span>Followers</span><b>'+((u.followers||[]).length)+'</b></div>';$('detailApproveBtn').style.display=(!male)?'inline-block':'none';$('detailBanBtn').textContent=(banned.includes(String(id))||u.banned===true)?'Un-Suspend':'Suspend';
   loadDetailHistory(id,male); loadAdminMsgHistory(id);
 }
-// ===== ADMIN MESSAGES - WHATSAPP STYLE =====
 async function loadAdminMsgHistory(uid){
   let snap=await fbOnce('adminMessages/'+uid);
   var list=[];
@@ -209,18 +208,10 @@ async function deleteAdminMessage(uid, key){
   if(!confirm('Delete this message for Everyone?\nUser will no longer see it. This is WhatsApp-style Delete for Everyone.')) return;
   let db=getDB(); if(!db) return;
   try{ await db.ref('adminMessages/'+uid+'/'+key).remove(); }catch(e){}
-  try{
-    let s2=await fbOnce('adminInbox');
-    if(s2) s2.forEach(function(c){ let v=c.val()||{}; if(String(v.fromId||'')===String(uid) || String(v.to||'')===String(uid)){ /* keep flat copy check by ts - delete if text matches handled below */ } });
-  }catch(e){}
   showAlert('🗑 Message deleted for Everyone','success');
   loadAdminMsgHistory(uid);
   if(_chatUid===String(uid)) loadAdminChatThread(uid);
   loadAdminInbox();
-}
-async function deleteAdminMessageFlat(key){
-  let db=getDB(); if(!db) return;
-  try{ await db.ref('adminInbox/'+key).remove(); }catch(e){}
 }
 async function loadAdminInbox(){
   let box=$('adminInboxList'); box.innerHTML='Loading...';
@@ -375,7 +366,6 @@ async function deleteTxByBtn(btn){
     if(path==='withdrawals'){ C.withdrawals=C.withdrawals.filter(w=>String(w.key)!==String(key)); renderWithdrawals(); }
   }catch(e){showAlert(e.message,'error');}
 }
-async function deleteTx(path,key,label){ return deleteTxByBtn({getAttribute:function(n){ if(n==='data-path')return path; if(n==='data-key')return key; return null; }}); }
 async function deleteAllTx(path){if(!confirm('Delete ALL '+path+'? Cannot be undone.'))return;let db=getDB();if(!db)return;await db.ref(path).remove();showAlert('🗑 All '+path+' deleted','success');if(path==='deposits')loadDeposits(true);if(path==='withdrawals')loadWithdrawalsFirebase(true);}
 async function loadDeposits(force){
   if(_loaded.deposit&&!force){renderDeposits();return;}
@@ -437,9 +427,12 @@ async function loadReferralStats(force){
   if(_loaded.referral&&!force){renderReferralList();return;}
   $('referralList').innerHTML='<p class="mini">Loading...</p>';
   C.refs=[];C.bonus={};let total=0;
+  let _deleted = {};
+  try{ let _ds = await fbOnce('deletedReferrals'); if(_ds) _ds.forEach(function(c){ _deleted[c.key]=true; }); }catch(e){}
   function addRef(referrerId, referredId, v, source){
     if(!referrerId||!referredId) return;
     if(String(referrerId)===String(referredId)) return;
+    if(_deleted[String(referrerId)+'_'+String(referredId)]) return;
     v=v||{}; if(typeof v!=='object') v={};
     let paid=!!(v.rewardPaid||v.paid||v.status==='paid'||v.status==='approved'||v.bonusPaid);
     let name=v.name||v.referredName||v.username||'';
@@ -514,24 +507,42 @@ async function payReferralBonus(btn){
     _loaded.referral=false; _cacheAt=0; await loadReferralStats(true); await loadUsers(true);
   }catch(e){ showAlert(e.message,'error'); }
 }
-// ===== REFERRAL DELETE - PERMANENT, ALL SOURCES =====
 async function deleteReferral(referrerId, referredId){
   if(!confirm('Delete this referral for Everyone?\nReferrer: '+referrerId+'\nReferred: '+referredId+'\nIt will NOT come back after refresh. This does NOT take back +100 already paid.')) return;
   let db=getDB(); if(!db) return;
-  let fields=['referredBy','referrerId','referralBy','invitedBy','refBy','referrer','referralPaid','referralRewardPaid','referralBonusPaid'];
   try{
-    await db.ref('referrals/'+referrerId+'/'+referredId).remove();
-    await db.ref('referrals/'+referredId).remove();
-    await db.ref('referralBonuses/'+referrerId+'/'+referredId).remove();
-    await db.ref('referralBonuses/'+referredId).remove();
-    await db.ref('referralBonuses/'+referrerId).remove();
-    await db.ref('users/'+referrerId+'/referrals/'+referredId).remove();
-    await db.ref('users/'+referrerId+'/referralList/'+referredId).remove();
-    await db.ref('users/'+referrerId+'/referred/'+referredId).remove();
-    for(let f of fields){ try{ await db.ref('users/'+referredId+'/'+f).remove(); }catch(e){} }
-    // If referred user was created with this referrer, clear it even if field name differs
-    try{ let s=await fbOnce('users/'+referredId); let v=s?s.val()||{}:{}; for(let k of Object.keys(v)){ if(/referr|invit|refBy/i.test(k) && String(v[k])===String(referrerId)){ await db.ref('users/'+referredId+'/'+k).remove(); } } }catch(e){}
-    // Tombstone so old cached referral.js cannot re-create it
+    for(let base of ['referrals','referralBonuses']){
+      try{
+        let s = await fbOnce(base);
+        if(s) s.forEach(function(c){
+          let v=c.val()||{};
+          let del=false;
+          if(String(c.key)===String(referrerId) || String(c.key)===String(referredId)) del=true;
+          if(v && typeof v==='object'){
+            if(String(v.referrerId||'')===String(referrerId) && String(v.referredId||'')===String(referredId)) del=true;
+            if(v[referredId]!==undefined && String(c.key)===String(referrerId)) del=true;
+            Object.keys(v).forEach(function(k){ let ch=v[k]||{}; if(typeof ch==='object' && String(ch.referrerId||'')===String(referrerId) && String(ch.referredId||'')===String(referredId)) del=true; });
+          }
+          if(del) db.ref(base+'/'+c.key).remove();
+        });
+      }catch(e){}
+      try{ await db.ref(base+'/'+referrerId+'/'+referredId).remove(); }catch(e){}
+      try{ await db.ref(base+'/'+referrerId).remove(); }catch(e){}
+    }
+    for(let uid of [referredId, referrerId]){
+      try{
+        let s2 = await fbOnce('users/'+uid);
+        let v2 = s2 ? s2.val()||{} : {};
+        for(let k of Object.keys(v2)){
+          if(/referr|invit|refBy/i.test(k)){
+            if(String(v2[k])===String(referrerId) || String(v2[k])===String(referredId) || (typeof v2[k]==='object' && v2[k][referredId]!==undefined)) await db.ref('users/'+uid+'/'+k).remove();
+          }
+        }
+        try{ await db.ref('users/'+referrerId+'/referrals/'+referredId).remove(); }catch(e){}
+        try{ await db.ref('users/'+referrerId+'/referralList/'+referredId).remove(); }catch(e){}
+        try{ await db.ref('users/'+referrerId+'/referred/'+referredId).remove(); }catch(e){}
+      }catch(e){}
+    }
     await db.ref('deletedReferrals/'+referrerId+'_'+referredId).set({referrerId:referrerId,referredId:referredId,deletedAt:Date.now()});
   }catch(e){ showAlert(e.message,'error'); return; }
   C.refs = C.refs.filter(r=> !(String(r.referrerId)===String(referrerId) && String(r.referredId)===String(referredId)));
@@ -546,7 +557,6 @@ async function deleteAllReferrals(){
   try{
     await db.ref('referrals').remove();
     await db.ref('referralBonuses').remove();
-    await db.ref('adminInbox').remove();
     if(!C.users.length) await loadUsers(true);
     let fields=['referredBy','referrerId','referralBy','invitedBy','refBy','referrer','referralPaid','referralRewardPaid','referralBonusPaid'];
     for(let u of C.users){
