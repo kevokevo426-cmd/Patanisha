@@ -157,6 +157,12 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div class="stat-item" onclick="openSocialList('followers')"><div class="stat-num" id="meFollowers">0</div><div class="stat-label">Followers</div></div>
 <div class="stat-item" onclick="openSocialList('visitors')"><div class="stat-num" id="meVisitors">0</div><div class="stat-label">Visitors</div></div>
 </div>
+<div id="meView" style="padding:15px;text-align:center">
+<p id="meViewBio" style="color:#8B949E;margin:8px 0"></p>
+<div id="meViewPhotos" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div>
+<button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="showMeEdit()">✏️ Edit Profile</button>
+</div>
+<div id="meEdit" style="display:none">
 <div style="padding:0 15px;text-align:left"><label style="font-size:13px;font-weight:700">📸 My Photos — tap + to change</label>
 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px">
 <label style="aspect-ratio:1;border:2px dashed #333;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;background:#0D1117"><input type="file" accept="image/*" hidden onchange="handleAdditionalPhoto(this.files[0],0)"><img id="addPhoto0" style="width:100%;height:100%;object-fit:cover;display:none"><span id="addPhotoTxt0" style="font-size:26px;color:#888">+</span></label>
@@ -170,13 +176,18 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div class="form-group" style="padding:0"><label>Age</label><input id="editAgeM" type="number"></div>
 <div class="form-group" style="padding:0"><label>About Me</label><input id="editBioM"></div>
 <button class="btn" onclick="saveMaleProfile()">💾 Save Profile</button>
-<button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="closePopup('mePopup');openRecharge()">🪙 Recharge</button>
+</div>
+</div>
+<div style="padding:0 15px 15px">
+<button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2);margin-top:0" onclick="closePopup('mePopup');openRecharge()">🪙 Recharge</button>
 <div style="background:#000;padding:14px;border-radius:12px;margin-top:14px;text-align:left;color:#fff"><b>🎁 Invite & Earn</b><div id="myReferralCode" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-weight:800">PT...</div><div id="myReferralLink" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-size:12px;word-break:break-all">...</div><div style="display:flex;gap:8px;margin-top:10px"><button onclick="copyReferralLink()" style="flex:1;background:#25D366;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">📋 Copy</button><button onclick="shareReferralLink()" style="flex:1;background:#F59E0B;color:#000;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">🔗 Share</button></div></div>
 <div class="menu-item" onclick="openInfoRates()">📄 Rates & Info</div>
+<div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms</div>
+<div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy</div>
 <div class="menu-item" onclick="openAdminChatMale()">💬 Contact Admin</div>
 <button class="btn" style="background:#D32F2F" onclick="logoutMale()">🚪 Log Out</button>
 </div></div></div>
-<!-- RECHARGE : Copy on TOP, history at BOTTOM -->
+<!-- RECHARGE -->
 <div id="rechargePopup" class="popup"><div class="popup-content">
 <span class="close-btn" onclick="closePopup('rechargePopup')">×</span>
 <div style="padding:20px;text-align:left">
@@ -198,6 +209,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div style="display:flex;gap:8px;margin:8px 0"><button onclick="pasteMpesaMessage()" style="flex:1;background:#333;color:#fff;border:none;padding:11px;border-radius:12px;font-weight:700;cursor:pointer">📋 Paste SMS</button><button onclick="clearMpesaMessage()" style="background:#333;color:#fff;border:none;padding:11px 14px;border-radius:12px;cursor:pointer">Clear</button></div>
 <button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="submitRecharge()">✅ Submit Recharge</button>
 <div style="margin-top:14px"><b style="color:#fff">My Recharges</b><div id="rechargeList" style="margin-top:8px"></div></div>
+</div></div></div>
 </div></div></div>
 <!-- INFO / USAGE / ADMIN -->
 <div id="infoPopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('infoPopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📄 Rates</h2><p style="line-height:1.7;margin-top:10px">1st message FREE<br>Then 10 coins / msg<br>Voice note 30<br>Voice Call 50/min • Video Call 100/min<br>Photo 10 • Video 20<br>Gift = instant<br>KES 100 = 1000 Coins</p></div></div></div>
@@ -442,6 +454,17 @@ function loadAddPhotoPreviews() {
   if (!myProfile || !myProfile.photos) return;
   myProfile.photos.forEach(function (p, i) { var im = document.getElementById('addPhoto' + i), tx = document.getElementById('addPhotoTxt' + i); if (im && p) { im.src = p; im.style.display = 'block'; if (tx) tx.style.display = 'none'; } });
 }
+function showMeView(){
+  var ev = document.getElementById('meEdit'); if(ev) ev.style.display='none';
+  var vw = document.getElementById('meView'); if(vw) vw.style.display='block';
+  var bio = document.getElementById('meViewBio'); if(bio) bio.textContent = myProfile.bio || 'Say Hi 👋';
+  var box = document.getElementById('meViewPhotos');
+  if(box){ var ph=(myProfile.photos||[]).filter(Boolean); box.innerHTML = ph.length ? ph.map(function(p){ return '<img src="'+p+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">'; }).join('') : '<p style="color:#888;font-size:13px">No photos yet — tap Edit to add</p>'; }
+}
+function showMeEdit(){
+  var vw = document.getElementById('meView'); if(vw) vw.style.display='none';
+  var ev = document.getElementById('meEdit'); if(ev) ev.style.display='block';
+}
 function openMe() {
   if (!myProfile) return;
   document.getElementById('meAvatar').src = getRealAvatar(myProfile) || myProfile.avatar || 'https://via.placeholder.com/80';
@@ -453,7 +476,7 @@ function openMe() {
   document.getElementById('editAgeM').value = myProfile.age || '';
   document.getElementById('editBioM').value = myProfile.bio || '';
   document.getElementById('mePopup').style.display = 'block';
-  loadAddPhotoPreviews(); refreshTopHeader();
+  loadAddPhotoPreviews(); refreshTopHeader(); showMeView();
   if (typeof refreshSocialCounts === 'function') refreshSocialCounts();
   if (typeof renderReferralBox === 'function') renderReferralBox();
   listenAdminMessages();
@@ -462,7 +485,20 @@ function closePopup(id) { document.getElementById(id).style.display = 'none'; }
 function openInfoRates() { document.getElementById('infoPopup').style.display = 'block'; }
 function openRecharge() { document.getElementById('rechargePopup').style.display = 'block'; calcCoins(); renderRecharges(); }
 function openCoinsPage() { openRecharge(); }
-function openSocialList(t) { if (window.socialListOpen) return; showToast('Loading...'); }
+function openSocialList(t){
+  var db = getDB(); if(!db || !myProfile) return;
+  var path = t==='following' ? 'follows/'+myProfile.id : t==='followers' ? 'followers/'+myProfile.id : 'profileViews/'+myProfile.id;
+  db.ref(path).once('value').then(function(snap){
+    var ids = []; snap.forEach(function(c){ ids.push(c.key); });
+    if(!ids.length){ showToast('No '+t+' yet'); return; }
+    var list = ids.map(function(id){ return users.find(function(u){ return (u.displayId||u.id)===id; }) || {id:id, displayId:id, name:id, city:'', avatar:'https://via.placeholder.com/80'}; });
+    var old = document.getElementById('socialListPopup'); if(old) old.remove();
+    var html = '<div id="socialListPopup" style="position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;overflow-y:auto"><div style="background:#161B22;margin:10% auto;border-radius:15px;max-width:500px;width:90%;padding:16px"><div style="display:flex;justify-content:space-between"><b style="color:#fff;font-size:18px">'+t+'</b><button onclick="document.getElementById(\'socialListPopup\').remove()" style="background:none;border:none;color:#888;font-size:28px;cursor:pointer">×</button></div>'
+      + list.map(function(u){ return '<div onclick="document.getElementById(\'socialListPopup\').remove();var _idx=users.findIndex(function(x){return (x.displayId||x.id)===\''+(u.displayId||u.id)+'\';});if(_idx>=0){filteredUsers=users.filter(function(z){return !(String(z.gender||\'\').toLowerCase()===\'male\');});var _f=filteredUsers.findIndex(function(x){return (x.displayId||x.id)===\''+(u.displayId||u.id)+'\';});if(_f>=0)openProfile(_f);}" style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #30363D;cursor:pointer"><img src="'+(u.avatar||'https://via.placeholder.com/80')+'" style="width:50px;height:50px;border-radius:50%;object-fit:cover"><div style="flex:1"><b style="color:#fff">'+(u.name||u.id)+'</b><div style="font-size:12px;color:#8B949E">ID: '+(u.displayId||u.id)+'</div></div><span style="color:#2196F3;font-weight:800">View →</span></div>'; }).join('')
+      + '</div></div>';
+    document.body.insertAdjacentHTML('beforeend', html);
+  });
+}
 function logoutMale() { if (confirm('Log out?')) { localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_male'); location.href = '../register/index.html'; } }
 function saveMaleProfile() {
   myProfile.name = document.getElementById('editNameM').value.trim() || myProfile.name;
@@ -471,7 +507,7 @@ function saveMaleProfile() {
   myProfile.bio = document.getElementById('editBioM').value.trim();
   myProfile.gender = 'Male'; saveMyProfile();
   try { if (window.PatanishaDB && myProfile.id) window.PatanishaDB.ref('users/' + myProfile.id).update({ name: myProfile.name, city: myProfile.city, age: myProfile.age, bio: myProfile.bio, photos: myProfile.photos || [], avatar: myProfile.photos && myProfile.photos[0] ? myProfile.photos[0] : myProfile.avatar, gender: 'Male' }); } catch (e) {}
-  refreshTopHeader(); showToast('✅ Profile saved');
+  refreshTopHeader(); showToast('✅ Profile saved'); showMeView();
 }
 function refreshTopHeader() {
   if (!myProfile) return;
@@ -563,9 +599,23 @@ function loadUsersFromFirebase() {
   try { var db = getDB(); if (db) db.ref('users').once('value').then(function (snap) { var a = false; snap.forEach(function (c) { if (_mergeUser(c.val() || {}, c.key)) a = true; }); if (a) renderUsers(); }).catch(function () {}); } catch (e) {}
   try { var fs = getFS(); if (fs) fs.collection('users').get().then(function (snap) { var a = false; snap.forEach(function (d) { if (_mergeUser(d.data() || {}, d.id)) a = true; }); if (a) renderUsers(); }).catch(function () {}); } catch (e) {}
 }
+var _coinsLast = null, _coinsInit = false;
+function syncCoinsToFirebase(){
+  try{ if(window.PatanishaDB && myProfile && myProfile.id){ window.PatanishaDB.ref('users/'+myProfile.id).update({coins: Number(myProfile.coins||0)}); } }catch(e){}
+}
 function listenCoins() {
   if (!myProfile || !window.PatanishaDB) return;
-  try { window.PatanishaDB.ref('users/' + myProfile.id + '/coins').on('value', function (s) { var fb = Number(s.val() || 0); if (fb > Number(myProfile.coins || 0)) { myProfile.coins = fb; saveMyProfile(); refreshTopHeader(); } }); } catch (e) {}
+  try { window.PatanishaDB.ref('users/' + myProfile.id + '/coins').on('value', function (s) {
+    var fb = Number(s.val() || 0);
+    if (!_coinsInit) { _coinsInit = true; _coinsLast = fb; if (fb > Number(myProfile.coins || 0)) { myProfile.coins = fb; saveMyProfile(); refreshTopHeader(); } return; }
+    if (fb === Number(myProfile.coins || 0)) { _coinsLast = fb; return; }
+    if (fb > Number(myProfile.coins || 0)) {
+      if (Number(myProfile.coins || 0) < _coinsLast) { syncCoinsToFirebase(); _coinsLast = Number(myProfile.coins || 0); return; }
+      myProfile.coins = fb; _coinsLast = fb; saveMyProfile(); refreshTopHeader();
+    } else {
+      _coinsLast = fb;
+    }
+  }); } catch (e) {}
 }
 function listenAdminMessages() {
   if (!myProfile || !window.PatanishaDB) return;
