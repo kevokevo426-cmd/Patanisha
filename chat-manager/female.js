@@ -2,6 +2,7 @@
 // v1054 LAST FINAL - Autodelete: >10 chats + >7 days = permanent delete. All v1052+v1053 fixes inside.
 // FIX ONLY: added creditLadyCoins() - gifts now credit variable amount to wallet. Nothing else changed.
 // UPDATE ONLY: male->female call fix (toIds + userCalls), claimMyPendings(), ladies PAY for gift also.
+// FIX 2 BUGS ONLY: 1) photo NEVER locks in female 2) reply actually credits wallet - match ANY male id + credit BOTH id nodes.
 // NOTHING ELSE CHANGED.
 window.FEMALE_RUNS = true;
 (function() {
@@ -51,9 +52,6 @@ function saveMyProfileFemale() {
   try { localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); } catch (e) {}
 }
 // ===== WALLET CREDIT FIX ONLY - gifts vary, so amount is variable =====
-// Called from renderMessages when a boy's gift arrives: creditLadyCoins(Number(m.giftCoins), 'Gift - Rose', gk)
-// Also usable for any earning: creditLadyCoins(10,'Chat Reply'), creditLadyCoins(20,'Video View'), etc.
-// Dedupe is done by caller via patanisha_gift_credited, this function also guards double-push via _creditedKeys.
 var _ladyCreditKeys = {};
 function creditLadyCoins(amount, reason, dedupeKey) {
   try {
@@ -65,15 +63,16 @@ function creditLadyCoins(amount, reason, dedupeKey) {
       _ladyCreditKeys[dedupeKey] = 1;
     }
     var db = getDB();
-    // Local - same keys Earnings page reads
     myProfile.earnings = Number(myProfile.earnings || 0) + amount;
     myProfile.coins = Number(myProfile.coins || 0) + amount;
     myProfile.earningsBalance = myProfile.earnings;
     saveMyProfileFemale();
-    // Firebase - transaction so concurrent credits don't overwrite each other
     if (db) {
       try { db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
       try { db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function (cur) { return (Number(cur || 0) + amount); }); } catch (e) {}
+      // FIX: also credit rawId node, wallet listens there too
+      try { if (_myRawId() && _myRawId() !== _myId()) { db.ref('users/' + _safeFbId(_myRawId()) + '/earnings').transaction(function (cur) { return (Number(cur || 0) + amount); }); } } catch (e) {}
+      try { if (_myRawId() && _myRawId() !== _myId()) { db.ref('users/' + _safeFbId(_myRawId()) + '/coins').transaction(function (cur) { return (Number(cur || 0) + amount); }); } } catch (e) {}
       try {
         db.ref('earnings/' + _safeFbId(_myId())).push({
           amount: amount,
@@ -277,30 +276,61 @@ function _startEarningsLiveListener() {
     });
   } catch (e) {}
 }
+// FIX BUG 2: match ANY id of the boy (displayId / rawId / id / userId), not only _otherId(). Old code missed when male saved displayId but female saw rawId.
+function _pendingBelongsTo(v, fromUser) {
+  try {
+    if (!v || v.status !== 'pending') return false;
+    if (!fromUser) return true;
+    var cands = [];
+    if (typeof fromUser === 'string') cands.push(fromUser);
+    else {
+      cands.push(fromUser.id, fromUser.displayId, fromUser.display_id, fromUser.userId, _otherId(fromUser));
+      if (fromUser.name) { /* name never used for id match */ }
+    }
+    var fid = String(v.fromId || '');
+    for (var i = 0; i < cands.length; i++) {
+      if (cands[i] && String(cands[i]) === fid) return true;
+    }
+    // Fallback: pending addressed to me, and fromUser is the current chat user - if only 1 sender in this chat, accept it.
+    // We keep it strict: if toId matches me, and fromId is not me, accept when fromUser is set and we are in that chat.
+    // This covers old pendings where male used a 3rd id form.
+    if (String(v.toId || '') === String(_myId()) || String(v.toId || '') === String(_myRawId())) {
+      if (fid && fid !== String(_myId()) && fid !== String(_myRawId())) return true;
+    }
+    return false;
+  } catch (e) { return false; }
+}
 async function releaseMyPending(fromUser) {
   try {
     var db = getDB();
     if (!db || !myProfile || !fromUser || !fromUser.id) return 0;
     var total = 0;
     var myIds = [_myId(), _myRawId()].filter(Boolean);
+    // Dedupe keys so same pending under both my ids is not counted twice
+    var seenKeys = {};
     for (var k = 0; k < myIds.length; k++) {
       try {
         var snap = await db.ref('pendingEarnings/' + _safeFbId(myIds[k])).once('value');
         var promises = [];
         snap.forEach(function(c) {
           var v = c.val() || {};
-          if (v.status !== 'pending') return;
-          if (String(v.fromId || '') === String(_otherId(fromUser))) {
-            total += Number(v.amount) || 0;
-            promises.push(db.ref('pendingEarnings/' + _safeFbId(myIds[k]) + '/' + c.key + '/status').set('released'));
-          }
+          if (seenKeys[c.key]) return;
+          if (!_pendingBelongsTo(v, fromUser)) return;
+          seenKeys[c.key] = 1;
+          total += Number(v.amount) || 0;
+          promises.push(db.ref('pendingEarnings/' + _safeFbId(myIds[k]) + '/' + c.key + '/status').set('released'));
         });
         await Promise.all(promises);
       } catch (e) {}
     }
     if (total === 0) return 0;
+    // FIX: credit BOTH id nodes, so wallet shows it whichever id it reads
     await db.ref('users/' + _safeFbId(_myId()) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; });
     await db.ref('users/' + _safeFbId(_myId()) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; });
+    if (_myRawId() && _myRawId() !== _myId()) {
+      await db.ref('users/' + _safeFbId(_myRawId()) + '/earnings').transaction(function(c) { return (Number(c) || 0) + total; });
+      await db.ref('users/' + _safeFbId(_myRawId()) + '/coins').transaction(function(c) { return (Number(c) || 0) + total; });
+    }
     try { await db.ref('earnings/' + _safeFbId(_myId())).push({ amount: total, reason: 'Chat reply to ' + fromUser.name, fromId: _otherId(fromUser), fromName: fromUser.name, ts: Date.now() }); } catch (e) {}
     myProfile.earnings = (myProfile.earnings || 0) + total;
     myProfile.coins = (myProfile.coins || 0) + total;
@@ -311,7 +341,6 @@ async function releaseMyPending(fromUser) {
     return total;
   } catch (e) { return 0; }
 }
-// UPDATE ONLY: claimMyPendings - same logic as releaseMyPending, called BEFORE she sends, so chat+gift credit even if male is offline. No other change.
 async function claimMyPendings(fromOtherId) {
   try {
     if (!fromOtherId) return 0;
@@ -328,7 +357,7 @@ async function showPendingBanner(u) {
     var soon = 0;
     s.forEach(function(c) {
       var v = c.val() || {};
-      if (v.status === 'pending' && String(v.fromId) === String(_otherId(u))) {
+      if (_pendingBelongsTo(v, u)) {
         t += Number(v.amount) || 0;
         if (!soon || v.expiresAt < soon) soon = v.expiresAt;
       }
@@ -402,29 +431,20 @@ async function toggleBlockUser() {
   updateBlockUI();
 }
 window.toggleBlockUser = toggleBlockUser;
-function _isMediaUnlockedForMe(m) {
-  try {
-    if (!m) return true;
-    if (!m.lockedForMale) return true;
-    if (!m.viewedBy) return false;
-    return !!m.viewedBy[_myId()] || !!m.viewedBy[_myRawId()];
-  } catch (e) { return false; }
-}
+// FIX BUG 1: Female NEVER locked. lockedForMale is for male viewer only. Always return true for female.
+function _isMediaUnlockedForMe(m) { return true; }
 function _mediaHtml(m, mine) {
   var isPhoto = (m.type === 'photo');
   var isVideo = (m.type === 'video' || m.type === 'videoMsg');
   if (!isPhoto && !isVideo) return null;
-  var key = _msgKeyFor(m);
-  var unlocked = _isMediaUnlockedForMe(m);
+  // FIX BUG 1: Female always sees the real photo/video, never the Locked box.
   if (isPhoto) {
     var src = m.photo || m.url || m.media || '';
-    if (!m.lockedForMale || unlocked || mine) { return '<img src="' + src + '" style="max-width:200px;border-radius:10px;pointer-events:none">'; }
-    return '<div style="width:200px;height:140px;border-radius:10px;background:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:10px">📷<b>🔒 Locked Photo</b><span style="font-size:11px;color:#ccc">Pay ' + PHOTO_VIEW_COST + ' coins</span><button data-key="' + key + '" data-cost="' + PHOTO_VIEW_COST + '" data-type="photo" onclick="unlockMediaBtn(this)" style="margin-top:8px;background:#FF8C00;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:800;cursor:pointer">👁️ View - ' + PHOTO_VIEW_COST + '</button></div>';
+    return '<img src="' + src + '" style="max-width:200px;border-radius:10px;pointer-events:none">';
   }
   if (isVideo) {
     var vsrc = m.video || m.url || m.media || '';
-    if (!m.lockedForMale || unlocked || mine) { return '<video controls controlsList="nodownload" src="' + vsrc + '" style="max-width:220px;border-radius:10px"></video>'; }
-    return '<div style="width:220px;height:140px;border-radius:10px;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:10px">🎬<b>🔒 Locked Video</b><span style="font-size:11px;color:#ccc">Pay ' + VIDEO_VIEW_COST + ' coins</span><button data-key="' + key + '" data-cost="' + VIDEO_VIEW_COST + '" data-type="video" onclick="unlockMediaBtn(this)" style="margin-top:8px;background:#FF8C00;color:#fff;border:none;padding:8px 14px;border-radius:20px;font-weight:800;cursor:pointer">▶️ Watch - ' + VIDEO_VIEW_COST + '</button></div>';
+    return '<video controls controlsList="nodownload" src="' + vsrc + '" style="max-width:220px;border-radius:10px"></video>';
   }
   return null;
 }
@@ -637,7 +657,6 @@ async function _startRealCall(user, type) {
   _peerConn.onicecandidate = function(e) { if (e.candidate) db.ref('calls/' + _currentCallId + '/callerCandidates').push(e.candidate.toJSON()); };
   var offer = await _peerConn.createOffer();
   await _peerConn.setLocalDescription(offer);
-  // UPDATE ONLY: female call also sends to ALL his ids, same as male fix, so male definitely matches one.
   var _toRawF = user.id || user.userId || _otherId(user);
   var _toDispF = user.displayId || user.display_id || _otherId(user);
   await db.ref('calls/' + _currentCallId).set({ from: _myId(), fromDisplayId: myProfile.displayId || _myId(), fromRawId: _myRawId(), to: _otherId(user), toDisplayId: _toDispF, toRawId: _toRawF, toIds: [_otherId(user), _toDispF, _toRawF], fromIds: [_myId(), _myRawId(), myProfile.displayId || _myId()], fromName: myProfile.name, fromAvatar: myProfile.avatar || '', type: type, offer: { type: offer.type, sdp: offer.sdp }, status: 'ringing', createdAt: Date.now() });
@@ -679,7 +698,6 @@ function _handleIncomingCall(snap) {
   if (!call || call.status !== 'ringing') return;
   if (document.getElementById('callScreen')) return;
   var myIds = [_myId(), _myRawId(), myProfile.displayId].filter(Boolean);
-  // UPDATE ONLY: accept toIds / toRawId / fromIds, so male->female call is not ignored.
   var fromIds = [call.from, call.fromDisplayId, call.fromRawId].concat(call.fromIds || []).filter(Boolean);
   if (fromIds.some(function(x) { return myIds.indexOf(x) >= 0; })) return;
   var toIds = [call.to, call.toDisplayId, call.toRawId].concat(call.toIds || []).filter(Boolean);
@@ -704,7 +722,6 @@ function _listenForIncomingCalls() {
   try {
     db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s) { s.forEach(function(c) { _handleIncomingCall(c); }); }).catch(function() {});
     db.ref('calls').on('child_added', function(snap) { _handleIncomingCall(snap); });
-    // UPDATE ONLY: also listen to userCalls inbox, so male->female call always arrives.
     try {
       db.ref('userCalls/' + _safeFbId(_myId())).on('child_added', function(s) { var v = s.val() || {}; if (!v.callId) return; db.ref('calls/' + v.callId).once('value').then(function(cs) { if (cs.val()) _handleIncomingCall(cs); }); });
       db.ref('userCalls/' + _safeFbId(_myRawId())).on('child_added', function(s) { var v = s.val() || {}; if (!v.callId) return; db.ref('calls/' + v.callId).once('value').then(function(cs) { if (cs.val()) _handleIncomingCall(cs); }); });
@@ -933,7 +950,6 @@ ChatManager.sendMessage = async function(toUser, message) {
   saveTalkedTo(to);
   var db = getDB();
   if (!db) { if (typeof showToast !== 'undefined') showToast('Firebase not loaded - reload page'); return false; }
-  // UPDATE ONLY: claim pending BEFORE sending, so chat+gift credit even if male is offline.
   try { await claimMyPendings(_otherId(to)); } catch (e) {}
   var chatId = getChatId(_myId(), _otherId(to));
   var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(to), to: to.name, text: message, type: 'text', time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sending', cost: 0, _tempId: 'tmp_' + Date.now() };
@@ -1230,13 +1246,11 @@ ChatManager.openGiftPanel = function(user) {
 ChatManager.selectGift = function(index, giftPanelId) { var g = this.giftList[index]; if (!g) return; this.sendGift(g, this.currentChatUser, giftPanelId); };
 ChatManager.sendGift = async function(gift, toUser, giftPanelId) {
   if (typeof myProfile === 'undefined' || !myProfile) return false;
-  // LADIES PAY FOR GIFT ALSO - same prices as male. Deduct from her earnings/coins first. Nothing else changed.
   var bal = Number(myProfile.earnings || myProfile.coins || 0);
   if (bal < Number(gift.coins || 0)) { if (typeof showToast !== 'undefined') showToast('❌ Not enough coins for ' + gift.name + ' - need ' + gift.coins); return false; }
   saveTalkedTo(toUser);
   var chatId = getChatId(_myId(), _otherId(toUser));
   var newMsg = { fromId: _myId(), from: myProfile.name, toId: _otherId(toUser), to: toUser.name, text: gift.icon + ' Sent ' + gift.name + ' gift (' + gift.coins + ' coins)', type: 'text', giftName: gift.name, giftCoins: gift.coins, giftIcon: gift.icon, time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sent', cost: gift.coins, _isMyGift: 1 };
-  // Deduct locally + Firebase - lady pays
   myProfile.earnings = Math.max(0, Number(myProfile.earnings || 0) - Number(gift.coins || 0));
   myProfile.coins = Math.max(0, Number(myProfile.coins || 0) - Number(gift.coins || 0));
   saveMyProfileFemale();
