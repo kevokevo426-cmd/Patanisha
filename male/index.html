@@ -124,7 +124,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div class="nav">
 <div class="nav-item active" onclick="goHome()"><span class="nav-icon">🏠</span>Home</div>
 <div class="nav-item" onclick="openCoinsPage()"><span class="nav-icon">🪙</span>Coins</div>
-<div class="nav-item" onclick="openChatList()"><span class="nav-icon">💬</span>Chat</div>
+<div class="nav-item" onclick="openChatList()" style="position:relative"><span class="nav-icon">💬</span>Chat<span id="chatBadge" style="display:none;position:absolute;top:2px;right:22%;background:#FF3B30;color:#fff;font-size:11px;font-weight:800;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;padding:0 5px">0</span></div>
 <div class="nav-item" onclick="openMe()"><span class="nav-icon">👤</span>Me</div>
 </div>
 <!-- PROFILE -->
@@ -408,7 +408,7 @@ function startCall(t) {
   if (!window.ChatManager) { showToast('Chat loading... tap again'); return; }
   if (t === 'voice') window.ChatManager.startVoiceCall(currentProfile); else window.ChatManager.startVideoCall(currentProfile);
 }
-function openChatList() { if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
+function openChatList() { setChatBadge(0); if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
 function openSearchById() { document.getElementById('searchByIdBar').style.display = 'block'; }
 function closeSearchById() { document.getElementById('searchByIdBar').style.display = 'none'; renderUsers(); }
 function searchUserById() {
@@ -617,6 +617,37 @@ function listenCoins() {
     }
   }); } catch (e) {}
 }
+var _chatUnread = 0;
+function setChatBadge(n){
+  _chatUnread = Number(n||0);
+  var b = document.getElementById('chatBadge');
+  if(!b) return;
+  if(_chatUnread > 0){ b.style.display='block'; b.textContent = _chatUnread > 99 ? '99+' : _chatUnread; }
+  else b.style.display='none';
+}
+function listenChatNotifications(){
+  if(!myProfile || !window.PatanishaDB) return;
+  if(window.ChatManager && typeof window.ChatManager.getUnreadCount === 'function'){
+    setInterval(function(){ try{ setChatBadge(window.ChatManager.getUnreadCount()); }catch(e){} }, 3000);
+    return;
+  }
+  try{
+    window.PatanishaDB.ref('chats').on('value', function(snap){
+      var count = 0;
+      snap.forEach(function(room){
+        room.forEach(function(m){
+          var v = m.val()||{};
+          var toMe = (v.toId===myProfile.id || v.receiverId===myProfile.id || v.to===myProfile.id);
+          var fromOther = (v.fromId!==myProfile.id && v.senderId!==myProfile.id && v.from!==myProfile.name);
+          var isUnread = (!v.read && !v.seen && v.status!=='read');
+          var isMsg = (v.text || v.message || v.gift || v.photo || v.image || v.voice || v.video || v.type);
+          if(toMe && fromOther && isUnread && isMsg) count++;
+        });
+      });
+      setChatBadge(count);
+    });
+  }catch(e){}
+}
 function listenAdminMessages() {
   if (!myProfile || !window.PatanishaDB) return;
   window.PatanishaDB.ref('adminMessages/' + myProfile.id).on('value', function (snap) {
@@ -649,6 +680,7 @@ function startPresence() {
 renderUsers();
 refreshTopHeader();
 listenCoins();
+listenChatNotifications();
 autoDeleteOld();
 </script>
 <script src="../referral.js"></script>
