@@ -1,5 +1,5 @@
 // ===== chat-manager/female.js - FEMALE = ROOT index.html =====
-// v1056 FINAL CLOSED - v1055 + double-tick + single-credit + autodelete-safe + gift-after-save + refund-guard. NOTHING ELSE CHANGED.
+// v1057 FINAL CLOSED - v1055 + double-tick + single-credit + autodelete-safe + gift-after-save + refund-guard. NOTHING ELSE CHANGED.
 window.FEMALE_RUNS=true;
 (function(){try{var p=JSON.parse(localStorage.getItem('patanisha_myProfile_female')||'null');if(!p){var g=JSON.parse(localStorage.getItem('patanisha_myProfile')||'null');if(g&&String(g.gender||'').toLowerCase().startsWith('female'))p=g;}if(p&&String(p.gender||'').toLowerCase().startsWith('male')){window.location.replace('/male/index.html');}}catch(e){}})();
 var PHOTO_VIEW_COST=10,VIDEO_VIEW_COST=20,VOICE_COST_PER_MIN=50,VIDEO_COST_PER_MIN=100;
@@ -75,7 +75,6 @@ async function releaseMyPending(fromUser){
     var db=getDB();if(!db||!myProfile||!fromUser||!fromUser.id)return 0;var total=0,myIds=[_myId(),_myRawId()].filter(Boolean),seenKeys={};
     for(var k=0;k<myIds.length;k++){try{var snap=await db.ref('pendingEarnings/'+_safeFbId(myIds[k])).once('value');var promises=[];snap.forEach(function(c){var v=c.val()||{};if(seenKeys[c.key])return;if(!_pendingBelongsTo(v,fromUser))return;seenKeys[c.key]=1;total+=Number(v.amount)||0;promises.push(db.ref('pendingEarnings/'+_safeFbId(myIds[k])+'/'+c.key+'/status').set('released'));});await Promise.all(promises);}catch(e){}}
     if(total===0)return 0;
-    // SINGLE-CREDIT: only mark released here. _claimTextFromLastBoyMsg() pays. No transaction/push here or 1 reply = +20.
     return total;
   }catch(e){return 0;}
 }
@@ -198,7 +197,7 @@ window.openChatByIndex=function(idx){return ChatManager.openChatByIndex(idx);};
 window.openChatFromProfile=function(id){return window.openChatById(id);};
 window.openChatFromHome=function(id){return window.openChatById(id);};
 window.openChats=function(){return ChatManager.openInbox();};window.showChats=function(){return ChatManager.openInbox();};window.openInbox=function(){return ChatManager.openInbox();};
-window.openInboxSafe=function(){if(window.ChatManager&&ChatManager.openInbox)ChatManager.openInbox();else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1056');};
+window.openInboxSafe=function(){if(window.ChatManager&&ChatManager.openInbox)ChatManager.openInbox();else alert('Chat not loaded - female.js failed. Check script line is female.js?v=1057');};
 window.toggleFollowInChat=async function(btn){var u=ChatManager.currentChatUser;if(!u)return;var b=btn||document.getElementById('chatFollowBtn');var isF=b&&b.textContent.indexOf('Following')>=0;if(b){b.textContent=isF?'+ Follow':'✓ Following';b.style.background=isF?'#E91E63':'#25D366';b.disabled=true;}try{if(typeof toggleFollow==='function')await toggleFollow(u);}catch(e){}if(b)b.disabled=false;if(typeof updateChatFollowUI==='function'){try{updateChatFollowUI();}catch(e){}}setTimeout(function(){var bb=document.getElementById('chatFollowBtn');if(bb&&!isF&&bb.textContent.indexOf('Following')<0){bb.textContent='✓ Following';bb.style.background='#25D366';}},300);};
 window.sendFriendRequestInChat=function(){var u=ChatManager.currentChatUser;if(!u)return;if(typeof sendFriendRequest==='function')sendFriendRequest(u);};
 window.selectGiftBtn=function(el){if(!el)return;ChatManager.selectGift(Number(el.getAttribute('data-idx')||0),el.getAttribute('data-panel')||'giftPanelPopup');};
