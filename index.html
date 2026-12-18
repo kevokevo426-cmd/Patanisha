@@ -1,3 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Patanisha - Female</title>
+<link rel="icon" href="logo-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="logo-180.png">
+<meta name="theme-color" content="#FFA4C7">
+<link rel="manifest" href="/manifest.json">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:#f5f5f5;padding-bottom:88px;overflow-x:hidden}
+.wrapper{max-width:1200px;margin:0 auto}
+.banner{background:linear-gradient(135deg,#FFD700,#FFA500);margin:10px;padding:12px 14px;border-radius:15px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.banner-text{flex:1;min-width:0}
+.banner-text b{font-size:14px;display:block;margin-bottom:5px;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.banner-text span{font-size:12px;color:#333}
+.banner img{width:50px;height:50px;border-radius:50%;object-fit:cover;border:2px solid #fff;flex-shrink:0}
+.topbar{background:#FFA4C7;padding:12px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:100}
+.topbar img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;cursor:pointer}
+.topbar .me{flex:1;min-width:0}
+.topbar .me b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar .me span{font-size:12px;color:#333}
+.coin-pill{background:#fff;padding:8px 12px;border-radius:20px;font-weight:800;font-size:13px;white-space:nowrap}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:4px;padding:8px 6px}
+.tabs button{border:none;background:#fff;padding:9px 2px;border-radius:20px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:1;display:flex;align-items:center;gap:2px;justify-content:center;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tabs button.active{background:#FF8C00;color:#fff}
+.search-btn{background:#FF8C00!important;color:#fff!important;padding:9px 8px!important;font-size:12px!important}
+.card{background:#fff;margin:10px;border-radius:15px;padding:12px;display:flex;gap:12px;align-items:center;box-shadow:0 2px 5px rgba(0,0,0,.05);cursor:pointer}
+.card img{width:70px;height:70px;border-radius:50%;object-fit:cover;border:2px solid #FFD700;flex-shrink:0}
+.avatar-wrap{position:relative;flex-shrink:0}
+.dot-blue{width:12px;height:12px;background:#2196F3;border-radius:50%;position:absolute;bottom:4px;right:4px;border:2px solid #fff}
+.dot-grey{width:12px;height:12px;background:#ccc;border-radius:50%;position:absolute;bottom:4px;right:4px;border:2px solid #fff}
+.card .info{flex:1;min-width:0}
+.card .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .info span{font-size:12px;color:#888}
+.card .actions{display:flex;gap:6px;flex-shrink:0}
+.btn{border:none;padding:10px 14px;border-radius:20px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn-orange{background:#FF8C00;color:#fff}
+.btn-pink{background:#FFA4C7;color:#000}
+.btn-green{background:#25D366;color:#fff}
+.btn-grey{background:#eee;color:#000}
+.section{background:#fff;margin:10px;border-radius:15px;padding:16px}
+.section h3{margin-bottom:10px}
+.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f0f0f0;font-size:14px;align-items:center;gap:10px}
+.row b{color:#000;white-space:nowrap}
+input,select{width:100%;padding:13px 14px;border:1px solid #ddd;border-radius:14px;font-size:15px;outline:none;margin-top:6px}
+label{display:block;margin-top:12px;font-weight:700;font-size:14px}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;border-top:1px solid #eee;z-index:100;padding:6px 0 8px}
+.bottom-nav button{flex:1;border:none;background:none;padding:6px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0}
+.bottom-nav .bn-icon{font-size:22px;line-height:1;display:block}
+.bottom-nav .bn-label{font-size:12px;line-height:1;white-space:nowrap}
+.bottom-nav button.active{color:#FF8C00;font-weight:800}
+.notice{background:#FFF3CD;padding:12px;border-radius:12px;font-size:13px;margin:10px}
+.hidden{display:none!important}
+.photo-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.photo-slot{aspect-ratio:1;border:2px dashed #ddd;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;position:relative;background:#fafafa}
+.photo-slot img{width:100%;height:100%;object-fit:cover;display:none}
+.photo-slot span{font-size:26px;color:#aaa}
+.profile-tabs{display:flex;gap:8px;margin-bottom:14px}
+.profile-tabs button{flex:1;border:none;padding:11px;border-radius:20px;font-weight:800;cursor:pointer;background:#eee}
 .profile-tabs button.active{background:#FF8C00;color:#fff}
 .boy-photo{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;cursor:pointer;border:2px solid #FFD700}
 </style>
@@ -63,9 +125,8 @@ function formatLastSeen(ts){if(!ts)return 'Offline';var diff=Date.now()-Number(t
 function isOnlineNow(u){if(!u)return false;if(u.online===true)return true;var ls=u.lastSeen||u.onlineAt||u.lastActive||u.lastTs||0;return ls&&(Date.now()-Number(ls)<10*60*1000);}
 function startPresence(){if(!myProfile||!window.PatanishaDB)return;var ref=window.PatanishaDB.ref('users/'+myProfile.id);function markOnline(){try{ref.update({online:true,lastSeen:Date.now(),name:myProfile.name||'',gender:'Female',city:myProfile.city||'',avatar:myProfile.avatar||'',displayId:myProfile.displayId||myProfile.id});}catch(e){}try{myProfile.online=true;myProfile.lastSeen=Date.now();}catch(e){}}markOnline();setInterval(markOnline,15000);document.addEventListener('visibilitychange',function(){if(!document.hidden)markOnline();});window.addEventListener('beforeunload',function(){try{ref.update({online:false,lastSeen:Date.now()});}catch(e){}});}
 function syncFromFirebase(){if(!myProfile||!window.PatanishaDB)return;try{window.PatanishaDB.ref('users/'+myProfile.id+'/withdrawalPin').on('value',function(s){if(s.val()){myPin=String(s.val());try{localStorage.setItem('patanisha_pin_'+myProfile.id,myPin);}catch(e){}var _p=document.getElementById('editPin');if(_p)_p.value=myPin;}});window.PatanishaDB.ref('users/'+myProfile.id+'/password').on('value',function(s){if(s.val()&&s.val()!==myProfile.password){myProfile.password=s.val();try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}showToast('🔑 Admin updated your login password');}});window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value',function(s){var v=s.val();if(v!=null&&Number(v)>Number(myProfile.coins||0)){myProfile.coins=Number(v);try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}refreshMe();}});}catch(e){}}
-function creditLadyCoins(amount,reason,dedupeKey){amount=Number(amount||0);if(!amount||!myProfile||!window.PatanishaDB)return false;if(dedupeKey){try{var seen=JSON.parse(localStorage.getItem('patanisha_credited_gifts')||'[]');if(seen.indexOf(dedupeKey)>=0)return false;seen.push(dedupeKey);if(seen.length>300)seen=seen.slice(-300);localStorage.setItem('patanisha_credited_gifts',JSON.stringify(seen));}catch(e){}}var entry={amount:amount,coins:amount,earned:amount,reason:reason||'Chat reply',type:reason||'Chat reply',ts:Date.now(),date:new Date().toLocaleString(),from:'chat'};try{window.PatanishaDB.ref('users/'+myProfile.id+'/coins').transaction(function(cur){return (Number(cur||0)+amount);});window.PatanishaDB.ref('earnings/'+myProfile.id).push(entry);window.PatanishaDB.ref('coinHistory/'+myProfile.id).push(entry);window.PatanishaDB.ref('users/'+myProfile.id+'/coinHistory').push(entry);}catch(e){}myProfile.coins=Number(myProfile.coins||0)+amount;try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}refreshMe();loadFemaleEarnings();return true;}
-window.creditLadyCoins=creditLadyCoins;
-function onGiftReceived(msg){if(!msg)return;var giftVal=Number(msg.giftCoins||msg.giftValue||msg.coins||msg.value||100);var giftName=msg.giftName||msg.gift||msg.giftType||'Heart';var key='gift_'+(msg.id||msg.key||msg.ts||JSON.stringify(msg).slice(0,80));var credited=creditLadyCoins(giftVal,'Gift - '+giftName,key);if(credited)showToast('🎁 You got +'+giftVal+' coins gift! Reply to get +10 more');else showToast('🎁 Gift +'+giftVal+' already added • Reply to get +10 more');}
+// DO NOT define creditLadyCoins here - female.js owns it. Index version caused double credit.
+function onGiftReceived(msg){return;}
 window.onGiftReceived=onGiftReceived;
 var _giftAutoStarted=false;
 function startGiftAutoCredit(){return;}
@@ -81,7 +142,7 @@ function openInboxSafe(){if(window.ChatManager&&window.ChatManager.openInbox)win
 function endCall(){try{if(window.ChatManager&&window.ChatManager.endCall)window.ChatManager.endCall();}catch(e){}document.querySelectorAll('#callScreen').forEach(function(el){el.style.display='none';el.remove();});}
 function openSocialProfile(u){if(!u)return;var foundId=u.id||u.displayId||'';var idx=-1;for(var i=0;i<users.length;i++){if(String(users[i].id)===String(foundId)||String(users[i].displayId||'')===String(foundId)){idx=i;break;}}if(idx<0){users.push(u);idx=users.length-1;}else{users[idx]=u;}openBoyProfile(idx);}
 let myProfile=null,users=[],currentFilter='all';
-  try{myProfile=JSON.parse(localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'null');}catch(e){}
+try{myProfile=JSON.parse(localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'null');}catch(e){}
 if(!myProfile){location.href='register/index.html';}
 if(myProfile&&myProfile.gender&&String(myProfile.gender).toLowerCase()!=='female'){try{localStorage.setItem('patanisha_myProfile_male',JSON.stringify(myProfile));}catch(e){}location.href='male/index.html';throw new Error('Redirecting male to male page');}
 if(!myProfile.referralCode){myProfile.referralCode=myProfile.displayId||myProfile.id;try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}}
