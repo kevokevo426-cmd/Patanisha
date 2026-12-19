@@ -132,6 +132,18 @@ function isApprovedBuyer(referredId, paidMap){
   }
   return false;
 }
+// v1021: sync deposit status to ALL copies male app might read
+async function syncDepositStatusToUser(realKey, uidDisplay, key, status){
+  let db=getDB(); if(!db) return;
+  let targets=[];
+  if(realKey) targets.push(String(realKey));
+  if(uidDisplay && String(uidDisplay)!==String(realKey)) targets.push(String(uidDisplay));
+  for(let t of targets){
+    for(let base of ['deposits','recharges','myRecharges','myDeposits']){
+      try{ await db.ref('users/'+t+'/'+base+'/'+key).update({status:status}); }catch(e){}
+    }
+  }
+}
 async function loadUsers(force){
   if(!force&&C.users.length&&Date.now()-_cacheAt<30000)return;
   if(_loading)return _loading;
@@ -434,24 +446,32 @@ async function approveDeposit(btnOrKey,uid,coins){
     if(String(cur.status||'').toLowerCase()!=='pending') return showAlert('Already '+cur.status+' - not credited again','error');
     await db.ref('users/'+realKey+'/coins').transaction(function(c){ return (Number(c)||0)+coins; });
     await db.ref('deposits/'+key).update({status:'approved', approvedBy:'admin', approvedAt:Date.now(), creditedCoins:coins, creditedTo:realKey});
+    // v1021: sync to male's own history copies so his phone stops saying PENDING
+    await syncDepositStatusToUser(realKey, uid, key, 'approved');
     showAlert('✅ Deposit approved +'+coins+' credited to '+realKey,'success');
   }catch(e){ showAlert('APPROVE FAILED: '+e.message,'error'); return; }
   _cacheAt=0;loadDeposits(true); _loaded.referral=false; loadReferralStats(true);
 }
 async function rejectDeposit(btnOrKey){
   let key=null;
-  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute) key=btnOrKey.getAttribute('data-key'); else key=btnOrKey;
+  let uid='';
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); }
+  else key=btnOrKey;
   if(!key)return;
   if(!confirm('Reject deposit?'))return;
   let db=getDB();if(!db) return showAlert('No Firebase','error');
   try{
-    let res = await db.ref('deposits/'+key).transaction(function(cur){
-      if(!cur) return;
-      if(String(cur.status||'pending').toLowerCase()!=='pending') return;
-      cur.status='rejected'; cur.rejectedAt=Date.now(); return cur;
-    });
-    if(!res || !res.committed) return showAlert('Already approved - cannot reject','error');
+    await loadUsers(false);
+    let snap = await fbOnce('deposits/'+key);
+    let cur = snap ? snap.val() : null;
+    if(!cur) return showAlert('Deposit not found','error');
+    if(String(cur.status||'').toLowerCase()!=='pending') return showAlert('Already '+cur.status+' - cannot reject','error');
+    uid = cur.userId||cur.uid||cur.id||'';
+    let realKey = resolveUserKey(uid);
+    await db.ref('deposits/'+key).update({status:'rejected', rejectedAt:Date.now()});
+    await syncDepositStatusToUser(realKey, uid, key, 'rejected');
   }catch(e){ return showAlert(e.message,'error'); }
+  showAlert('Rejected','success');
   loadDeposits(true);
 }
 async function loadVerifications(force){
@@ -714,7 +734,7 @@ let _inboxWatchStarted = false;
 let _inboxAudio = null;
 function playInboxBeep(){
   try{
-    if(!_inboxAudio) _inboxAudio = new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU');
+    if(!_inboxAudio) _inboxAudio = new Audio('data:audio/wav;base64,[STRIPPED]');
     _inboxAudio.play().catch(()=>{});
   }catch(e){}
 }
