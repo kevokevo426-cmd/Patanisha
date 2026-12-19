@@ -239,12 +239,33 @@ function getHobbiesText(u) {
   if (typeof h === 'string' && h.trim()) return h.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
   return [];
 }
+/* FIX v2 - canonical key: _fbKey = Firebase key, displayId = PT... - never mix them */
+function resolveFbKeyForDisplay(displayId){
+  return new Promise(function(resolve){
+    try{
+      if(!displayId) return resolve(null);
+      var db = getDB(); if(!db) return resolve(null);
+      db.ref('users/'+displayId).once('value').then(function(s){
+        if(s.exists()) return resolve(String(displayId));
+        return db.ref('users').orderByChild('displayId').equalTo(String(displayId)).once('value').then(function(snap){
+          var k=null; if(snap.exists()) snap.forEach(function(c){ if(!k) k=c.key; });
+          resolve(k);
+        }).catch(function(){ resolve(null); });
+      }).catch(function(){ resolve(null); });
+    }catch(e){ resolve(null); }
+  });
+}
+function fbKeyOf(u){
+  if(!u) return null;
+  return u._fbKey || u.fbKey || u.firebaseKey || null;
+}
 function normalizeUser(v, docId) {
   if (!v) return null;
-  var id = v.userId || v.displayId || v.id || docId || '';
+  var displayId = v.displayId || v.userId || v.id || docId || '';
+  var fbKey = docId || v._fbKey || v.fbKey || v.firebaseKey || displayId;
   var av = getRealAvatar(v);
   var ph = getRealPhotos(v);
-  return { name: v.username || v.name || v.displayName || 'Lady', gender: v.gender || '', city: v.city || v.town || 'Ruiru', bio: v.bio || v.about || '', avatar: av || 'https://via.placeholder.com/80', photos: ph.length ? ph : (av ? [av] : []), id: id, displayId: id, online: v.online, lastSeen: v.lastSeen || v.onlineAt || v.lastActive || 0, hobbies: v.hobbies || [], following: v.following || [], followers: v.followers || [] };
+  return { name: v.username || v.name || v.displayName || 'Lady', gender: v.gender || '', city: v.city || v.town || 'Ruiru', bio: v.bio || v.about || '', avatar: av || 'https://via.placeholder.com/80', photos: ph.length ? ph : (av ? [av] : []), id: fbKey, displayId: displayId, _fbKey: fbKey, online: v.online, lastSeen: v.lastSeen || v.onlineAt || v.lastActive || 0, hobbies: v.hobbies || [], following: v.following || [], followers: v.followers || [] };
 }
 let myProfile = null;
 try {
@@ -273,6 +294,18 @@ function saveMyProfile() {
   try { localStorage.setItem('patanisha_myProfile_male', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); } catch (e) {}
 }
 saveMyProfile();
+/* FIX v2 - resolve my own Firebase key once, keep PT... only for display */
+(function(){
+  try{
+    var disp = myProfile.displayId || myProfile.id;
+    var known = myProfile._fbKey || myProfile.fbKey || null;
+    if(known && String(known)!==String(disp)){ myProfile._fbKey = String(known); saveMyProfile(); return; }
+    resolveFbKeyForDisplay(disp).then(function(k){
+      if(k){ myProfile._fbKey = String(k); saveMyProfile(); if(typeof listenCoins==='function') listenCoins(); }
+    });
+  }catch(e){}
+})();
+function myFbKey(){ return (myProfile && (myProfile._fbKey || myProfile.fbKey)) || (myProfile && myProfile.id) || null; }
 if (!myProfile.following) myProfile.following = [];
 if (!myProfile.followers) myProfile.followers = [];
 if (!myProfile.visitors) myProfile.visitors = [];
@@ -282,7 +315,7 @@ let users = [];
 try {
   ['patanisha_allAccounts', 'patanishaUsers'].forEach(function (k) {
     var arr = JSON.parse(localStorage.getItem(k) || '[]');
-    arr.forEach(function (u) { if (u) { var nu = normalizeUser(u, u.displayId || u.id); if (nu && !users.find(function (x) { return (x.displayId || x.id) === (nu.displayId || nu.id); })) users.push(nu); } });
+    arr.forEach(function (u) { if (u) { var nu = normalizeUser(u, u._fbKey || u.displayId || u.id); if (nu && !users.find(function (x) { return (x.displayId || x.id) === (nu.displayId || nu.id); })) users.push(nu); } });
   });
 } catch (e) {}
 let currentProfile = {}, filteredUsers = [], currentHomeTab = 'recommend', _homeLoadTries = 0, followerCounts = {};
@@ -314,12 +347,12 @@ function getFilteredUsers() {
 async function loadFollowerCounts(list) {
   if (!window.PatanishaDB) return;
   for (var i = 0; i < list.length; i++) {
-    var uid = list[i].displayId || list[i].id;
+    var uid = list[i]._fbKey || list[i].displayId || list[i].id;
     if (followerCounts[uid] != null) continue;
     try { var s = await window.PatanishaDB.ref('followers/' + uid).once('value'); followerCounts[uid] = s.numChildren(); } catch (e) { followerCounts[uid] = Array.isArray(list[i].followers) ? list[i].followers.length : 0; }
   }
 }
-function getFollowerCount(u) { var uid = u.displayId || u.id; if (followerCounts[uid] != null) return followerCounts[uid]; return Array.isArray(u.followers) ? u.followers.length : 0; }
+function getFollowerCount(u) { var uid = u._fbKey || u.displayId || u.id; if (followerCounts[uid] != null) return followerCounts[uid]; return Array.isArray(u.followers) ? u.followers.length : 0; }
 function renderUsers() {
   filteredUsers = getFilteredUsers();
   if (currentHomeTab === 'recommend') { filteredUsers.sort(function (a, b) { return getFollowerCount(b) - getFollowerCount(a); }); loadFollowerCounts(filteredUsers); }
@@ -388,11 +421,11 @@ async function updateProfileFollowUI() {
   if (btn) { var isF = (myProfile.following || []).indexOf(currentProfile.displayId || currentProfile.id) >= 0; btn.textContent = isF ? '✓ Following' : '+ Follow'; btn.style.background = isF ? '#666' : '#2196F3'; }
   try {
     var db = getDB(); if (!db) return;
-    var f = await db.ref('followers/' + (currentProfile.displayId || currentProfile.id)).once('value');
+    var f = await db.ref('followers/' + (currentProfile._fbKey || currentProfile.displayId || currentProfile.id)).once('value');
     document.getElementById('profileFollowers').textContent = f.numChildren();
-    var fg = await db.ref('follows/' + (currentProfile.displayId || currentProfile.id)).once('value');
+    var fg = await db.ref('follows/' + (currentProfile._fbKey || currentProfile.displayId || currentProfile.id)).once('value');
     document.getElementById('profileFollowing').textContent = fg.numChildren();
-    var v = await db.ref('profileViews/' + (currentProfile.displayId || currentProfile.id)).once('value');
+    var v = await db.ref('profileViews/' + (currentProfile._fbKey || currentProfile.displayId || currentProfile.id)).once('value');
     document.getElementById('profileVisitors').textContent = v.numChildren();
   } catch (e) {}
 }
@@ -403,10 +436,16 @@ async function toggleFollowProfile() {
   if (ix >= 0) myProfile.following.splice(ix, 1); else myProfile.following.push(id);
   saveMyProfile(); updateProfileFollowUI();
 }
-function startCall(t) {
+/* FIX v2 - calls: resolve lady's real Firebase key before signaling */
+async function startCall(t) {
+  var target = currentProfile;
+  try{
+    var realKey = fbKeyOf(currentProfile) || await resolveFbKeyForDisplay(currentProfile.displayId || currentProfile.id);
+    if(realKey) target = Object.assign({}, currentProfile, {id: realKey, _fbKey: realKey});
+  }catch(e){}
   closeProfile();
   if (!window.ChatManager) { showToast('Chat loading... tap again'); return; }
-  if (t === 'voice') window.ChatManager.startVoiceCall(currentProfile); else window.ChatManager.startVideoCall(currentProfile);
+  if (t === 'voice') window.ChatManager.startVoiceCall(target); else window.ChatManager.startVideoCall(target);
 }
 function openChatList() { setChatBadge(0); if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
 function openSearchById() { document.getElementById('searchByIdBar').style.display = 'block'; }
@@ -441,7 +480,7 @@ function handleAdditionalPhoto(file, idx) {
       if (im) { im.src = data; im.style.display = 'block'; }
       if (tx) tx.style.display = 'none';
       saveMyProfile();
-      try { if (window.PatanishaDB && myProfile.id) window.PatanishaDB.ref('users/' + myProfile.id).update({ photos: myProfile.photos, avatar: myProfile.photos[0] || myProfile.avatar, photo: myProfile.photo, profilePic: myProfile.photo }); } catch (e) {}
+      try { if (window.PatanishaDB && myFbKey()) window.PatanishaDB.ref('users/' + myFbKey()).update({ photos: myProfile.photos, avatar: myProfile.photos[0] || myProfile.avatar, photo: myProfile.photo, profilePic: myProfile.photo }); } catch (e) {}
       var cnt = myProfile.photos.filter(Boolean).length;
       var he = document.getElementById('addPhotoHint'); if (he) he.innerText = cnt >= 3 ? '✅ ' + cnt + ' photos saved' : 'Add at least 3 photos (' + cnt + '/3)';
       showToast('Photo ' + (idx + 1) + ' saved ✅');
@@ -487,7 +526,7 @@ function openRecharge() { document.getElementById('rechargePopup').style.display
 function openCoinsPage() { openRecharge(); }
 function openSocialList(t){
   var db = getDB(); if(!db || !myProfile) return;
-  var path = t==='following' ? 'follows/'+myProfile.id : t==='followers' ? 'followers/'+myProfile.id : 'profileViews/'+myProfile.id;
+  var path = t==='following' ? 'follows/'+myFbKey() : t==='followers' ? 'followers/'+myFbKey() : 'profileViews/'+myFbKey();
   db.ref(path).once('value').then(function(snap){
     var ids = []; snap.forEach(function(c){ ids.push(c.key); });
     if(!ids.length){ showToast('No '+t+' yet'); return; }
@@ -506,7 +545,7 @@ function saveMaleProfile() {
   myProfile.age = document.getElementById('editAgeM').value;
   myProfile.bio = document.getElementById('editBioM').value.trim();
   myProfile.gender = 'Male'; saveMyProfile();
-  try { if (window.PatanishaDB && myProfile.id) window.PatanishaDB.ref('users/' + myProfile.id).update({ name: myProfile.name, city: myProfile.city, age: myProfile.age, bio: myProfile.bio, photos: myProfile.photos || [], avatar: myProfile.photos && myProfile.photos[0] ? myProfile.photos[0] : myProfile.avatar, gender: 'Male' }); } catch (e) {}
+  try { if (window.PatanishaDB && myFbKey()) window.PatanishaDB.ref('users/' + myFbKey()).update({ name: myProfile.name, city: myProfile.city, age: myProfile.age, bio: myProfile.bio, photos: myProfile.photos || [], avatar: myProfile.photos && myProfile.photos[0] ? myProfile.photos[0] : myProfile.avatar, gender: 'Male' }); } catch (e) {}
   refreshTopHeader(); showToast('✅ Profile saved'); showMeView();
 }
 function refreshTopHeader() {
@@ -560,10 +599,33 @@ function submitRecharge() {
   myProfile.recharges.unshift({ amount: amt, coins: coins, mpesaCode: code, date: new Date().toLocaleString(), status: 'pending', createdAt: Date.now() });
   saveMyProfile();
   var pays = JSON.parse(localStorage.getItem('payments') || '[]');
-  pays.unshift({ userId: myProfile.id, txCode: code, amount: amt, coins: coins, status: 'pending', createdAt: Date.now() });
+  pays.unshift({ userId: myProfile.displayId || myProfile.id, txCode: code, amount: amt, coins: coins, status: 'pending', createdAt: Date.now() });
   localStorage.setItem('payments', JSON.stringify(pays));
-  try { if (getDB()) { getDB().ref('deposits').push({ userId: myProfile.id, name: myProfile.name, amount: amt, coins: coins, mpesaCode: code, status: 'pending', createdAt: Date.now() }); } } catch (e) {}
+  try { if (getDB()) { getDB().ref('deposits').push({ userId: myProfile.displayId || myProfile.id, userFbKey: myFbKey(), name: myProfile.name, amount: amt, coins: coins, mpesaCode: code, status: 'pending', createdAt: Date.now() }); } } catch (e) {}
   closePopup('rechargePopup'); showToast('✅ Recharge submitted'); renderRecharges();
+}
+/* FIX v2 - recharge history: sync status from Firebase /deposits, don't trust local pending forever */
+async function syncRechargesFromFirebase(){
+  try{
+    var db = getDB(); if(!db) return;
+    var snap = await db.ref('deposits').once('value');
+    if(!snap) return;
+    var byCode = {};
+    snap.forEach(function(c){
+      var v = c.val()||{};
+      var uid = String(v.userId||v.uid||v.id||'');
+      var fbk = String(v.userFbKey||'');
+      if(uid===String(myProfile.displayId||myProfile.id) || uid===String(myFbKey()) || fbk===String(myFbKey())){
+        if(v.mpesaCode) byCode[String(v.mpesaCode).toUpperCase()] = String(v.status||'pending').toLowerCase();
+      }
+    });
+    var changed = false;
+    (myProfile.recharges||[]).forEach(function(r){
+      var s = byCode[String(r.mpesaCode||'').toUpperCase()];
+      if(s && r.status!==s){ r.status = s; changed = true; }
+    });
+    if(changed) saveMyProfile();
+  }catch(e){}
 }
 function renderRecharges() {
   autoDeleteOld();
@@ -572,6 +634,7 @@ function renderRecharges() {
   if (!list.length) { box.innerHTML = '<p style="color:#8B949E;font-size:13px">No recharges yet. Auto-deletes after 7 days.</p>'; return; }
   box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllRecharges()">🗑️ Delete All</button></div>'
     + list.slice(0, 20).map(function (r, i) { return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES ' + (r.amount || 0) + ' → ' + (r.coins || 0) + ' coins • ' + (r.status || 'pending') + '<div style="font-size:11px;color:#8B949E">' + (r.date || '') + '</div></div><button class="del-btn" onclick="deleteOneRecharge(' + i + ')">🗑️</button></div>'; }).join('');
+  syncRechargesFromFirebase().then(function(){ var b2=document.getElementById('rechargeList'); if(!b2) return; var l2=myProfile.recharges||[]; if(l2.length){ b2.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllRecharges()">🗑️ Delete All</button></div>' + l2.slice(0,20).map(function(r,i){ return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES '+(r.amount||0)+' → '+(r.coins||0)+' coins • '+(r.status||'pending')+'<div style="font-size:11px;color:#8B949E">'+(r.date||'')+'</div></div><button class="del-btn" onclick="deleteOneRecharge('+i+')">🗑️</button></div>'; }).join(''); } });
 }
 function deleteOneRecharge(i) { if (!confirm('Delete this recharge?')) return; myProfile.recharges.splice(i, 1); saveMyProfile(); renderRecharges(); }
 function deleteAllRecharges() { if (!confirm('Delete ALL recharge history?')) return; myProfile.recharges = []; saveMyProfile(); renderRecharges(); }
@@ -591,30 +654,25 @@ function deleteAllUsage() { if (!confirm('Delete ALL usage?')) return; myProfile
 function _mergeUser(v, docId) {
   if (!v) return false;
   var nu = normalizeUser(v, docId); if (!nu) return false;
-  var ex = users.find(function (x) { return (x.displayId || x.id) === (nu.displayId || nu.id); });
+  var ex = users.find(function (x) { return (x._fbKey || x.displayId || x.id) === (nu._fbKey || nu.displayId || nu.id); });
   if (ex) { Object.assign(ex, nu); return true; }
   users.push(nu); return true;
 }
 function loadUsersFromFirebase() {
   try { var db = getDB(); if (db) db.ref('users').once('value').then(function (snap) { var a = false; snap.forEach(function (c) { if (_mergeUser(c.val() || {}, c.key)) a = true; }); if (a) renderUsers(); }).catch(function () {}); } catch (e) {}
 }
-var _coinsLast = null, _coinsInit = false;
-function syncCoinsToFirebase(){
-  try{ if(window.PatanishaDB && myProfile && myProfile.id){ window.PatanishaDB.ref('users/'+myProfile.id).update({coins: Number(myProfile.coins||0)}); } }catch(e){}
-}
+/* FIX v2 - coins: Firebase is ONLY truth. Never write local coins back to Firebase. */
+var _coinsListenerOn = false;
 function listenCoins() {
   if (!myProfile || !window.PatanishaDB) return;
-  try { window.PatanishaDB.ref('users/' + myProfile.id + '/coins').on('value', function (s) {
+  var key = myFbKey(); if(!key) return;
+  if(_coinsListenerOn) return; _coinsListenerOn = true;
+  try { window.PatanishaDB.ref('users/' + key + '/coins').on('value', function (s) {
     var fb = Number(s.val() || 0);
-    if (!_coinsInit) { _coinsInit = true; _coinsLast = fb; if (fb > Number(myProfile.coins || 0)) { myProfile.coins = fb; saveMyProfile(); refreshTopHeader(); } return; }
-    if (fb === Number(myProfile.coins || 0)) { _coinsLast = fb; return; }
-    if (fb > Number(myProfile.coins || 0)) {
-      if (Number(myProfile.coins || 0) < _coinsLast) { syncCoinsToFirebase(); _coinsLast = Number(myProfile.coins || 0); return; }
-      myProfile.coins = fb; _coinsLast = fb; saveMyProfile(); refreshTopHeader();
-    } else {
-      _coinsLast = fb;
+    if (fb !== Number(myProfile.coins || 0)) {
+      myProfile.coins = fb; saveMyProfile(); refreshTopHeader();
     }
-  }); } catch (e) {}
+  }); } catch (e) { _coinsListenerOn = false; }
 }
 var _chatUnread = 0;
 function setChatBadge(n){
@@ -629,7 +687,7 @@ function listenChatNotifications(){
   function check(){
     try{
       if(window.ChatManager && typeof window.ChatManager.getUnreadCount === 'function'){ setChatBadge(window.ChatManager.getUnreadCount()); return; }
-      window.PatanishaDB.ref('chats/'+myProfile.id).once('value').then(function(snap){
+      window.PatanishaDB.ref('chats/'+myFbKey()).once('value').then(function(snap){
         var count = 0;
         snap.forEach(function(m){ var v=m.val()||{}; if(!v.read && !v.seen && v.status!=='read' && (v.text||v.message||v.gift||v.photo||v.image||v.voice||v.video)) count++; });
         setChatBadge(count);
@@ -641,17 +699,27 @@ function listenChatNotifications(){
 }
 function listenAdminMessages() {
   if (!myProfile || !window.PatanishaDB) return;
-  window.PatanishaDB.ref('adminMessages/' + myProfile.id).on('value', function (snap) {
+  window.PatanishaDB.ref('adminMessages/' + myFbKey()).on('value', function (snap) {
     var list = []; snap.forEach(function (c) { list.push(c.val() || {}); }); list.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
     var hist = document.getElementById('adminChatHistoryMale');
-    if (hist) hist.innerHTML = list.length ? list.slice(-20).map(function (m) { return '<div style="background:#0D1117;padding:8px;border-radius:10px;margin:6px 0"><b>' + (m.fromId === myProfile.id ? 'You' : 'Admin') + ':</b> ' + String(m.text || m.message || '') + '</div>'; }).join('') : '<p style="color:#8B949E;font-size:13px">No messages yet</p>';
+    if (hist) hist.innerHTML = list.length ? list.slice(-20).map(function (m) { return '<div style="background:#0D1117;padding:8px;border-radius:10px;margin:6px 0"><b>' + (m.fromId === myProfile.id || m.fromId === myProfile.displayId ? 'You' : 'Admin') + ':</b> ' + String(m.text || m.message || '') + '</div>'; }).join('') : '<p style="color:#8B949E;font-size:13px">No messages yet</p>';
   });
+  /* also listen on displayId for old messages */
+  try{
+    if(String(myFbKey())!==String(myProfile.displayId)){
+      window.PatanishaDB.ref('adminMessages/' + myProfile.displayId).on('value', function (snap) {
+        var list = []; snap.forEach(function (c) { list.push(c.val() || {}); }); list.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+        var hist = document.getElementById('adminChatHistoryMale');
+        if (hist && list.length) hist.innerHTML = list.slice(-20).map(function (m) { return '<div style="background:#0D1117;padding:8px;border-radius:10px;margin:6px 0"><b>' + (m.fromId === myProfile.id || m.fromId === myProfile.displayId ? 'You' : 'Admin') + ':</b> ' + String(m.text || m.message || '') + '</div>'; }).join('');
+      });
+    }
+  }catch(e){}
 }
 function openAdminChatMale() { document.getElementById('adminChatPopupMale').style.display = 'block'; listenAdminMessages(); }
 function sendToAdminMale() {
   var msg = (document.getElementById('adminMessageMale').value || '').trim();
   if (!msg) { showToast('Type a message'); return; }
-  try { var p = { from: myProfile.name || 'User', fromId: myProfile.id, to: 'admin', text: msg, message: msg, date: new Date().toLocaleString(), ts: Date.now(), status: 'unread' }; window.PatanishaDB.ref('adminMessages/' + myProfile.id).push(p); window.PatanishaDB.ref('adminInbox').push(p); } catch (e) {}
+  try { var p = { from: myProfile.name || 'User', fromId: myProfile.displayId || myProfile.id, to: 'admin', text: msg, message: msg, date: new Date().toLocaleString(), ts: Date.now(), status: 'unread' }; window.PatanishaDB.ref('adminMessages/' + myFbKey()).push(p); window.PatanishaDB.ref('adminInbox').push(p); } catch (e) {}
   document.getElementById('adminMessageMale').value = ''; showToast('✅ Sent to Admin'); listenAdminMessages();
 }
 let _pvPhotos = [], _pvIdx = 0;
@@ -665,7 +733,7 @@ function openPhotoViewer(photos, idx) {
 }
 function startPresence() {
   if (!myProfile || !window.PatanishaDB) return;
-  function mark() { try { window.PatanishaDB.ref('users/' + myProfile.id).update({ online: true, lastSeen: Date.now(), name: myProfile.name || '', gender: 'Male', city: myProfile.city || '', avatar: getRealAvatar(myProfile) || myProfile.avatar || '', displayId: myProfile.displayId || myProfile.id }); } catch (e) {} }
+  function mark() { try { window.PatanishaDB.ref('users/' + myFbKey()).update({ online: true, lastSeen: Date.now(), name: myProfile.name || '', gender: 'Male', city: myProfile.city || '', avatar: getRealAvatar(myProfile) || myProfile.avatar || '', displayId: myProfile.displayId || myProfile.id }); } catch (e) {} }
   mark(); setInterval(mark, 15000);
 }
 renderUsers();
