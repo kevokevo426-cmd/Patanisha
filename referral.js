@@ -1,7 +1,10 @@
-// ===== referral.js - FULL CLEAN WORKING FILE =====
+// ===== referral.js v1016 - FULL CLEAN WORKING FILE =====
 // +100 ONLY ONCE, ONLY AFTER APPROVED FIRST RECHARGE, ONLY TO ONE INVITER
-// Fixes all 7: 1) approved recharge check 2) await all 3) one inviter
-// 4) no local paid flag 5) no overwrite 6) Firebase UID key 7) female +100 once
+// v1016 fixes ChatGPT remaining:
+// 1) Never delete lock after balance moved - no duplicate on retry
+// 2) Balance via TRANSACTION, never read-then-update - no overwrite
+// 3) ONE record keyed by BUYER - referralByBuyer/<buyerId> - first inviter wins
+// 4) Approved check = userId == buyer + status == approved + Admin is trusted event
 
 function getMyProfileSafe(){
   try{
@@ -26,7 +29,6 @@ function getDBSafe(){
   }catch(e){}
   return null;
 }
-// Firebase key = real DB key users/<key>. Display ID (PT...) is only for showing.
 function getMyFbKey(){
   var me = getMyProfileSafe(); if(!me) return null;
   return me._fbKey || me.fbKey || me.firebaseKey || me.uid || me.id || null;
@@ -67,7 +69,8 @@ function shareReferralLink(){
   else copyReferralLink();
 }
 
-// ---- REGISTER: first valid referral wins, never overwrite ----
+// ---- REGISTER: ONE record keyed by BUYER, first wins ----
+// referralByBuyer/<buyerId> is the ONLY truth for who invited this buyer.
 async function recordReferralOnSignup(newUser){
   try{
     if(!newUser || !newUser.id) return false;
@@ -75,7 +78,6 @@ async function recordReferralOnSignup(newUser){
     if(!refCode) return false;
     if(refCode===String(newUser.displayId||newUser.id)) return false;
     var db = getDBSafe(); if(!db) return false;
-    // Find ONE inviter, stop at first match
     var inviterId = null;
     var snap = await db.ref('users').orderByChild('displayId').equalTo(refCode).once('value');
     if(snap.exists()){ snap.forEach(function(c){ if(!inviterId) inviterId = c.key; }); }
@@ -85,15 +87,16 @@ async function recordReferralOnSignup(newUser){
     }
     if(!inviterId) return false;
     if(String(inviterId)===String(newUser.id)) return false;
-    // Transaction: if referral already exists, keep first, do NOT overwrite
+    // FIX 3: Single key = buyer. Transaction = first wins, second aborts.
     var created = false;
-    await db.ref('referrals/'+inviterId+'/'+newUser.id).transaction(function(cur){
+    await db.ref('referralByBuyer/'+newUser.id).transaction(function(cur){
       if(cur) return;
       created = true;
       return {referrerId:String(inviterId), referredId:String(newUser.id), name:newUser.name||'User', paid:false, rewardPaid:false, status:'pending_purchase', ts:Date.now(), createdAt:Date.now()};
     });
     if(!created) return false;
-    // Save referredBy once, only if empty
+    // Mirror for Admin list only - after buyer-key wins. If this fails, buyer-key is still truth.
+    try{ await db.ref('referrals/'+inviterId+'/'+newUser.id).set({referrerId:String(inviterId), referredId:String(newUser.id), name:newUser.name||'User', paid:false, rewardPaid:false, status:'pending_purchase', ts:Date.now()}); }catch(e){}
     try{
       var meSnap = await db.ref('users/'+newUser.id+'/referredBy').once('value');
       if(!meSnap.val()) await db.ref('users/'+newUser.id).update({referredBy:String(inviterId), referrerId:String(inviterId)});
@@ -102,7 +105,7 @@ async function recordReferralOnSignup(newUser){
   }catch(e){ console.log('recordReferral',e); return false; }
 }
 
-// ---- CHECK: has buyer completed APPROVED first recharge? ----
+// ---- CHECK: buyer has APPROVED deposit with userId == buyer ----
 async function hasApprovedFirstRecharge(buyerId){
   var db = getDBSafe(); if(!db) return false;
   try{
@@ -117,42 +120,64 @@ async function hasApprovedFirstRecharge(buyerId){
   }catch(e){ return false; }
 }
 
-// ---- THE ONLY PLACE +100 IS GIVEN - AND ONLY ONCE ----
-// Call this ONLY after Admin approves first recharge, NOT in submitRecharge()
+// ---- THE ONLY PLACE +100 IS GIVEN ----
 async function payReferralOnFirstPurchase(buyer){
+  var balanceDone = false;
   try{
     if(!buyer) buyer = getMyProfileSafe();
     if(!buyer || !buyer.id) return {ok:false, reason:'no-buyer'};
     var db = getDBSafe(); if(!db) return {ok:false, reason:'no-db'};
 
-    // 1) MUST have approved first recharge before any lock / payment
+    // 1) MUST have approved first recharge
     var hasPaid = await hasApprovedFirstRecharge(buyer.id);
-    if(!hasPaid){
-      // Fallback: old deposits saved with displayId
-      if(buyer.displayId) hasPaid = await hasApprovedFirstRecharge(buyer.displayId);
-    }
+    if(!hasPaid && buyer.displayId) hasPaid = await hasApprovedFirstRecharge(buyer.displayId);
     if(!hasPaid) return {ok:false, reason:'no-approved-recharge'};
 
+    // 2) Authoritative inviter = referralByBuyer/<buyerId> - ONE record only
+    var buyerRecSnap = await db.ref('referralByBuyer/'+buyer.id).once('value');
+    var buyerRec = buyerRecSnap ? buyerRecSnap.val()||null : null;
     var refCode = buyer.referredBy || buyer.referrerCode || buyer.ref || '';
-    if(!refCode) return {ok:false, reason:'no-inviter'};
-    if(String(refCode)===String(buyer.displayId||buyer.id)) return {ok:false, reason:'self'};
+    var inviterId = buyerRec ? String(buyerRec.referrerId||'') : '';
+    var inviterVal = null;
 
-    // 4) Truth is ONLY in Firebase. No localStorage paid flag.
-    var pSnap = await db.ref('referralPaid/'+buyer.id).once('value');
-    if(pSnap.exists()) return {ok:false, reason:'already-paid'};
-
-    // 3) Find ONE inviter only
-    var inviterId = null, inviterVal = null;
-    var snap = await db.ref('users').orderByChild('displayId').equalTo(String(refCode)).once('value');
-    if(snap.exists()){ snap.forEach(function(c){ if(!inviterId){ inviterId=c.key; inviterVal=c.val()||{}; } }); }
+    // If buyer record missing (old users), build it ONCE via transaction - first wins
     if(!inviterId){
-      var s2 = await db.ref('users/'+refCode).once('value');
-      if(s2.exists()){ inviterId=s2.key; inviterVal=s2.val()||{}; }
+      if(!refCode) return {ok:false, reason:'no-inviter'};
+      if(String(refCode)===String(buyer.displayId||buyer.id)) return {ok:false, reason:'self'};
+      var snap = await db.ref('users').orderByChild('displayId').equalTo(String(refCode)).once('value');
+      if(snap.exists()){ snap.forEach(function(c){ if(!inviterId){ inviterId=c.key; inviterVal=c.val()||{}; } }); }
+      if(!inviterId){
+        var s2 = await db.ref('users/'+refCode).once('value');
+        if(s2.exists()){ inviterId=s2.key; inviterVal=s2.val()||{}; }
+      }
+      if(!inviterId) return {ok:false, reason:'no-inviter'};
+      if(String(inviterId)===String(buyer.id)) return {ok:false, reason:'self'};
+      var made = false;
+      await db.ref('referralByBuyer/'+buyer.id).transaction(function(cur){
+        if(cur) return;
+        made = true;
+        return {referrerId:String(inviterId), referredId:String(buyer.id), name:buyer.name||'User', paid:false, rewardPaid:false, status:'pending_purchase', ts:Date.now()};
+      });
+      if(!made){
+        var again = await db.ref('referralByBuyer/'+buyer.id).once('value');
+        if(again && again.val()) inviterId = String(again.val().referrerId||'');
+      }
     }
     if(!inviterId) return {ok:false, reason:'no-inviter'};
     if(String(inviterId)===String(buyer.id)) return {ok:false, reason:'self'};
 
-    // 2) Payment lock = transaction. If not committed, already paid.
+    // Already paid? Check buyer record + lock - truth only in Firebase, no local flag
+    if(buyerRec && (buyerRec.paid===true || buyerRec.rewardPaid===true)) return {ok:false, reason:'already-paid'};
+    var pSnap = await db.ref('referralPaid/'+buyer.id).once('value');
+    if(pSnap.exists()) return {ok:false, reason:'already-paid'};
+
+    // Load inviter fresh for gender only - balance comes from TRANSACTION, not this read
+    if(!inviterVal){
+      try{ var iv = await db.ref('users/'+inviterId).once('value'); inviterVal = iv ? iv.val()||{} : {}; }catch(e){ inviterVal = {}; }
+    }
+    var isFemale = inviterVal && String(inviterVal.gender||'').toLowerCase().indexOf('female')===0;
+
+    // Payment lock - transaction
     var lock = await db.ref('referralPaid/'+buyer.id).transaction(function(cur){
       if(cur) return;
       return {inviterId:inviterId, ts:Date.now()};
@@ -160,38 +185,62 @@ async function payReferralOnFirstPurchase(buyer){
     if(!lock || !lock.committed) return {ok:false, reason:'already-paid'};
 
     try{
-      var isFemale = inviterVal && String(inviterVal.gender||'').toLowerCase().indexOf('female')===0;
-      // 7) Female: earnings IS the balance. +100 once, mirror same value to coins, NOT +200.
+      // FIX 2: Balance via TRANSACTION on the user node - Firebase adds +100 to CURRENT value.
+      // No read-then-update, so chat earnings in same second are NOT overwritten.
       if(isFemale){
-        var curE = Number(inviterVal.earnings||inviterVal.coins||0);
-        var newE = curE + 100;
-        await db.ref('users/'+inviterId).update({earnings:newE, coins:newE});
+        // Female: earnings IS balance. Keep earnings == coins, both = old earnings + 100, atomically.
+        await db.ref('users/'+inviterId).transaction(function(cur){
+          if(!cur) return;
+          var base = Number(cur.earnings!=null ? cur.earnings : (cur.coins||0));
+          var next = base + 100;
+          cur.earnings = next;
+          cur.coins = next;
+          return cur;
+        });
       } else {
-        var curC = Number(inviterVal.coins||0);
-        await db.ref('users/'+inviterId).update({coins:curC+100});
+        await db.ref('users/'+inviterId+'/coins').transaction(function(cur){
+          return (Number(cur)||0) + 100;
+        });
       }
+      // FIX 1: Balance moved - mark done. From here, NEVER delete the lock.
+      balanceDone = true;
+
       await db.ref('users/'+inviterId+'/referralEarned').transaction(function(c){ return (Number(c)||0)+100; });
       await db.ref('users/'+inviterId+'/referralCount').transaction(function(c){ return (Number(c)||0)+1; });
-      var entry = {referrerId:String(inviterId), referredId:String(buyer.id), name:buyer.name||'User', paid:true, rewardPaid:true, status:'paid', amount:100, ts:Date.now()};
+      var entry = {referrerId:String(inviterId), referredId:String(buyer.id), name:buyer.name||'User', paid:true, rewardPaid:true, status:'paid', amount:100, ts:Date.now(), paidAt:Date.now()};
+      await db.ref('referralByBuyer/'+buyer.id).update({paid:true, rewardPaid:true, status:'paid', paidAt:Date.now()});
       await db.ref('referrals/'+inviterId+'/'+buyer.id).set(entry);
       await db.ref('referralBonuses/'+inviterId+'/'+buyer.id).set(entry);
       await db.ref('users/'+buyer.id+'/referralPaid').set(true);
-      await db.ref('users/'+buyer.id+'/referredBy').set(String(refCode));
+      await db.ref('users/'+buyer.id+'/referredBy').set(String(buyerRec ? (buyerRec.referrerId||inviterId) : refCode));
       buyer.referralPaid = true;
       saveMyProfileSafe(buyer);
-      // No local +100. Firebase listener updates inviter coins. Do NOT add locally.
       if(typeof showToast==='function') showToast('🎁 +100 referral bonus paid');
       return {ok:true, inviterId:inviterId};
     }catch(e){
-      // Reward failed after lock -> release lock so Admin / retry can pay again
-      try{ await db.ref('referralPaid/'+buyer.id).remove(); }catch(_){}
-      console.log('referral pay failed, lock released', e);
+      // FIX 1: Only release lock if balance did NOT move yet.
+      // If balance moved, keep lock - Admin can see referralByBuyer paid? No, mark it paid instead.
+      if(!balanceDone){
+        try{ await db.ref('referralPaid/'+buyer.id).remove(); }catch(_){}
+      } else {
+        // Balance moved but later step failed - do NOT delete lock, mark buyer record paid so it never re-pays.
+        try{ await db.ref('referralByBuyer/'+buyer.id).update({paid:true, rewardPaid:true, status:'paid', paidAt:Date.now(), note:'balance-paid-stats-retry'}); }catch(_){}
+      }
+      console.log('referral pay failed', e);
       return {ok:false, reason:'reward-failed'};
     }
-  }catch(e){ console.log('referral pay',e); return {ok:false, reason:'error'}; }
+  }catch(e){
+    // Outer catch: if balance already moved, do NOT release lock (balanceDone guards it)
+    if(!balanceDone){
+      try{
+        var db2 = getDBSafe();
+        if(db2 && buyer && buyer.id) await db2.ref('referralPaid/'+buyer.id).remove();
+      }catch(_){}
+    }
+    console.log('referral pay',e); return {ok:false, reason:'error'};
+  }
 }
 
-// Call after deposit approved, or on app load after login - no-ops if no purchase / already paid
 async function checkAndPayReferral(){
   var me = getMyProfileSafe(); if(!me) return;
   return await payReferralOnFirstPurchase(me);
