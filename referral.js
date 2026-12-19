@@ -1,11 +1,13 @@
-// ===== CLEAN referral.js - +100 ONLY ONCE PER PERSON, NEVER ON REFRESH =====
-// v1014 FIX: 1) Remove local +100 double-count, rely on Firebase listener 2) Guard paid check in Firebase before transaction
+// ===== referral.js - FULL CLEAN WORKING FILE =====
+// +100 ONLY ONCE, ONLY AFTER APPROVED FIRST RECHARGE, ONLY TO ONE INVITER
+// Fixes all 7: 1) approved recharge check 2) await all 3) one inviter
+// 4) no local paid flag 5) no overwrite 6) Firebase UID key 7) female +100 once
+
 function getMyProfileSafe(){
   try{
-    var m = JSON.parse(localStorage.getItem('patanisha_myProfile_male')||'null')
+    return JSON.parse(localStorage.getItem('patanisha_myProfile_male')||'null')
       || JSON.parse(localStorage.getItem('patanisha_myProfile_female')||'null')
       || JSON.parse(localStorage.getItem('patanisha_myProfile')||'null');
-    return m;
   }catch(e){ return null; }
 }
 function saveMyProfileSafe(p){
@@ -17,6 +19,23 @@ function saveMyProfileSafe(p){
     localStorage.setItem('patanisha_myProfile', JSON.stringify(p));
   }catch(e){}
 }
+function getDBSafe(){
+  try{
+    if(window.PatanishaDB) return window.PatanishaDB;
+    if(typeof firebase!=='undefined' && firebase.database()){ window.PatanishaDB=firebase.database(); return window.PatanishaDB; }
+  }catch(e){}
+  return null;
+}
+// Firebase key = real DB key users/<key>. Display ID (PT...) is only for showing.
+function getMyFbKey(){
+  var me = getMyProfileSafe(); if(!me) return null;
+  return me._fbKey || me.fbKey || me.firebaseKey || me.uid || me.id || null;
+}
+function getMyDisplayId(){
+  var me = getMyProfileSafe(); if(!me) return null;
+  return me.displayId || me.id || null;
+}
+
 function renderReferralBox(){
   var me = getMyProfileSafe(); if(!me) return;
   var codeEl = document.getElementById('myReferralCode');
@@ -47,100 +66,144 @@ function shareReferralLink(){
   if(navigator.share){ navigator.share({title:'Patanisha', text:'Join Patanisha with my code', url:link}).catch(()=>{}); }
   else copyReferralLink();
 }
-function recordReferralOnSignup(newUser){
+
+// ---- REGISTER: first valid referral wins, never overwrite ----
+async function recordReferralOnSignup(newUser){
   try{
-    if(!newUser || !newUser.id) return;
-    var refCode = newUser.referredBy || newUser.referrerCode || newUser.ref || '';
-    if(!refCode) return;
-    if(String(refCode)===String(newUser.displayId||newUser.id)) return;
-    if(!window.PatanishaDB) return;
-    var db = window.PatanishaDB;
-    db.ref('users').orderByChild('displayId').equalTo(String(refCode)).once('value').then(function(snap){
-      if(!snap.exists()){
-        db.ref('users/'+refCode).once('value').then(function(s2){
-          if(s2.exists()) writeUnpaid(s2.key, newUser);
-        });
-        return;
-      }
-      snap.forEach(function(child){ writeUnpaid(child.key, newUser); });
-    });
-    function writeUnpaid(inviterId, buyer){
-      var entry = {referrerId: String(inviterId), referredId: String(buyer.id), name: buyer.name||'User', paid: false, rewardPaid: false, status: 'unpaid', ts: Date.now()};
-      db.ref('referrals/'+inviterId+'/'+buyer.id).set(entry).catch(()=>{});
-      db.ref('users/'+buyer.id+'/referredBy').set(String(refCode)).catch(()=>{});
+    if(!newUser || !newUser.id) return false;
+    var refCode = String(newUser.referredBy || newUser.referrerCode || newUser.ref || '').trim();
+    if(!refCode) return false;
+    if(refCode===String(newUser.displayId||newUser.id)) return false;
+    var db = getDBSafe(); if(!db) return false;
+    // Find ONE inviter, stop at first match
+    var inviterId = null;
+    var snap = await db.ref('users').orderByChild('displayId').equalTo(refCode).once('value');
+    if(snap.exists()){ snap.forEach(function(c){ if(!inviterId) inviterId = c.key; }); }
+    if(!inviterId){
+      var s2 = await db.ref('users/'+refCode).once('value');
+      if(s2.exists()) inviterId = s2.key;
     }
-  }catch(e){ console.log('recordReferral',e); }
+    if(!inviterId) return false;
+    if(String(inviterId)===String(newUser.id)) return false;
+    // Transaction: if referral already exists, keep first, do NOT overwrite
+    var created = false;
+    await db.ref('referrals/'+inviterId+'/'+newUser.id).transaction(function(cur){
+      if(cur) return;
+      created = true;
+      return {referrerId:String(inviterId), referredId:String(newUser.id), name:newUser.name||'User', paid:false, rewardPaid:false, status:'pending_purchase', ts:Date.now(), createdAt:Date.now()};
+    });
+    if(!created) return false;
+    // Save referredBy once, only if empty
+    try{
+      var meSnap = await db.ref('users/'+newUser.id+'/referredBy').once('value');
+      if(!meSnap.val()) await db.ref('users/'+newUser.id).update({referredBy:String(inviterId), referrerId:String(inviterId)});
+    }catch(e){}
+    return true;
+  }catch(e){ console.log('recordReferral',e); return false; }
 }
-// ===== THE ONLY PLACE +100 IS GIVEN - AND ONLY ONCE =====
-// v1014: Call this ONLY after Admin approves first recharge, NOT in submitRecharge()
-function payReferralOnFirstPurchase(buyer){
+
+// ---- CHECK: has buyer completed APPROVED first recharge? ----
+async function hasApprovedFirstRecharge(buyerId){
+  var db = getDBSafe(); if(!db) return false;
+  try{
+    var snap = await db.ref('deposits').once('value');
+    var found = false;
+    if(snap) snap.forEach(function(c){
+      var v = c.val()||{};
+      var uid = String(v.userId||v.uid||v.id||'');
+      if(uid===String(buyerId) && String(v.status||'').toLowerCase()==='approved') found = true;
+    });
+    return found;
+  }catch(e){ return false; }
+}
+
+// ---- THE ONLY PLACE +100 IS GIVEN - AND ONLY ONCE ----
+// Call this ONLY after Admin approves first recharge, NOT in submitRecharge()
+async function payReferralOnFirstPurchase(buyer){
   try{
     if(!buyer) buyer = getMyProfileSafe();
-    if(!buyer || !buyer.id) return;
-    var paidKey = 'referralPaid_' + buyer.id;
-    if(localStorage.getItem(paidKey)==='1') return;
-    if(buyer.referralPaid===true) return;
-    var refCode = buyer.referredBy || buyer.referrerCode || buyer.ref || '';
-    if(!refCode) return;
-    if(String(refCode)===String(buyer.displayId||buyer.id)) return;
-    if(!window.PatanishaDB) return;
-    var db = window.PatanishaDB;
-    // v1014 FIX: check Firebase paid flag FIRST, before any transaction
-    db.ref('referralPaid/'+buyer.id).once('value').then(function(pSnap){
-      if(pSnap.exists()){ localStorage.setItem(paidKey,'1'); return; }
-      db.ref('users').orderByChild('displayId').equalTo(String(refCode)).once('value').then(function(snap){
-        if(!snap.exists()){
-          db.ref('users/'+refCode).once('value').then(function(s2){
-            if(s2.exists()) payInviter(s2.key, s2.val());
-          });
-          return;
-        }
-        snap.forEach(function(child){ payInviter(child.key, child.val()); });
-      });
-    });
-    function payInviter(inviterId, inviterVal){
-      var lockRef = db.ref('referralPaid/'+buyer.id);
-      lockRef.transaction(function(cur){
-        if(cur) return;
-        return {inviterId: inviterId, ts: Date.now()};
-      }, function(err, committed){
-        if(!committed) {
-          localStorage.setItem(paidKey,'1');
-          return;
-        }
-        var isFemale = inviterVal && String(inviterVal.gender||'').toLowerCase().indexOf('female')===0;
-        db.ref('users/'+inviterId+'/coins').transaction(function(cur){
-          return (Number(cur)||0) + 100;
-        });
-        if(isFemale){
-          db.ref('users/'+inviterId+'/earnings').transaction(function(cur){
-            return (Number(cur)||0) + 100;
-          });
-        }
-        db.ref('users/'+inviterId+'/referralEarned').transaction(function(cur){
-          return (Number(cur)||0) + 100;
-        });
-        db.ref('users/'+inviterId+'/referralCount').transaction(function(cur){
-          return (Number(cur)||0) + 1;
-        });
-        var entry = {referrerId: String(inviterId), referredId: String(buyer.id), name: buyer.name||'User', paid: true, rewardPaid: true, status: 'paid', amount: 100, ts: Date.now()};
-        db.ref('referrals/'+inviterId+'/'+buyer.id).set(entry).catch(()=>{});
-        db.ref('referralBonuses/'+inviterId+'/'+buyer.id).set(entry).catch(()=>{});
-        db.ref('users/'+buyer.id+'/referralPaid').set(true).catch(()=>{});
-        db.ref('users/'+buyer.id+'/referredBy').set(String(refCode)).catch(()=>{});
-        localStorage.setItem(paidKey,'1');
-        buyer.referralPaid = true;
-        saveMyProfileSafe(buyer);
-        // v1014 FIX: REMOVED local me.coins +=100 double-count.
-        // Firebase transaction above + listenCoinsAndRecharges() will update inviter's coins. Do NOT add locally.
-        if(typeof showToast==='function') showToast('🎁 +100 referral bonus paid');
-      });
+    if(!buyer || !buyer.id) return {ok:false, reason:'no-buyer'};
+    var db = getDBSafe(); if(!db) return {ok:false, reason:'no-db'};
+
+    // 1) MUST have approved first recharge before any lock / payment
+    var hasPaid = await hasApprovedFirstRecharge(buyer.id);
+    if(!hasPaid){
+      // Fallback: old deposits saved with displayId
+      if(buyer.displayId) hasPaid = await hasApprovedFirstRecharge(buyer.displayId);
     }
-  }catch(e){ console.log('referral pay',e); }
+    if(!hasPaid) return {ok:false, reason:'no-approved-recharge'};
+
+    var refCode = buyer.referredBy || buyer.referrerCode || buyer.ref || '';
+    if(!refCode) return {ok:false, reason:'no-inviter'};
+    if(String(refCode)===String(buyer.displayId||buyer.id)) return {ok:false, reason:'self'};
+
+    // 4) Truth is ONLY in Firebase. No localStorage paid flag.
+    var pSnap = await db.ref('referralPaid/'+buyer.id).once('value');
+    if(pSnap.exists()) return {ok:false, reason:'already-paid'};
+
+    // 3) Find ONE inviter only
+    var inviterId = null, inviterVal = null;
+    var snap = await db.ref('users').orderByChild('displayId').equalTo(String(refCode)).once('value');
+    if(snap.exists()){ snap.forEach(function(c){ if(!inviterId){ inviterId=c.key; inviterVal=c.val()||{}; } }); }
+    if(!inviterId){
+      var s2 = await db.ref('users/'+refCode).once('value');
+      if(s2.exists()){ inviterId=s2.key; inviterVal=s2.val()||{}; }
+    }
+    if(!inviterId) return {ok:false, reason:'no-inviter'};
+    if(String(inviterId)===String(buyer.id)) return {ok:false, reason:'self'};
+
+    // 2) Payment lock = transaction. If not committed, already paid.
+    var lock = await db.ref('referralPaid/'+buyer.id).transaction(function(cur){
+      if(cur) return;
+      return {inviterId:inviterId, ts:Date.now()};
+    });
+    if(!lock || !lock.committed) return {ok:false, reason:'already-paid'};
+
+    try{
+      var isFemale = inviterVal && String(inviterVal.gender||'').toLowerCase().indexOf('female')===0;
+      // 7) Female: earnings IS the balance. +100 once, mirror same value to coins, NOT +200.
+      if(isFemale){
+        var curE = Number(inviterVal.earnings||inviterVal.coins||0);
+        var newE = curE + 100;
+        await db.ref('users/'+inviterId).update({earnings:newE, coins:newE});
+      } else {
+        var curC = Number(inviterVal.coins||0);
+        await db.ref('users/'+inviterId).update({coins:curC+100});
+      }
+      await db.ref('users/'+inviterId+'/referralEarned').transaction(function(c){ return (Number(c)||0)+100; });
+      await db.ref('users/'+inviterId+'/referralCount').transaction(function(c){ return (Number(c)||0)+1; });
+      var entry = {referrerId:String(inviterId), referredId:String(buyer.id), name:buyer.name||'User', paid:true, rewardPaid:true, status:'paid', amount:100, ts:Date.now()};
+      await db.ref('referrals/'+inviterId+'/'+buyer.id).set(entry);
+      await db.ref('referralBonuses/'+inviterId+'/'+buyer.id).set(entry);
+      await db.ref('users/'+buyer.id+'/referralPaid').set(true);
+      await db.ref('users/'+buyer.id+'/referredBy').set(String(refCode));
+      buyer.referralPaid = true;
+      saveMyProfileSafe(buyer);
+      // No local +100. Firebase listener updates inviter coins. Do NOT add locally.
+      if(typeof showToast==='function') showToast('🎁 +100 referral bonus paid');
+      return {ok:true, inviterId:inviterId};
+    }catch(e){
+      // Reward failed after lock -> release lock so Admin / retry can pay again
+      try{ await db.ref('referralPaid/'+buyer.id).remove(); }catch(_){}
+      console.log('referral pay failed, lock released', e);
+      return {ok:false, reason:'reward-failed'};
+    }
+  }catch(e){ console.log('referral pay',e); return {ok:false, reason:'error'}; }
 }
+
+// Call after deposit approved, or on app load after login - no-ops if no purchase / already paid
+async function checkAndPayReferral(){
+  var me = getMyProfileSafe(); if(!me) return;
+  return await payReferralOnFirstPurchase(me);
+}
+
 window.payReferralOnFirstPurchase = payReferralOnFirstPurchase;
 window.recordReferralOnSignup = recordReferralOnSignup;
 window.renderReferralBox = renderReferralBox;
 window.copyReferralCode = copyReferralCode;
 window.copyReferralLink = copyReferralLink;
 window.shareReferralLink = shareReferralLink;
+window.checkAndPayReferral = checkAndPayReferral;
+window.hasApprovedFirstRecharge = hasApprovedFirstRecharge;
+window.PatanishaReferral = { payReferralOnFirstPurchase: payReferralOnFirstPurchase, recordReferralOnSignup: recordReferralOnSignup, renderReferralBox: renderReferralBox, checkAndPayReferral: checkAndPayReferral };
+document.addEventListener('DOMContentLoaded', function(){ try{ renderReferralBox(); }catch(e){} });
