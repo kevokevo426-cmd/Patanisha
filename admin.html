@@ -105,15 +105,32 @@ function csvCell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
 function downloadCSV(name,header,rows){let csv=header.map(csvCell).join(',')+'\r\n'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');let b=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();URL.revokeObjectURL(a.href);}
 function normUser(v, key){
   if(!v) return null;
-  // v1017 FIX: Firebase key is the ID. Ignore v.id / v.userId if they disagree with key.
   let id = String(key||'');
   if(!id) return null;
-  return Object.assign({}, v, {id:id, displayId:String(v.displayId||v.userId||id), gender: v.gender||'Female'});
+  return Object.assign({}, v, {id:id, displayId:String(v.displayId||v.userId||id), gender: v.gender||'Female', _fbKey:id});
 }
 function findUserById(id){
   if(!id) return null;
   let s=String(id).trim().toLowerCase();
-  return C.users.find(x=>String(x.id).toLowerCase()===s || String(x.displayId||'').toLowerCase()===s || String(x.userId||'').toLowerCase()===s) || null;
+  return C.users.find(x=>String(x.id).toLowerCase()===s || String(x.displayId||'').toLowerCase()===s || String(x.userId||'').toLowerCase()===s || String(x._fbKey||'').toLowerCase()===s) || null;
+}
+function resolveUserKey(id){
+  if(!id) return null;
+  let u=findUserById(id);
+  if(u) return String(u.id);
+  return String(id);
+}
+function isApprovedBuyer(referredId, paidMap){
+  if(!referredId || !paidMap) return false;
+  if(paidMap[String(referredId)]) return true;
+  let u=findUserById(referredId);
+  if(u){
+    if(u.displayId && paidMap[String(u.displayId)]) return true;
+    if(u.userId && paidMap[String(u.userId)]) return true;
+    if(u._fbKey && paidMap[String(u._fbKey)]) return true;
+    if(u.id && paidMap[String(u.id)]) return true;
+  }
+  return false;
 }
 async function loadUsers(force){
   if(!force&&C.users.length&&Date.now()-_cacheAt<30000)return;
@@ -123,7 +140,6 @@ async function loadUsers(force){
     let snap=await fbOnce('users');let map=new Map();
     if(snap)snap.forEach(c=>{let v=c.val()||{};let n=normUser(v,c.key);if(!n) return;if(map.has(String(n.id)))Object.assign(map.get(String(n.id)),n,{id:String(n.id)});else map.set(String(n.id),n);});
     C.users=[...map.values()];
-    // v1017: banned list rebuilt from Firebase every load, not only localStorage
     banned = C.users.filter(u=>u.banned===true||String(u.verificationStatus||'').toLowerCase()==='banned').map(u=>String(u.id));
     localStorage.setItem('patanishaBanned', JSON.stringify(banned));
     _cacheAt=Date.now();
@@ -286,7 +302,7 @@ async function loadDetailHistory(uid,isMaleUser){
   $('detailDepositsWrap').style.display=isMaleUser?'block':'none';
   if(isMaleUser){
     let snap=await fbOnce('deposits');let list=[];
-    if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid))list.push({key:c.key,...v});});
+    if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid)||String(v.userId||v.uid||v.id)===String(findUserById(uid)?.displayId||''))list.push({key:c.key,...v});});
     list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
     $('detailDeposits').innerHTML=list.length?list.slice(0,20).map(d=>'<div class="drow"><span>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins<br><small>'+esc(d.mpesaCode||'')+' • '+new Date(d.createdAt||Date.now()).toLocaleDateString()+'</small></span><b>'+(d.status||'pending').toUpperCase()+'</b></div>').join(''):'<p class="mini">No deposits</p>';
   }else{
@@ -308,7 +324,6 @@ async function adjustCoinsDetail(){
   let u=_detailUser||C.users.find(x=>String(x.id)===String(_detailId))||{};
   let male=isMale(u);
   try{
-    // v1017: transaction, never read-then-set
     if(male){ await db.ref('users/'+_detailId+'/coins').transaction(function(cur){ return (Number(cur)||0)+amt; }); }
     else { await db.ref('users/'+_detailId).transaction(function(cur){ if(!cur) return; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=base+amt; cur.earnings=next; cur.coins=next; return cur; }); }
   }catch(e){ return showAlert(e.message,'error'); }
@@ -407,24 +422,24 @@ async function approveDeposit(btnOrKey,uid,coins){
   if(!uid||!coins) return showAlert('Missing user / coins - refresh','error');
   if(!confirm('Approve +'+coins+' to '+uid+'?'))return;
   let db=getDB();if(!db)return showAlert('No Firebase','error');
+  await loadUsers(false);
+  let realKey = resolveUserKey(uid);
   try{
-    // v1017 FIX 1: Claim deposit FIRST via transaction - only pending -> approved wins. Double-tap aborts.
     let claim = await db.ref('deposits/'+key).transaction(function(cur){
       if(!cur) return;
       if(String(cur.status||'pending').toLowerCase()!=='pending') return;
-      cur.status='approved'; cur.approvedBy='admin'; cur.approvedAt=Date.now(); cur.creditedCoins=coins; return cur;
+      cur.status='approved'; cur.approvedBy='admin'; cur.approvedAt=Date.now(); cur.creditedCoins=coins; cur.creditedTo=realKey; return cur;
     });
     if(!claim || !claim.committed) return showAlert('Already approved / rejected - not credited again','error');
-    // Now credit via transaction. If credit fails, roll deposit back to pending so it can be retried.
     try{
-      await db.ref('users/'+uid+'/coins').transaction(function(cur){ return (Number(cur)||0)+coins; });
+      await db.ref('users/'+realKey+'/coins').transaction(function(cur){ return (Number(cur)||0)+coins; });
     }catch(e){
       try{ await db.ref('deposits/'+key).transaction(function(cur){ if(!cur) return; if(String(cur.status)==='approved'){ cur.status='pending'; delete cur.approvedBy; delete cur.approvedAt; } return cur; }); }catch(_){}
       throw e;
     }
     showAlert('✅ Deposit approved +'+coins+' credited','success');
   }catch(e){ showAlert(e.message,'error'); return; }
-  _cacheAt=0;loadDeposits(true);
+  _cacheAt=0;loadDeposits(true); _loaded.referral=false; loadReferralStats(true);
 }
 async function rejectDeposit(btnOrKey){
   let key=null;
@@ -433,7 +448,6 @@ async function rejectDeposit(btnOrKey){
   if(!confirm('Reject deposit?'))return;
   let db=getDB();if(!db) return showAlert('No Firebase','error');
   try{
-    // Only pending -> rejected, so approved deposit cannot be rejected after credit
     let res = await db.ref('deposits/'+key).transaction(function(cur){
       if(!cur) return;
       if(String(cur.status||'pending').toLowerCase()!=='pending') return;
@@ -498,7 +512,7 @@ async function loadReferralStats(force){
     let ts=v.ts||v.createdAt||v.time||0;
     if(C.refs.find(r=>String(r.referrerId)===String(referrerId)&&String(r.referredId)===String(referredId))) return;
     if(paid)total+=100;
-    let _waiting = !paid && !_paidBuyers[String(referredId)];
+    let _waiting = !paid && !isApprovedBuyer(referredId, _paidBuyers);
     C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts,source:source||'',_waiting:_waiting,_key: String(referrerId)+'_'+String(referredId)});
     if(!C.bonus[referrerId])C.bonus[referrerId]={count:0,coins:0};
     C.bonus[referrerId].count++;if(paid)C.bonus[referrerId].coins+=100;
@@ -555,8 +569,10 @@ async function payReferralBonus(btn){
   try{
     let lock = await db.ref('referralPaid/'+referredId).transaction(function(cur){ if(cur) return; return {inviterId:referrerId, ts:Date.now(), by:'admin'}; });
     if(!lock || !lock.committed) return showAlert('Already paid - lock exists','error');
-    let u=findUserById(referrerId);
-    if(!u){ let s=await fbOnce('users/'+referrerId); if(s&&s.val()) u=normUser(s.val(),referrerId); }
+    await loadUsers(false);
+    let referrerKey = resolveUserKey(referrerId);
+    let u=findUserById(referrerKey);
+    if(!u){ let s=await fbOnce('users/'+referrerKey); if(s&&s.val()) u=normUser(s.val(),referrerKey); }
     if(!u){ try{ await db.ref('referralPaid/'+referredId).remove(); }catch(e){} return showAlert('Referrer not found: '+referrerId,'error'); }
     let male=isMale(u);
     let balanceDone=false;
@@ -591,42 +607,14 @@ async function deleteReferral(referrerId, referredId){
   if(!confirm('Delete this referral for Everyone?\nReferrer: '+referrerId+'\nReferred: '+referredId+'\nIt will NOT come back after refresh. This does NOT take back +100 already paid.')) return;
   let db=getDB(); if(!db) return;
   try{
-    try{ await db.ref('referralByBuyer/'+referredId).remove(); }catch(e){}
-    try{ await db.ref('referralPaid/'+referredId).remove(); }catch(e){}
-    for(let base of ['referrals','referralBonuses']){
-      try{
-        let s = await fbOnce(base);
-        if(s) s.forEach(function(c){
-          let v=c.val()||{};
-          let del=false;
-          // v1017 FIX: NEVER delete whole referrals/<referrerId> node. Only exact match.
-          if(v && typeof v==='object'){
-            if(String(v.referrerId||'')===String(referrerId) && String(v.referredId||'')===String(referredId)) del=true;
-            if(v[referredId]!==undefined && String(c.key)===String(referrerId)){
-              // Only delete the child, not the parent - handled below by exact path
-            }
-            Object.keys(v).forEach(function(k){ let ch=v[k]||{}; if(typeof ch==='object' && String(ch.referrerId||'')===String(referrerId) && String(ch.referredId||'')===String(referredId)) del=true; });
-          }
-          if(del) db.ref(base+'/'+c.key).remove();
-        });
-      }catch(e){}
-      try{ await db.ref(base+'/'+referrerId+'/'+referredId).remove(); }catch(e){}
-      // REMOVED: db.ref(base+'/'+referrerId).remove() - that deleted ALL referrals for referrer
-    }
-    for(let uid of [referredId, referrerId]){
-      try{
-        let s2 = await fbOnce('users/'+uid);
-        let v2 = s2 ? s2.val()||{} : {};
-        for(let k of Object.keys(v2)){
-          if(/referr|invit|refBy/i.test(k)){
-            if(String(v2[k])===String(referrerId) || String(v2[k])===String(referredId) || (typeof v2[k]==='object' && v2[k][referredId]!==undefined)) await db.ref('users/'+uid+'/'+k).remove();
-          }
-        }
-        try{ await db.ref('users/'+referrerId+'/referrals/'+referredId).remove(); }catch(e){}
-        try{ await db.ref('users/'+referrerId+'/referralList/'+referredId).remove(); }catch(e){}
-        try{ await db.ref('users/'+referrerId+'/referred/'+referredId).remove(); }catch(e){}
-      }catch(e){}
-    }
+    await db.ref('referralByBuyer/'+referredId).remove();
+    await db.ref('referralPaid/'+referredId).remove();
+    await db.ref('referrals/'+referrerId+'/'+referredId).remove();
+    await db.ref('referralBonuses/'+referrerId+'/'+referredId).remove();
+    await db.ref('users/'+referrerId+'/referrals/'+referredId).remove();
+    await db.ref('users/'+referrerId+'/referralList/'+referredId).remove();
+    await db.ref('users/'+referrerId+'/referred/'+referredId).remove();
+    await db.ref('users/'+referredId+'/referredBy').remove();
     await db.ref('deletedReferrals/'+referrerId+'_'+referredId).set({referrerId:referrerId,referredId:referredId,deletedAt:Date.now()});
   }catch(e){ showAlert(e.message,'error'); return; }
   C.refs = C.refs.filter(r=> !(String(r.referrerId)===String(referrerId) && String(r.referredId)===String(referredId)));
@@ -690,13 +678,14 @@ async function rejectWithdrawalFirebase(btnOrKey,coins,uid){
   }catch(e){ return showAlert(e.message,'error'); }
   if(uid&&coins){
     try{
-      // v1017: refund via transaction on user node, never read-then-set
-      await db.ref('users/'+uid).transaction(function(cur){
+      await loadUsers(false);
+      let realKey = resolveUserKey(uid);
+      await db.ref('users/'+realKey).transaction(function(cur){
         if(!cur) return;
         let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0));
         let next=base+Number(coins); cur.earnings=next; cur.coins=next; return cur;
       });
-      await db.ref('earnings/'+uid).push({amount:Number(coins),reason:'Withdrawal rejected - refunded',ts:Date.now()});
+      await db.ref('earnings/'+realKey).push({amount:Number(coins),reason:'Withdrawal rejected - refunded',ts:Date.now()});
     }catch(e){ showAlert('Rejected but refund failed: '+e.message,'error'); return; }
   }
   showAlert('Rejected + refunded','success');loadWithdrawalsFirebase(true);
