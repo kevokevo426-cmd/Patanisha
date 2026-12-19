@@ -631,6 +631,7 @@ async function deleteAllReferrals(){
     await db.ref('referralBonuses').remove();
     await db.ref('referralByBuyer').remove();
     await db.ref('referralPaid').remove();
+    // v1019 FIX: NEVER delete adminInbox here - old file did, wiping messages
     if(!C.users.length) await loadUsers(true);
     let fields=['referredBy','referrerId','referralBy','invitedBy','refBy','referrer','referralPaid','referralRewardPaid','referralBonusPaid'];
     for(let u of C.users){
