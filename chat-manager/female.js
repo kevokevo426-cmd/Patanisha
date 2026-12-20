@@ -145,3 +145,59 @@ document.addEventListener('click',function(){try{if(window._ringC&&window._ringC
 setInterval(function(){try{var db=getDB();if(!db) return;var ids=[];try{if(typeof _myPT==='function'&&_myPT())ids.push(_myPT());if(typeof _myFb==='function'&&_myFb())ids.push(_myFb());if(typeof myProfile!=='undefined'&&myProfile){if(myProfile.displayId)ids.push(String(myProfile.displayId));if(myProfile.id)ids.push(String(myProfile.id));}}catch(e){}if(!ids.length) return;if(document.getElementById('callScreen')||document.getElementById('globalCallRing')) return;ids.forEach(function(myId){db.ref('userCalls/'+_safeFbId(myId)).orderByChild('ts').limitToLast(3).once('value').then(function(snap){snap.forEach(function(c){var v=c.val()||{};if(!v.callId) return;db.ref('calls/'+v.callId).once('value').then(function(cs){var call=cs.val();if(!call) return;if(call.status!=='ringing') return;if(Date.now()-Number(call.createdAt||0)>40000) return;var fromIds=[call.from,call.fromDisplayId].filter(Boolean);if(fromIds.some(function(x){return ids.indexOf(String(x))>=0;})) return;try{if(typeof _handleIncomingCall==='function')_handleIncomingCall(cs);}catch(e){}});});});});}catch(e){}},3000);
 setInterval(function(){try{if(typeof _listenForIncomingCalls==='function')_listenForIncomingCalls();}catch(e){}},5000);
 })();
+/* FAST LOAD - paste at very bottom, overrides slow parts */
+(function(){
+if(window._fast1) return; window._fast1=true;
+// 1. Open chat instantly - no waiting for blocked / cleanup / earnings
+var _origOpen = ChatManager.openChat;
+ChatManager.openChat = function(user){
+  if(!user) return;
+  var pt = user.displayId || user.id;
+  var full = Object.assign({}, user, {id: pt, displayId: pt, _fbKey: user._fbKey || pt});
+  this.currentChatUser = full;
+  this.closeInbox();
+  var old = document.getElementById('chatPopup'); if(old) old.remove();
+  try{ this._detachListeners(); }catch(e){}
+  this.currentChatId = [String(_myPT()), String(pt)].sort().join('_');
+  this._lastRenderKey = '';
+  // Show saved messages instantly, from phone only - no Firebase wait
+  try{ this._msgs = JSON.parse(localStorage.getItem('patanisha_msgs_'+this.currentChatId)||'[]'); }catch(e){ this._msgs=[]; }
+  this._buildChatPopup(full, false, false);
+  this.renderMessages(this._msgs, true);
+  // Only listen for NEW messages after this second
+  try{
+    var self=this, db=getDB(); if(db){
+      var fn=function(snap){ var v=snap.val()||{}; v._key=snap.key;
+        if(self._msgs.some(function(m){return m._key===v._key;})) return;
+        self._msgs = self._msgs.concat([v]).slice(-30);
+        try{ localStorage.setItem('patanisha_msgs_'+self.currentChatId, JSON.stringify(self._msgs)); }catch(e){}
+        self.renderMessages(self._msgs, true);
+      };
+      db.ref('chats/'+self.currentChatId+'/messages').limitToLast(1).on('child_added', fn);
+      self._listeners.push({cid:self.currentChatId, type:'child_added', fn:fn});
+    }
+  }catch(e){}
+  // Do NOT call old startListening - that downloads old history
+};
+// 2. Inbox instantly - no waiting for unread counts
+ChatManager.openInbox = function(){
+  var old=document.getElementById('chatInboxPopup'); if(old) old.remove();
+  document.body.insertAdjacentHTML('beforeend','<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats</h3></div><div id="inboxContent" style="padding:15px"></div></div>');
+  var talked=[]; try{ talked=JSON.parse(localStorage.getItem('patanisha_talkedTo_'+_myPT())||'[]'); }catch(e){}
+  var list = talked.map(function(t){ return {id:t.displayId||t.id, displayId:t.displayId||t.id, _fbKey:t._fbKey||t.displayId||t.id, name:t.name||'User', avatar:t.avatar||'', lastMsg:''}; });
+  this._renderInboxList(list);
+};
+// 3. Send instantly - show first, send in background
+ChatManager.sendChatMessage = function(){
+  var inp=document.getElementById('chatInput'); if(!inp||!this.currentChatUser) return;
+  var msg=inp.value; if(!msg.trim()) return; inp.value='';
+  var cid=this.currentChatId, tmp='tmp_'+Date.now();
+  var nm={fromId:_myPT(), toId:this.currentChatUser.displayId||this.currentChatUser.id, text:msg, type:'text', time:new Date().toLocaleTimeString(), ts:Date.now(), status:'sent', _tempId:tmp};
+  this._msgs = (this._msgs||[]).concat([nm]).slice(-50);
+  try{ localStorage.setItem('patanisha_msgs_'+cid, JSON.stringify(this._msgs)); }catch(e){}
+  this.renderMessages(this._msgs, true);
+  try{
+    var db=getDB(); if(db) db.ref('chats/'+cid+'/messages').push().set({fromId:nm.fromId, from:myProfile?myProfile.name:'Me', toId:nm.toId, to:this.currentChatUser.name, text:msg, type:'text', time:nm.time, ts:nm.ts, status:'sent', _tempId:tmp});
+  }catch(e){}
+};
+})();
