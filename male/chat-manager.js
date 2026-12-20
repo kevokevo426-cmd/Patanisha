@@ -1,8 +1,9 @@
 // ============================================
-// male/chat-manager.js v1077 - MALE ONLY - FINAL FULL
-// v1073 + ALL fixes baked in: FAST send/end, TURN, media child_added,
-// pending to BOTH fbKey+PT, auto-release on her reply, gift lock/close instantly
-// 1st msg FREE, then 10 coins. Gift: pending-only, female earns on reply.
+// male/chat-manager.js v1080 - MALE ONLY - FINAL CLEAN
+// v1077 + decline-truth + call-credit fix baked inside, no patches after
+// FAST send/end, TURN, media child_added, pending BOTH fbKey+PT,
+// auto-release on her reply, gift lock, gift pending-only
+// 1st msg FREE, then 10 coins
 // ============================================
 
 function getDB() { return window.PatanishaDB || null; }
@@ -92,7 +93,7 @@ function saveCachedMsgs(id, msgs) {
   } catch (e) {}
 }
 var CHAT_COST = 10, VOICE_MSG_COST = 30, ESCROW_MS = 3600000, PHOTO_VIEW_COST = 10, VIDEO_VIEW_COST = 30, PHOTO_SEND_COST_MALE = 10, VIDEO_SEND_COST_MALE = 20, INBOX_MAX = 20;
-var _sendLock = false, _inboxGen = 0, _inboxLiveFor = '', _seenMsgKeys = {}, _giftBusy = false;
+var _sendLock = false, _inboxGen = 0, _inboxLiveFor = '', _seenMsgKeys = {}, _giftBusy = false, _selfEndedCall = false;
 function _firstKey(o) { return 'patanisha_firstMsg_' + _myDisp() + '_' + _otherId(o); }
 function hasSentBefore(o) {
   if (getCachedMsgs(getChatId(_myDisp(), _otherId(o))).length > 0) return true;
@@ -163,7 +164,6 @@ function _listenForNewMessages() {
   } catch (e) {}
 }
 window._listenForNewMessages = _listenForNewMessages;
-/* BAKED: pending to BOTH fbKey + PT */
 async function createPendingEarning(toUser, amount, reason) {
   try {
     var db = getDB(); if (!db || !toUser || !amount) return null;
@@ -172,9 +172,7 @@ async function createPendingEarning(toUser, amount, reason) {
     var ref = db.ref('pendingEarnings/' + _safeFbId(fb)).push();
     await ref.set({ fromId: _myFb(), fromDisplayId: _myDisp(), fromName: myProfile.name, toId: fb, toDisplayId: pt, amount: Number(amount), reason: reason, status: 'pending', ts: Date.now(), expiresAt: Date.now() + ESCROW_MS });
     if (pt && pt !== fb) {
-      try {
-        await db.ref('pendingEarnings/' + _safeFbId(pt)).push({ fromId: _myFb(), fromDisplayId: _myDisp(), fromName: myProfile.name, toId: fb, toDisplayId: pt, amount: Number(amount), reason: reason, status: 'pending', ts: Date.now(), expiresAt: Date.now() + ESCROW_MS, dupOf: ref.key });
-      } catch(e){}
+      try { await db.ref('pendingEarnings/' + _safeFbId(pt)).push({ fromId: _myFb(), fromDisplayId: _myDisp(), fromName: myProfile.name, toId: fb, toDisplayId: pt, amount: Number(amount), reason: reason, status: 'pending', ts: Date.now(), expiresAt: Date.now() + ESCROW_MS, dupOf: ref.key }); } catch(e){}
     }
     return ref.key;
   } catch (e) { return null; }
@@ -188,10 +186,11 @@ async function releaseMyPendingsTo(other) {
     var db = getDB(); if (!db) return;
     var nodes = [_safeFbId(otherFb)];
     var ptNode = _safeFbId(_otherId(other)); if (ptNode !== nodes[0]) nodes.push(ptNode);
+    var seenSig = {};
     for (var n = 0; n < nodes.length; n++) {
       var snap = await db.ref('pendingEarnings/' + nodes[n]).once('value');
       var jobs = [];
-      snap.forEach(function (c) { var v = c.val() || {}; if ((String(v.fromId) === String(_myFb()) || String(v.fromId) === String(_myDisp()) || String(v.fromDisplayId) === String(_myDisp())) && v.status === 'pending') jobs.push({ key: c.key, v: v, node: nodes[n] }); });
+      snap.forEach(function (c) { var v = c.val() || {}; var sig = String(v.fromId||'')+'|'+String(v.fromDisplayId||'')+'|'+Number(v.amount||0)+'|'+Number(v.ts||0)+'|'+String(v.reason||''); if (seenSig[sig]) return; if ((String(v.fromId) === String(_myFb()) || String(v.fromId) === String(_myDisp()) || String(v.fromDisplayId) === String(_myDisp())) && v.status === 'pending') { seenSig[sig]=1; jobs.push({ key: c.key, v: v, node: nodes[n] }); } });
       for (var i = 0; i < jobs.length; i++) {
         var j = jobs[i]; var done = false;
         await db.ref('pendingEarnings/' + j.node + '/' + j.key).transaction(function (cur) { if (!cur || cur.status !== 'pending') return cur; done = true; cur.status = 'released'; cur.releasedAt = Date.now(); return cur; });
@@ -396,11 +395,32 @@ async function _settleBilling(other, type, sec) {
     return total;
   } catch (e) { return 0; }
 }
+/* BAKED: write truthful call-event pill, once per call */
+function _writeCallEventPill(other, type, text, status) {
+  try {
+    if (!other) return; var db = getDB(); if (!db) return;
+    var callId = window._activeCallIdForEvent || _currentCallId || ('local_' + Date.now());
+    var cid = getChatId(_myDisp(), _otherId(other));
+    var mk = (callId + '_' + status).replace(/[.$#\[\]\/]/g, '_');
+    db.ref('chats/' + cid + '/messages/' + mk).set({ fromId: 'system', from: 'System', toId: _otherId(other), text: text, type: 'call-event', callType: type || 'voice', callStatus: status, ts: Date.now(), time: new Date().toLocaleTimeString(), callId: callId }).catch(function(){});
+  } catch(e){}
+}
 function _attachStatus(user, type) {
   var db = _callDB(); if (!db || !_currentCallId) return;
   if (_callStatusListener) { try { db.ref('calls/' + _currentCallId + '/status').off('value', _callStatusListener); } catch (e) {} }
   _callStatusListener = function (snap) {
-    if (snap.val() === 'ended') { (async function () { var sec = _callSeconds; var oth = _currentCallOther || user; _cleanupCall(); if ((_callConnected || _callAnswered) && sec > 0) await _settleBilling(oth, type || _currentCallType || 'voice', sec); })(); }
+    if (snap.val() === 'ended') {
+      (async function () {
+        var sec = _callSeconds; var oth = _currentCallOther || user; var wasConn = (_callConnected || _callAnswered); var wasRinging = !wasConn; var billed = _callBilledCoins; var ctype = _currentCallType || type || 'voice'; var wasSelf = _selfEndedCall;
+        _cleanupCall(); _callBilledCoins = billed;
+        if (wasConn && sec > 0) await _settleBilling(oth, ctype, sec);
+        if (wasRinging && !wasSelf && oth) {
+          var tl = (ctype === 'video') ? 'Video' : 'Voice';
+          _writeCallEventPill(oth, ctype, '📞 She ended ' + tl + ' call before you answered', 'cancelled');
+        }
+        _selfEndedCall = false;
+      })();
+    }
     if (snap.val() === 'missed' && !_callAnswered) _cleanupCall();
   };
   db.ref('calls/' + _currentCallId + '/status').on('value', _callStatusListener);
@@ -408,7 +428,7 @@ function _attachStatus(user, type) {
 async function _startRealCall(user, type) {
   if (!user || !_otherId(user)) { if (typeof showToast !== 'undefined') showToast('Select a person first'); return false; }
   if ((myProfile.coins || 0) < 50) { if (typeof showToast !== 'undefined') showToast('⚠️ Need at least 50 coins to call'); return false; }
-  _currentCallType = type; _isMuted = false; _callConnected = false; _callAnswered = false; _billingStarted = false;
+  _currentCallType = type; _isMuted = false; _callConnected = false; _callAnswered = false; _billingStarted = false; _selfEndedCall = false;
   var db = _callDB(); if (!db) { if (typeof showToast !== 'undefined') showToast('Firebase not loaded'); return false; }
   _currentCallId = getChatId(_myDisp(), _otherId(user)) + '_' + Date.now(); window._activeCallIdForEvent = _currentCallId;
   _currentCallOther = { id: _otherId(user), _fbKey: _otherFb(user), displayId: _otherId(user), name: user.name || '', avatar: user.avatar || '' };
@@ -444,7 +464,7 @@ function _handleIncoming(snap) {
   var to = [call.to, call.toDisplayId, call.toRawId].concat(call.toIds || []).filter(Boolean);
   if (!to.some(function (x) { return my.indexOf(x) >= 0; })) return;
   if ((myProfile.coins || 0) < 50) { getDB().ref('calls/' + snap.key + '/status').set('ended').catch(function () {}); if (typeof showToast !== 'undefined') showToast('⚠️ Missed call - <50 coins, top up'); return; }
-  _currentCallId = snap.key; window._activeCallIdForEvent = snap.key; _currentCallType = call.type; _callConnected = false; _callAnswered = false;
+  _currentCallId = snap.key; window._activeCallIdForEvent = snap.key; _currentCallType = call.type; _callConnected = false; _callAnswered = false; _selfEndedCall = false;
   _currentCallOther = { id: call.fromDisplayId || call.from, _fbKey: call.from || call.fromRawId, displayId: call.fromDisplayId || call.from, name: call.fromName || 'Someone', avatar: call.fromAvatar || '' };
   _showCallUI({ name: call.fromName || 'Someone', avatar: call.fromAvatar || '' }, call.type === 'video' ? '📹 Incoming Video Call...' : '📞 Incoming Voice Call...', true);
   _attachStatus(_currentCallOther, call.type);
@@ -538,7 +558,6 @@ var ChatManager = {
   },
   toggleEmojiPanel: function () { var p = document.getElementById('emojiPanel'); if (!p) return; p.style.display = (p.style.display === 'none' || !p.style.display) ? 'flex' : 'none'; },
   insertEmoji: function (e) { var i = document.getElementById('chatInput'); if (i) { i.value += e; i.focus(); } },
-  /* BAKED: history once + child_added only, + auto-release on her reply */
   startListening: function () {
     this.renderMessages(this._msgs); var db = getDB(); if (!db || !this.currentChatId) return; var self = this; var cid = this.currentChatId;
     db.ref('chats/' + cid + '/messages').limitToLast(15).once('value').then(function(snap){
@@ -615,7 +634,6 @@ var ChatManager = {
     var btns = this.giftList.map(function (g, i) { return '<button onclick="ChatManager.selectGift(' + i + ',\'' + gid + '\')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">' + g.icon + '</div><div style="font-size:14px;font-weight:600;color:#F59E0B">' + g.coins + ' coins</div><div style="margin-top:5px;font-size:14px">' + _esc(g.name) + '</div></button>'; }).join('');
     document.body.insertAdjacentHTML('beforeend', '<div id="' + gid + '" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - You pay</div><button onclick="document.getElementById(\'' + gid + '\').remove()" style="width:40px;height:40px;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">' + btns + '</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">' + _esc(getDisplayName(user)) + '</strong> • Balance: ' + (myProfile ? myProfile.coins || 0 : 0) + ' coins</div></div></div>');
   },
-  /* BAKED: gift closes instantly + 3s lock, no double-send */
   selectGift: function (index, gid) {
     if (_giftBusy) { if (typeof showToast !== 'undefined') showToast('⏳ Sending gift...'); return; }
     _giftBusy = true;
@@ -662,13 +680,20 @@ var ChatManager = {
     db.ref('calls/' + _currentCallId + '/callerCandidates').on('child_added', function (s) { if (_peerConn) _peerConn.addIceCandidate(new RTCIceCandidate(s.val())).catch(function () {}); });
   },
   endCall: async function () {
-    var id = _currentCallId; var sec = _callSeconds; var oth = _currentCallOther; var wasConn = (_callConnected || _callAnswered);
+    var id = _currentCallId; var sec = _callSeconds; var oth = _currentCallOther; var wasConn = (_callConnected || _callAnswered); var wasRinging = !wasConn; var billed = _callBilledCoins; var ctype = _currentCallType || 'voice';
+    _selfEndedCall = true;
     try { _cleanupCall(); } catch(e){}
+    _callBilledCoins = billed;
     document.querySelectorAll('#callScreen').forEach(function(el){ el.remove(); });
     if (typeof showToast !== 'undefined') showToast('Call ended');
-    if (!id) return;
+    if (!id) { _selfEndedCall = false; return; }
     try { var db = _callDB(); if (db) { db.ref('calls/' + id + '/status').set('ended').catch(function(){}); db.ref('calls/' + id).update({ status: 'ended', endedAt: Date.now() }).catch(function(){}); } } catch (e) {}
-    if (wasConn && sec > 0) { _settleBilling(oth, _currentCallType || 'voice', sec).catch(function(){}); }
+    if (wasConn && sec > 0) { _settleBilling(oth, ctype, sec).catch(function(){}); }
+    if (wasRinging && oth) {
+      var tl = (ctype === 'video') ? 'Video' : 'Voice';
+      _writeCallEventPill(oth, ctype, '📞 You cancelled ' + tl + ' call to ' + (oth.name || 'her') + ' before she answered', 'cancelled');
+    }
+    setTimeout(function(){ _selfEndedCall = false; }, 3000);
   },
   toggleMute: function () {
     _isMuted = !_isMuted;
