@@ -126,3 +126,38 @@ try{_listenForIncomingCalls();}catch(e){}
 setTimeout(function(){try{_cleanOldRoomsOnce();}catch(e){}},5000);
 setInterval(function(){try{_femaleSendLock=false;}catch(e){}try{if(window.ChatManager&&ChatManager._msgs){var ch=false;ChatManager._msgs.forEach(function(m){if(m&&m.status==='sending'&&Date.now()-(m.ts||0)>15000){m.status='failed';ch=true;}});if(ch&&document.getElementById('chatPopup')){ChatManager._lastRenderKey='';ChatManager.renderMessages(ChatManager._msgs,true);}}}catch(e){}},3000);
 (function(){window.addEventListener('popstate',function(){var cs=document.getElementById('callScreen');if(cs){try{ChatManager.endCall();}catch(e){cs.remove();}return;}var chat=document.getElementById('chatPopup');if(chat){try{ChatManager.closeChat();}catch(e){chat.remove();}return;}var inbox=document.getElementById('chatInboxPopup');if(inbox){inbox.remove();return;}});})();
+/* SAFE CHAT OPENER - tap Chat always opens, never silent */
+(function(){
+var _realOpen = null;
+try{ _realOpen = ChatManager.openInbox; }catch(e){}
+window.openInboxSafe = function(){
+  try{
+    if(window.ChatManager && ChatManager.openInbox){
+      ChatManager.openInbox();
+      // If after 500ms no popup, force it
+      setTimeout(function(){
+        if(!document.getElementById('chatInboxPopup')){
+          alert('Chat is loading slowly - tap Chat again in 3 sec');
+        }
+      },500);
+      return;
+    }
+    alert('Chat still loading - wait 3 sec and tap again');
+  }catch(e){ alert('Chat error: ' + (e && e.message ? e.message : e)); }
+};
+window.openChats = window.openInboxSafe;
+window.showChats = window.openInboxSafe;
+window.openInbox = function(){
+  try{ return _realOpen.call(ChatManager); }
+  catch(e){
+    // Fallback: show a simple inbox so you are never stuck blank
+    var old=document.getElementById('chatInboxPopup'); if(old) old.remove();
+    var list=[]; try{ list=JSON.parse(localStorage.getItem('patanisha_talkedTo_'+_myPT())||'[]'); }catch(_){ }
+    var html=list.length ? list.map(function(t,i){
+      return '<div onclick="ChatManager.openChat({id:\''+t.id+'\',displayId:\''+t.id+'\',name:\''+(t.name||'User').replace(/'/g,'')+'\',avatar:\''+(t.avatar||'')+'\'})" style="padding:14px;background:#161B22;border-radius:12px;margin-bottom:10px;color:#fff">💬 '+(t.name||'User')+'</div>';
+    }).join('') : '<div style="padding:30px;text-align:center;color:#888">No chats yet - go to Home and tap a boy</div>';
+    document.body.insertAdjacentHTML('beforeend','<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700">← Back</button><h3 style="margin:0">💬 Chats</h3></div><div style="padding:15px">'+html+'</div></div>');
+    alert('Chat opened in safe mode: ' + (e && e.message ? e.message : e));
+  }
+};
+})();
