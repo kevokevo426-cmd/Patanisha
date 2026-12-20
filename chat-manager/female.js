@@ -161,3 +161,26 @@ window.openInbox = function(){
   }
 };
 })();
+/* DEBUG TAP - shows why Andrew won't open */
+(function(){
+var _realOpenChat = ChatManager.openChat;
+var _realInboxChat = ChatManager.openInboxChat;
+ChatManager.openInboxChat = function(idx){
+  try{
+    var u = this._inboxList && this._inboxList[idx];
+    alert('Tapped: ' + (u ? (u.name + ' / ' + u.id) : 'empty ' + idx));
+    if(!u) return;
+    return _realOpenChat.call(this, u);
+  }catch(e){ alert('Tap error: ' + (e && e.message ? e.message : e)); }
+};
+ChatManager.openChat = async function(user){
+  try{
+    alert('Opening: ' + (user && (user.name || user.id)));
+    var r = await _realOpenChat.call(this, user);
+    setTimeout(function(){
+      if(!document.getElementById('chatPopup')) alert('openChat finished but no chatPopup - blocked / build failed');
+    },1000);
+    return r;
+  }catch(e){ alert('openChat error: ' + (e && e.message ? e.message : e)); }
+};
+})();
