@@ -1,9 +1,8 @@
 // ============================================
-// male/chat-manager.js v1073 - MALE ONLY - FINAL FULL
-// 1st msg FREE, then 10 coins
-// Gift: man pays, lady earns secretly - man never sees earning
-// FIX v1073: FAST - send instantly, end instantly, no await blocks/claim before send
-// Money/calls/pending = _fbKey, chat fromId/toId = PT display
+// male/chat-manager.js v1077 - MALE ONLY - FINAL FULL
+// v1073 + ALL fixes baked in: FAST send/end, TURN, media child_added,
+// pending to BOTH fbKey+PT, auto-release on her reply, gift lock/close instantly
+// 1st msg FREE, then 10 coins. Gift: pending-only, female earns on reply.
 // ============================================
 
 function getDB() { return window.PatanishaDB || null; }
@@ -93,7 +92,7 @@ function saveCachedMsgs(id, msgs) {
   } catch (e) {}
 }
 var CHAT_COST = 10, VOICE_MSG_COST = 30, ESCROW_MS = 3600000, PHOTO_VIEW_COST = 10, VIDEO_VIEW_COST = 30, PHOTO_SEND_COST_MALE = 10, VIDEO_SEND_COST_MALE = 20, INBOX_MAX = 20;
-var _sendLock = false, _inboxGen = 0, _inboxLiveFor = '', _seenMsgKeys = {};
+var _sendLock = false, _inboxGen = 0, _inboxLiveFor = '', _seenMsgKeys = {}, _giftBusy = false;
 function _firstKey(o) { return 'patanisha_firstMsg_' + _myDisp() + '_' + _otherId(o); }
 function hasSentBefore(o) {
   if (getCachedMsgs(getChatId(_myDisp(), _otherId(o))).length > 0) return true;
@@ -164,12 +163,19 @@ function _listenForNewMessages() {
   } catch (e) {}
 }
 window._listenForNewMessages = _listenForNewMessages;
+/* BAKED: pending to BOTH fbKey + PT */
 async function createPendingEarning(toUser, amount, reason) {
   try {
     var db = getDB(); if (!db || !toUser || !amount) return null;
     var fb = _otherFb(toUser); if (!fb) return null;
+    var pt = _otherId(toUser);
     var ref = db.ref('pendingEarnings/' + _safeFbId(fb)).push();
-    await ref.set({ fromId: _myFb(), fromDisplayId: _myDisp(), fromName: myProfile.name, toId: fb, toDisplayId: _otherId(toUser), amount: Number(amount), reason: reason, status: 'pending', ts: Date.now(), expiresAt: Date.now() + ESCROW_MS });
+    await ref.set({ fromId: _myFb(), fromDisplayId: _myDisp(), fromName: myProfile.name, toId: fb, toDisplayId: pt, amount: Number(amount), reason: reason, status: 'pending', ts: Date.now(), expiresAt: Date.now() + ESCROW_MS });
+    if (pt && pt !== fb) {
+      try {
+        await db.ref('pendingEarnings/' + _safeFbId(pt)).push({ fromId: _myFb(), fromDisplayId: _myDisp(), fromName: myProfile.name, toId: fb, toDisplayId: pt, amount: Number(amount), reason: reason, status: 'pending', ts: Date.now(), expiresAt: Date.now() + ESCROW_MS, dupOf: ref.key });
+      } catch(e){}
+    }
     return ref.key;
   } catch (e) { return null; }
 }
@@ -180,21 +186,25 @@ async function releaseMyPendingsTo(other) {
   _releasing.add(otherFb);
   try {
     var db = getDB(); if (!db) return;
-    var snap = await db.ref('pendingEarnings/' + _safeFbId(otherFb)).once('value');
-    var jobs = [];
-    snap.forEach(function (c) { var v = c.val() || {}; if ((String(v.fromId) === String(_myFb()) || String(v.fromId) === String(_myDisp()) || String(v.fromDisplayId) === String(_myDisp())) && v.status === 'pending') jobs.push({ key: c.key, v: v }); });
-    for (var i = 0; i < jobs.length; i++) {
-      var j = jobs[i]; var done = false;
-      await db.ref('pendingEarnings/' + _safeFbId(otherFb) + '/' + j.key).transaction(function (cur) { if (!cur || cur.status !== 'pending') return cur; done = true; cur.status = 'released'; cur.releasedAt = Date.now(); return cur; });
-      if (!done) continue;
-      var amt = Number(j.v.amount || 0); if (amt <= 0) continue;
-      var ex = await db.ref('users/' + _safeFbId(otherFb) + '/earningsHistory/' + j.key).once('value');
-      if (ex.val()) continue;
-      await db.ref('users/' + _safeFbId(otherFb) + '/coins').transaction(function (c) { return (Number(c) || 0) + amt; });
-      await db.ref('users/' + _safeFbId(otherFb) + '/earnings').transaction(function (c) { return (Number(c) || 0) + amt; });
-      var h = { amount: amt, reason: j.v.reason || 'Chat', fromId: _myFb(), fromName: myProfile.name || '', date: new Date().toLocaleString(), ts: Date.now(), pendingKey: j.key };
-      await db.ref('users/' + _safeFbId(otherFb) + '/earningsHistory/' + j.key).set(h);
-      await db.ref('users/' + _safeFbId(otherFb) + '/incomeHistory/' + j.key).set(h);
+    var nodes = [_safeFbId(otherFb)];
+    var ptNode = _safeFbId(_otherId(other)); if (ptNode !== nodes[0]) nodes.push(ptNode);
+    for (var n = 0; n < nodes.length; n++) {
+      var snap = await db.ref('pendingEarnings/' + nodes[n]).once('value');
+      var jobs = [];
+      snap.forEach(function (c) { var v = c.val() || {}; if ((String(v.fromId) === String(_myFb()) || String(v.fromId) === String(_myDisp()) || String(v.fromDisplayId) === String(_myDisp())) && v.status === 'pending') jobs.push({ key: c.key, v: v, node: nodes[n] }); });
+      for (var i = 0; i < jobs.length; i++) {
+        var j = jobs[i]; var done = false;
+        await db.ref('pendingEarnings/' + j.node + '/' + j.key).transaction(function (cur) { if (!cur || cur.status !== 'pending') return cur; done = true; cur.status = 'released'; cur.releasedAt = Date.now(); return cur; });
+        if (!done) continue;
+        var amt = Number(j.v.amount || 0); if (amt <= 0) continue;
+        var ex = await db.ref('users/' + _safeFbId(otherFb) + '/earningsHistory/' + j.key).once('value');
+        if (ex.val()) continue;
+        await db.ref('users/' + _safeFbId(otherFb) + '/coins').transaction(function (c) { return (Number(c) || 0) + amt; });
+        await db.ref('users/' + _safeFbId(otherFb) + '/earnings').transaction(function (c) { return (Number(c) || 0) + amt; });
+        var h = { amount: amt, reason: j.v.reason || 'Chat', fromId: _myFb(), fromName: myProfile.name || '', date: new Date().toLocaleString(), ts: Date.now(), pendingKey: j.key };
+        await db.ref('users/' + _safeFbId(otherFb) + '/earningsHistory/' + j.key).set(h);
+        await db.ref('users/' + _safeFbId(otherFb) + '/incomeHistory/' + j.key).set(h);
+      }
     }
   } catch (e) {}
   setTimeout(function () { _releasing.delete(otherFb); }, 3000);
@@ -407,7 +417,7 @@ async function _startRealCall(user, type) {
     _localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: type === 'video' ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false });
     if (type === 'video') { var lv = document.getElementById('localVideo'); if (lv) { lv.srcObject = _localStream; lv.style.display = 'block'; } var rv = document.getElementById('remoteVideo'); if (rv) rv.style.display = 'block'; }
   } catch (e) { if (typeof showToast !== 'undefined') showToast('Allow Microphone / Camera — tap 🔒 in address bar → Allow'); _cleanupCall(); return false; }
-  _peerConn = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, _TURN] });
+  _peerConn = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, _TURN, { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' }] });
   _localStream.getTracks().forEach(function (t) { _peerConn.addTrack(t, _localStream); });
   _peerConn.ontrack = function (e) { _stopRing(); _callConnected = true; _callAnswered = true; var rv2 = document.getElementById('remoteVideo'); if (rv2) { rv2.srcObject = e.streams[0]; rv2.style.display = 'block'; } var st = document.getElementById('callStatusText'); if (st) st.textContent = '✅ Connected'; _startBilling(); };
   _peerConn.onicecandidate = function (e) { if (e.candidate) db.ref('calls/' + _currentCallId + '/callerCandidates').push(e.candidate.toJSON()); };
@@ -528,16 +538,25 @@ var ChatManager = {
   },
   toggleEmojiPanel: function () { var p = document.getElementById('emojiPanel'); if (!p) return; p.style.display = (p.style.display === 'none' || !p.style.display) ? 'flex' : 'none'; },
   insertEmoji: function (e) { var i = document.getElementById('chatInput'); if (i) { i.value += e; i.focus(); } },
+  /* BAKED: history once + child_added only, + auto-release on her reply */
   startListening: function () {
     this.renderMessages(this._msgs); var db = getDB(); if (!db || !this.currentChatId) return; var self = this; var cid = this.currentChatId;
-    var fn = function (snap) {
-      if (cid !== self.currentChatId) return; var msgs = []; snap.forEach(function (c) { var v = c.val() || {}; v._key = c.key; msgs.push(v); _seenMsgKeys[c.key] = 1; });
-      msgs.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
-      var hadIncoming = msgs.some(function (m) { return String(m.fromId) !== String(_myDisp()) && String(m.fromId) !== String(_myFb()) && String(m.fromDisplayId) !== String(_myDisp()) && m.type !== 'call-event'; });
-      self._msgs = msgs.slice(-30); saveCachedMsgs(self.currentChatId, self._msgs); self.renderMessages(self._msgs);
-      if (hadIncoming && self.currentChatUser) { releaseMyPendingsTo(self.currentChatUser); self.markChatAsRead(); }
+    db.ref('chats/' + cid + '/messages').limitToLast(15).once('value').then(function(snap){
+      if (cid !== self.currentChatId) return;
+      var msgs = []; snap.forEach(function(c){ var v = c.val() || {}; v._key = c.key; msgs.push(v); _seenMsgKeys[c.key] = 1; });
+      msgs.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+      self._msgs = msgs.slice(-15); saveCachedMsgs(self.currentChatId, self._msgs); self.renderMessages(self._msgs);
+    }).catch(function(){});
+    var onNew = function(snap){
+      if (cid !== self.currentChatId) return;
+      var v = snap.val() || {}; v._key = snap.key;
+      if ((self._msgs||[]).some(function(m){ return m._key === v._key; })) return;
+      self._msgs = (self._msgs||[]).concat([v]).slice(-30);
+      saveCachedMsgs(self.currentChatId, self._msgs); self.renderMessages(self._msgs);
+      var isIncoming = String(v.fromId) !== String(_myDisp()) && String(v.fromId) !== String(_myFb()) && String(v.fromDisplayId) !== String(_myDisp()) && v.type !== 'call-event';
+      if (isIncoming && self.currentChatUser) { try { releaseMyPendingsTo(self.currentChatUser); } catch(e){} self.markChatAsRead(); }
     };
-    try { db.ref('chats/' + cid + '/messages').limitToLast(30).on('value', fn); self._listeners = [{ cid: cid, fn: fn }]; } catch (e) { console.log(e); }
+    try { db.ref('chats/' + cid + '/messages').limitToLast(1).on('child_added', onNew); self._listeners = [{ cid: cid, fn: onNew }]; } catch (e) { console.log(e); }
   },
   renderMessages: function (msgs) {
     var box = document.getElementById('chatMessages'); if (!box) return;
@@ -568,7 +587,6 @@ var ChatManager = {
     if (_sendLock) return; _sendLock = true; setTimeout(function () { _sendLock = false; }, 800);
     var inp = document.getElementById('chatInput'); if (!inp || !this.currentChatUser) return; var msg = inp.value; if (!msg.trim()) return; var ok = await this.sendMessage(this.currentChatUser, msg); if (ok) inp.value = '';
   },
-  /* FAST v1073: render + send FIRST, block check in background */
   sendMessage: async function (toUser, message) {
     if (!message || !message.trim()) return false;
     var to = (typeof toUser === 'string') ? { name: toUser, id: toUser } : Object.assign({}, toUser);
@@ -597,8 +615,18 @@ var ChatManager = {
     var btns = this.giftList.map(function (g, i) { return '<button onclick="ChatManager.selectGift(' + i + ',\'' + gid + '\')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:140px;cursor:pointer;padding:8px 5px"><div style="font-size:50px">' + g.icon + '</div><div style="font-size:14px;font-weight:600;color:#F59E0B">' + g.coins + ' coins</div><div style="margin-top:5px;font-size:14px">' + _esc(g.name) + '</div></button>'; }).join('');
     document.body.insertAdjacentHTML('beforeend', '<div id="' + gid + '" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:22px;font-weight:800">Send Gift 🎁 - You pay</div><button onclick="document.getElementById(\'' + gid + '\').remove()" style="width:40px;height:40px;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">' + btns + '</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">' + _esc(getDisplayName(user)) + '</strong> • Balance: ' + (myProfile ? myProfile.coins || 0 : 0) + ' coins</div></div></div>');
   },
-  selectGift: function (index, gid) { var g = this.giftList[index]; if (!g) return; this.sendGift(g, this.currentChatUser, gid); },
+  /* BAKED: gift closes instantly + 3s lock, no double-send */
+  selectGift: function (index, gid) {
+    if (_giftBusy) { if (typeof showToast !== 'undefined') showToast('⏳ Sending gift...'); return; }
+    _giftBusy = true;
+    try { var p = document.getElementById(gid || 'giftPanelPopup'); if (p) p.remove(); } catch(e){}
+    if (typeof showToast !== 'undefined') showToast('⏳ Sending gift...');
+    var g = this.giftList[index]; if (!g) { _giftBusy = false; return; }
+    this.sendGift(g, this.currentChatUser, gid);
+    setTimeout(function(){ _giftBusy = false; }, 3000);
+  },
   sendGift: async function (gift, toUser, gid) {
+    try { var p2 = document.getElementById(gid || 'giftPanelPopup'); if (p2) p2.remove(); } catch(e){}
     if (typeof myProfile === 'undefined' || !myProfile) return false;
     var to = Object.assign({}, toUser); var _fb = _otherFb(to); to.id = _otherId(to); to.displayId = _otherId(to); to._fbKey = _fb;
     if ((myProfile.coins || 0) < gift.coins) { showToast('⚠️ Not enough coins for ' + gift.name); return false; }
@@ -609,7 +637,7 @@ var ChatManager = {
     var cid = _canonical(to);
     var nm = { fromId: _myDisp(), fromFbKey: _myFb(), fromDisplayId: _myDisp(), from: myProfile.name, toId: _otherId(to), toFbKey: _fb, to: to.name, text: gift.icon + ' Sent ' + gift.name + ' gift (' + gift.coins + ' coins)', type: 'text', time: new Date().toLocaleTimeString(), ts: Date.now(), status: 'sent', cost: gift.coins, giftName: gift.name, giftCoins: gift.coins, giftIcon: gift.icon };
     this._msgs = (this._msgs || []).concat([nm]); saveCachedMsgs(cid, this._msgs); this.renderMessages(this._msgs);
-    try { var k = await writeAll(to, Object.assign({}, nm)); nm._key = k; saveCachedMsgs(cid, this._msgs); this.renderMessages(this._msgs); if (document.getElementById(gid)) document.getElementById(gid).remove(); showToast('🎁 Gift sent - ' + gift.coins + ' coins'); return true; }
+    try { var k = await writeAll(to, Object.assign({}, nm)); nm._key = k; saveCachedMsgs(cid, this._msgs); this.renderMessages(this._msgs); showToast('🎁 Gift sent - ' + gift.coins + ' coins'); return true; }
     catch (e) { this._msgs = this._msgs.filter(function (m) { return m !== nm; }); saveCachedMsgs(cid, this._msgs); this.renderMessages(this._msgs); myProfile.coins = (myProfile.coins || 0) + gift.coins; saveMyProfileMale(); _syncCoins(); showToast('❌ Gift failed'); return false; }
   },
   startVoiceCall: function (u) { try { _listenIncoming(); } catch (e) {} return _startRealCall(u, 'voice'); },
@@ -623,7 +651,7 @@ var ChatManager = {
     var snap = await db.ref('calls/' + _currentCallId).once('value'); var call = snap.val(); if (!call) return;
     if (!_currentCallOther && call) _currentCallOther = { id: call.fromDisplayId || call.from, _fbKey: call.from || call.fromRawId, displayId: call.fromDisplayId || call.from, name: call.fromName || '', avatar: call.fromAvatar || '' };
     try { await db.ref('calls/' + _currentCallId + '/status').set('connected'); } catch (e) {}
-    _peerConn = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, _TURN] });
+    _peerConn = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, _TURN, { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' }] });
     _localStream.getTracks().forEach(function (t) { _peerConn.addTrack(t, _localStream); });
     _peerConn.ontrack = function (e) { _stopRing(); _callConnected = true; var rv = document.getElementById('remoteVideo'); if (rv) { rv.srcObject = e.streams[0]; rv.style.display = 'block'; } var s = document.getElementById('callStatusText'); if (s) s.textContent = '✅ Connected'; _startBilling(); };
     _peerConn.onicecandidate = function (e) { if (e.candidate) db.ref('calls/' + _currentCallId + '/calleeCandidates').push(e.candidate.toJSON()); };
@@ -633,7 +661,6 @@ var ChatManager = {
     var s2 = document.getElementById('callStatusText'); if (s2) s2.textContent = '✅ Connected'; _startBilling(); _attachStatus(_currentCallOther, _currentCallType);
     db.ref('calls/' + _currentCallId + '/callerCandidates').on('child_added', function (s) { if (_peerConn) _peerConn.addIceCandidate(new RTCIceCandidate(s.val())).catch(function () {}); });
   },
-  /* FAST v1073: End closes screen FIRST, Firebase + billing after */
   endCall: async function () {
     var id = _currentCallId; var sec = _callSeconds; var oth = _currentCallOther; var wasConn = (_callConnected || _callAnswered);
     try { _cleanupCall(); } catch(e){}
