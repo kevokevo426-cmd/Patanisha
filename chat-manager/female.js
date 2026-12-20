@@ -184,3 +184,37 @@ ChatManager.openChat = async function(user){
   }catch(e){ alert('openChat error: ' + (e && e.message ? e.message : e)); }
 };
 })();
+/* FIX HANG - isBlocked must never hang, 2 sec max */
+(function(){
+function _withTimeout(promise, ms){
+  return new Promise(function(resolve){
+    var done=false;
+    var t=setTimeout(function(){ if(!done){ done=true; resolve(false); } }, ms);
+    promise.then(function(v){ if(!done){ done=true; clearTimeout(t); resolve(!!v); } }).catch(function(){ if(!done){ done=true; clearTimeout(t); resolve(false); } });
+  });
+}
+window._origIsBlocked = window.isBlocked;
+window._origIsBlockedBy = window.isBlockedByOther;
+// Override the global functions used by openChat
+isBlocked = function(o){
+  try{
+    var db=getDB(); if(!db) return Promise.resolve(false);
+    return _withTimeout(db.ref('blocks/'+_safeFbId(_myFb())+'/'+_safeFbId(_otherFb(o))).once('value').then(function(s){ return !!s.val(); }), 2000);
+  }catch(e){ return Promise.resolve(false); }
+};
+isBlockedByOther = function(o){
+  try{
+    var db=getDB(); if(!db) return Promise.resolve(false);
+    return _withTimeout(db.ref('blocks/'+_safeFbId(_otherFb(o))+'/'+_safeFbId(_myFb())).once('value').then(function(s){ return !!s.val(); }), 2000);
+  }catch(e){ return Promise.resolve(false); }
+};
+// Fix my debug: tap must go through wrapper, not original
+ChatManager.openInboxChat = function(idx){
+  try{
+    var u=this._inboxList && this._inboxList[idx];
+    if(!u){ alert('Empty chat '+idx); return; }
+    alert('Tapped: '+u.name+' / '+u.id+' - opening now...');
+    return ChatManager.openChat(u);
+  }catch(e){ alert('Tap error: '+(e&&e.message?e.message:e)); }
+};
+})();
