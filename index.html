@@ -125,9 +125,6 @@ function formatLastSeen(ts){if(!ts)return 'Offline';var diff=Date.now()-Number(t
 function isOnlineNow(u){if(!u)return false;if(u.online===true)return true;var ls=u.lastSeen||u.onlineAt||u.lastActive||u.lastTs||0;return ls&&(Date.now()-Number(ls)<10*60*1000);}
 function startPresence(){if(!myProfile||!window.PatanishaDB)return;var ref=window.PatanishaDB.ref('users/'+myProfile.id);function markOnline(){try{ref.update({online:true,lastSeen:Date.now(),name:myProfile.name||'',gender:'Female',city:myProfile.city||'',avatar:myProfile.avatar||'',displayId:myProfile.displayId||myProfile.id});}catch(e){}try{myProfile.online=true;myProfile.lastSeen=Date.now();}catch(e){}}markOnline();setInterval(markOnline,15000);document.addEventListener('visibilitychange',function(){if(!document.hidden)markOnline();});window.addEventListener('beforeunload',function(){try{ref.update({online:false,lastSeen:Date.now()});}catch(e){}});}
 function syncFromFirebase(){if(!myProfile||!window.PatanishaDB)return;try{window.PatanishaDB.ref('users/'+myProfile.id+'/withdrawalPin').on('value',function(s){if(s.val()){myPin=String(s.val());try{localStorage.setItem('patanisha_pin_'+myProfile.id,myPin);}catch(e){}var _p=document.getElementById('editPin');if(_p)_p.value=myPin;}});window.PatanishaDB.ref('users/'+myProfile.id+'/password').on('value',function(s){if(s.val()&&s.val()!==myProfile.password){myProfile.password=s.val();try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}showToast('🔑 Admin updated your login password');}});window.PatanishaDB.ref('users/'+myProfile.id+'/coins').on('value',function(s){var v=s.val();if(v!=null&&Number(v)>Number(myProfile.coins||0)){myProfile.coins=Number(v);try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}refreshMe();}});}catch(e){}}
-// DO NOT define creditLadyCoins here - female.js owns it. Index version caused double credit.
-function onGiftReceived(msg){return;}
-window.onGiftReceived=onGiftReceived;
 var _giftAutoStarted=false;
 function startGiftAutoCredit(){return;}
 function listenAdminMessagesFemale(){if(!myProfile||!window.PatanishaDB)return;window.PatanishaDB.ref('adminMessages/'+myProfile.id).on('value',function(snap){var list=[];snap.forEach(function(c){var v=c.val()||{};list.push(v);});list.sort(function(a,b){return (a.ts||0)-(b.ts||0);});var box=document.getElementById('adminInboxFemale');if(box){if(!list.length){box.innerHTML='<p style="font-size:12px;color:#888">No messages from Admin</p>';}else{box.innerHTML=list.map(function(m){var isMe=(m.fromId===myProfile.id||m.from===myProfile.name);return '<div style="background:#FFF7E6;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe?'You':'Admin')+':</b> '+String(m.text||m.message||'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>';}).join('');}}var hist=document.getElementById('adminChatHistoryFemale');if(hist){if(!list.length){hist.innerHTML='<p style="font-size:12px;color:#888">No messages yet</p>';}else{hist.innerHTML=list.slice(-20).map(function(m){var isMe2=(m.fromId===myProfile.id||m.from===myProfile.name);return '<div style="background:#f5f5f5;padding:8px;border-radius:10px;margin:6px 0"><b>'+(isMe2?'You':'Admin')+':</b> '+String(m.text||m.message||'')+'<div style="font-size:11px;color:#888">'+new Date(m.ts||Date.now()).toLocaleString()+'</div></div>';}).join('');}}});}
@@ -199,6 +196,75 @@ refreshMe();syncMyProfileToFirebase();startPresence();syncFromFirebase();listenA
     window.scrollTo(0,0);
   });
 })();
+</script>
+<!-- ADD ONLY - paste just before </body> - do not change anything else -->
+<script>
+// ===== ADD ONLY: Withdrawal Time+Date + Pending/Approved + Midnight Delete =====
+function _fmtDT(ts){
+  var d=new Date(ts||Date.now());
+  return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+' • '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:true});
+}
+(function(){
+  if(!window.loadFemaleEarnings || window._earnWrapped) return; window._earnWrapped=true;
+  var _orig=window.loadFemaleEarnings;
+  window.loadFemaleEarnings=function(){
+    var p=_orig.apply(this, arguments);
+    Promise.resolve(p).then(function(){ _addWithdrawalsToHistory(); });
+    return p;
+  };
+  var _oldShow=window.showPage;
+  window.showPage=function(page,btn){
+    var r=_oldShow? _oldShow(page,btn):null;
+    if(page==='income'){ setTimeout(_addWithdrawalsToHistory,300); _midnightCleanup(); }
+    return r;
+  };
+})();
+async function _addWithdrawalsToHistory(){
+  try{
+    var db=window.PatanishaDB; if(!db||!window.myProfile) return;
+    var box=document.getElementById('incomeList'); if(!box) return;
+    var snap=await db.ref('withdrawals').orderByChild('userId').equalTo(myProfile.id).once('value');
+    var list=[]; snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); });
+    if(!list.length) return;
+    list.sort(function(a,b){ return (b.ts||b.createdAt||0)-(a.ts||a.createdAt||0); });
+    box.querySelectorAll('[data-add-withdrawal="1"]').forEach(function(n){ n.remove(); });
+    var html=list.slice(0,20).map(function(w){
+      var ts=w.ts||w.createdAt||0;
+      var coins=Number(w.coins||0);
+      var st=String(w.status||'pending').toLowerCase();
+      var badge=st==='pending'?'<span style="background:#FFF3CD;padding:2px 8px;border-radius:12px;font-size:11px">⏳ PENDING</span>':st==='approved'?'<span style="background:#D4EDDA;padding:2px 8px;border-radius:12px;font-size:11px">✅ APPROVED</span>':st==='rejected'?'<span style="background:#FFCDD2;padding:2px 8px;border-radius:12px;font-size:11px">❌ REJECTED</span>':'';
+      var kes=Number(w.netKES||0).toFixed(2);
+      return '<div class="row" data-add-withdrawal="1"><span>Withdrawal '+badge+'<br><small style="color:#888;font-size:11px">'+_fmtDT(ts)+'</small></span><b>-'+coins+' coins = KES '+kes+'</b></div>';
+    }).join('');
+    box.insertAdjacentHTML('afterbegin', html);
+  }catch(e){}
+}
+try{
+  if(window.PatanishaDB && window.myProfile){
+    window.PatanishaDB.ref('withdrawals').orderByChild('userId').equalTo(myProfile.id).on('value', function(){ setTimeout(_addWithdrawalsToHistory,300); });
+  }
+}catch(e){}
+async function _midnightCleanup(){
+  try{
+    var db=window.PatanishaDB; if(!db||!window.myProfile) return;
+    var today=new Date().toDateString();
+    var last=localStorage.getItem('patanisha_lastHistoryDay_'+myProfile.id);
+    if(last===today) return;
+    var snap=await db.ref('earnings/'+myProfile.id).once('value'); var o=snap.val()||{};
+    if(o && typeof o==='object'){
+      for(var k in o){ var h=o[k]||{}; var d=h.date||new Date(h.ts||0).toDateString(); if(d!==today){ await db.ref('earnings/'+myProfile.id+'/'+k).remove(); } }
+    }
+    var uid=String(myProfile._fbKey||myProfile.fbKey||myProfile.id).replace(/[.$#\[\]\/]/g,'_');
+    for(var base of ['earningsHistory','incomeHistory','transactions','withdrawalHistory']){
+      var s2=await db.ref('users/'+uid+'/'+base).once('value'); var o2=s2.val()||{};
+      for(var k2 in o2){ var h2=o2[k2]||{}; var d2=h2.date||new Date(h2.ts||0).toDateString(); if(d2!==today){ await db.ref('users/'+uid+'/'+base+'/'+k2).remove(); } }
+    }
+    localStorage.setItem('patanisha_lastHistoryDay_'+myProfile.id, today);
+  }catch(e){}
+}
+setInterval(_midnightCleanup, 60000);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) _midnightCleanup(); });
+_midnightCleanup();
 </script>
 </body>
 </html>
