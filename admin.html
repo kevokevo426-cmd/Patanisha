@@ -132,7 +132,6 @@ function isApprovedBuyer(referredId, paidMap){
   }
   return false;
 }
-// v1021: sync deposit status to ALL copies male app might read
 async function syncDepositStatusToUser(realKey, uidDisplay, key, status){
   let db=getDB(); if(!db) return;
   let targets=[];
@@ -177,7 +176,7 @@ window.addEventListener('load',()=>{
 });
 function buildTabs(){let tabs=[['all','All Anchors'],['female','Female'],['male','Male'],['pending','Pending Approval'],['banned','Suspended'],['online','● Online Now']];$('anchorTabs').innerHTML=tabs.map(function(t){ var k=t[0], l=t[1]; return '<button class="tab '+(S.tab===k?'active':'')+'" onclick="setFilter(\''+k+'\')">'+l+'</button>'; }).join('');}
 async function setFilter(tab){await loadUsers(false);S.tab=tab;S.page=1;buildTabs();renderAnchors();document.getElementById('anchorBox').scrollIntoView({behavior:'smooth'});}
-function exitAnchors(){S.tab=null;S.page=1;S.search='';$('anchorSearch').value='';buildTabs();$('anchorWrap').innerHTML='<div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.<br>Nothing is shown until you tap.</div>';$('anchorPager').style.display='none';$('exitAnchorBtn').style.display='none';$('listCount').innerText='Hidden';window.scrollTo({top:0,behavior:'smooth'});}
+function exitAnchors(){S.tab=null;S.page=1;S.search='';$('anchorSearch').value='';buildTabs();$('anchorWrap').innerHTML='<div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.</div>';$('anchorPager').style.display='none';$('exitAnchorBtn').style.display='none';$('listCount').innerText='Hidden';window.scrollTo({top:0,behavior:'smooth'});}
 function onSearch(){if(!S.tab)return;clearTimeout(_searchT);_searchT=setTimeout(()=>{S.search=$('anchorSearch').value.trim().toLowerCase();S.page=1;renderAnchors();},250);}
 function changePage(d){if(!S.tab)return;let total=filteredUsers().length,max=Math.max(1,Math.ceil(total/S.pageSize));S.page=Math.min(max,Math.max(1,S.page+d));renderAnchors();}
 function filteredUsers(){
@@ -429,6 +428,7 @@ function renderDeposits(){
   if(!list.length){$('depositList').innerHTML='<p class="mini">No deposits in '+S.deposit+' — try All tab. Total loaded: '+C.deposits.length+'</p>';return;}
   $('depositList').innerHTML=list.slice(0,50).map(d=>'<div class="tx"><div><b>'+esc(d.name||'Unknown')+' • '+esc(d.userId||'')+'</b><br><small>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins • '+esc(d.mpesaCode||'')+' • '+(d.status||'pending').toUpperCase()+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+((!d.status||d.status==='pending')?'<button class="btn btn-g" onclick="approveDeposit(this)" data-key="'+d.key+'" data-uid="'+(d.userId||'')+'" data-coins="'+(d.coins||0)+'">Approve</button><button class="btn btn-r" onclick="rejectDeposit(this)" data-key="'+d.key+'">Reject</button>':'')+'<button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="deposits" data-key="'+d.key+'">🗑 Delete</button></div></div>').join('');
 }
+// ===== FIXED: Deposit Approve - claim-first + history =====
 async function approveDeposit(btnOrKey,uid,coins){
   let key=null;
   if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); coins=Number(btnOrKey.getAttribute('data-coins')||0); }
@@ -444,9 +444,16 @@ async function approveDeposit(btnOrKey,uid,coins){
     let cur = snap ? snap.val() : null;
     if(!cur) return showAlert('Deposit not found in Firebase: '+key,'error');
     if(String(cur.status||'').toLowerCase()!=='pending') return showAlert('Already '+cur.status+' - not credited again','error');
+    let claimed=false;
+    await db.ref('deposits/'+key+'/status').transaction(function(c){ if(String(c||'pending').toLowerCase()!=='pending') return c; claimed=true; return 'approved'; });
+    if(!claimed) return showAlert('Already handled','error');
     await db.ref('users/'+realKey+'/coins').transaction(function(c){ return (Number(c)||0)+coins; });
-    await db.ref('deposits/'+key).update({status:'approved', approvedBy:'admin', approvedAt:Date.now(), creditedCoins:coins, creditedTo:realKey});
-    // v1021: sync to male's own history copies so his phone stops saying PENDING
+    let ts=Date.now();
+    let hist={type:'deposit',kind:'deposit',amount:coins,coins:coins,kes:cur.amountKES||cur.amount||0,amountKES:cur.amountKES||cur.amount||0,status:'approved',depositId:key,ts:ts,time:new Date().toLocaleString()};
+    await db.ref('users/'+realKey+'/earningsHistory/'+key).set(hist);
+    await db.ref('users/'+realKey+'/incomeHistory/'+key).set(hist);
+    await db.ref('users/'+realKey+'/transactions/'+key).set(hist);
+    await db.ref('deposits/'+key).update({status:'approved', approvedBy:'admin', approvedAt:ts, creditedCoins:coins, creditedTo:realKey});
     await syncDepositStatusToUser(realKey, uid, key, 'approved');
     showAlert('✅ Deposit approved +'+coins+' credited to '+realKey,'success');
   }catch(e){ showAlert('APPROVE FAILED: '+e.message,'error'); return; }
@@ -668,23 +675,39 @@ function renderWithdrawals(){
   if(!list.length){$('withdrawList').innerHTML='<p class="mini">No pending withdrawals — total loaded: '+C.withdrawals.length+'</p>';return;}
   $('withdrawList').innerHTML=list.slice(0,30).map(w=>'<div class="tx"><div><b>'+esc(w.name||'Unknown')+' • '+esc(w.userId||'')+'</b><br><small>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+' • '+esc(w.phone||'')+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="approveWithdrawalFirebase(\''+w.key+'\')">✅ Approve</button><button class="btn btn-r" onclick="rejectWithdrawalFirebase(this)" data-key="'+w.key+'" data-coins="'+(w.coins||0)+'" data-uid="'+(w.userId||'')+'">❌ Reject</button><button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="withdrawals" data-key="'+w.key+'">🗑 Delete</button></div></div>').join('');
 }
+// ===== FIXED: Withdrawal Approve - DEDUCT + history, like deposit but minus =====
 async function approveWithdrawalFirebase(key){
   let db=getDB();if(!db)return showAlert('No Firebase','error');
-  try{
-    let res = await db.ref('withdrawals/'+key).transaction(function(cur){
-      if(!cur) return;
-      if(String(cur.status||'pending').toLowerCase()!=='pending') return;
-      cur.status='approved'; cur.approvedAt=Date.now(); return cur;
-    });
-    if(!res || !res.committed) return showAlert('Already handled','error');
-  }catch(e){ return showAlert(e.message,'error'); }
-  showAlert('Approved','success');loadWithdrawalsFirebase(true);
+  let snap=await fbOnce('withdrawals/'+key); let wd=snap?snap.val():null;
+  if(!wd) return showAlert('Withdrawal not found','error');
+  if(String(wd.status||'').toLowerCase()!=='pending') return showAlert('Already '+wd.status+' - not deducted again','error');
+  let coins=Number(wd.coins||0); if(!coins) return showAlert('No coins in withdrawal','error');
+  let uid=wd.userId||wd.uid||wd.id||'';
+  await loadUsers(false); let realKey=resolveUserKey(uid);
+  if(!realKey) return showAlert('User not found: '+uid,'error');
+  if(!confirm('Approve? This will DEDUCT '+coins+' coins from '+realKey)) return;
+  let claimed=false;
+  await db.ref('withdrawals/'+key+'/status').transaction(function(c){ if(String(c||'pending').toLowerCase()!=='pending') return c; claimed=true; return 'approved'; });
+  if(!claimed) return showAlert('Already handled','error');
+  await db.ref('users/'+realKey).transaction(function(cur){
+    if(!cur) return cur;
+    let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0));
+    let next=Math.max(0,base-coins); cur.earnings=next; cur.coins=next; return cur;
+  });
+  let ts=Date.now(); let hist={type:'withdrawal',kind:'withdrawal',amount:-coins,coins:-coins,kes:wd.netKES||0,amountKES:wd.netKES||0,phone:wd.phone||'',status:'approved',withdrawalId:key,ts:ts,time:new Date().toLocaleString()};
+  await db.ref('users/'+realKey+'/earningsHistory/'+key).set(hist);
+  await db.ref('users/'+realKey+'/incomeHistory/'+key).set(hist);
+  await db.ref('users/'+realKey+'/transactions/'+key).set(hist);
+  await db.ref('users/'+realKey+'/withdrawalHistory/'+key).set(hist);
+  await db.ref('withdrawals/'+key).update({approvedAt:ts,deducted:true,deductedCoins:coins});
+  showAlert('Approved. Deducted '+coins+' coins','success'); loadWithdrawalsFirebase(true);
 }
 async function rejectWithdrawalFirebase(btnOrKey,coins,uid){
   let key=null;
-  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); coins=btnOrKey.getAttribute('data-coins'); uid=btnOrKey.getAttribute('data-uid'); } else key=btnOrKey;
+  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); } else key=btnOrKey;
   if(!key)return;
   let db=getDB();if(!db)return showAlert('No Firebase','error');
+  if(!confirm('Reject? No coins will be deducted.')) return;
   try{
     let res = await db.ref('withdrawals/'+key).transaction(function(cur){
       if(!cur) return;
@@ -693,19 +716,7 @@ async function rejectWithdrawalFirebase(btnOrKey,coins,uid){
     });
     if(!res || !res.committed) return showAlert('Already handled','error');
   }catch(e){ return showAlert(e.message,'error'); }
-  if(uid&&coins){
-    try{
-      await loadUsers(false);
-      let realKey = resolveUserKey(uid);
-      await db.ref('users/'+realKey).transaction(function(cur){
-        if(!cur) return;
-        let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0));
-        let next=base+Number(coins); cur.earnings=next; cur.coins=next; return cur;
-      });
-      await db.ref('earnings/'+realKey).push({amount:Number(coins),reason:'Withdrawal rejected - refunded',ts:Date.now()});
-    }catch(e){ showAlert('Rejected but refund failed: '+e.message,'error'); return; }
-  }
-  showAlert('Rejected + refunded','success');loadWithdrawalsFirebase(true);
+  showAlert('Rejected - no coins deducted','success');loadWithdrawalsFirebase(true);
 }
 async function sendCoinsToMale(){
   let id=($('creditMaleId').value||'').trim();
@@ -723,6 +734,9 @@ async function sendCoinsToMale(){
   try{
     if(male){ await db.ref('users/'+u.id+'/coins').transaction(function(cur){ return (Number(cur)||0)+coins; }); }
     else { await db.ref('users/'+u.id).transaction(function(cur){ if(!cur) return; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=base+coins; cur.earnings=next; cur.coins=next; return cur; }); }
+    let ts=Date.now(); let hist={type:'admin_credit',kind:'admin_credit',amount:coins,coins:coins,status:'approved',ts:ts,time:new Date().toLocaleString()};
+    await db.ref('users/'+u.id+'/earningsHistory/admin_'+ts).set(hist);
+    await db.ref('users/'+u.id+'/transactions/admin_'+ts).set(hist);
   }catch(e){ return showAlert(e.message,'error'); }
   _cacheAt=0;showAlert('✅ '+coins+' coins sent to '+(u.name||name||u.id)+' (ID '+u.id+')','success');
   $('creditMaleName').value='';$('creditMaleId').value='';$('creditMaleCoins').value='';
@@ -734,7 +748,7 @@ let _inboxWatchStarted = false;
 let _inboxAudio = null;
 function playInboxBeep(){
   try{
-    if(!_inboxAudio) _inboxAudio = new Audio('data:audio/wav;base64,[STRIPPED]');
+    if(!_inboxAudio) _inboxAudio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBSuBzvLZiTYIG2m98OScTgwOUarm7blmGgU7k9n1unEiBC13yO/eizEIHWq+8+OWT');
     _inboxAudio.play().catch(()=>{});
   }catch(e){}
 }
