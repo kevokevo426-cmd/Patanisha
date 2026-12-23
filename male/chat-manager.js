@@ -1,6 +1,6 @@
 // ============================================
-// male/chat-manager.js v1094 - MALE ONLY - FINAL CLEAN - MATCHES FEMALE v1065
-// v1093 + _ensureFbKey FIX: if _fbKey empty, find it by displayId before deducting.
+// male/chat-manager.js v1095 - MALE ONLY - FINAL CLEAN - MATCHES FEMALE v1065
+// v1094 + _ensureFbKey FIX: never treat users/<PT...> as the real key.
 // NEVER chats/<cid>.remove() anywhere. No Delete button. No inbox delete.
 // Per lady: 10 real (text+photo+video+voice+gift) + 1 latest call pill. Calls never push texts out.
 // NO patches after this file. 1st msg FREE, then 10 coins.
@@ -12,7 +12,6 @@ function getAvatarUrl(u){return (u&&(u.avatar||u.photoURL||u.photo))||'https://v
 function _safeFbId(id){return String(id||'').replace(/[.$#\[\]\/]/g,'_');}
 function _normId(id){return String(id||'').trim();}
 function _withTimeout(p,ms){return Promise.race([p,new Promise(function(r){setTimeout(function(){r(null);},ms);})]);}
-// v1094: real Firebase key ONLY. Never fall back to PT... / displayId for deducting.
 function _myFb(){var p=(typeof myProfile!=='undefined'&&myProfile)?myProfile:null;if(!p)return '';return _normId(p._fbKey||p.fbKey||p.firebaseKey||'');}
 function _myDisp(){var p=(typeof myProfile!=='undefined'&&myProfile)?myProfile:null;if(!p)return '';return _normId(p.displayId||p.id||p.userId||'');}
 function _userFb(u){if(typeof u==='string')return _normId(u);if(!u)return '';if(u._fbKey)return _normId(u._fbKey);if(u.fbKey)return _normId(u.fbKey);if(u.firebaseKey)return _normId(u.firebaseKey);if(u.id&&u.displayId&&String(u.id)!==String(u.displayId))return _normId(u.id);return _normId(u.displayId||u.id||u.userId||'');}
@@ -66,27 +65,36 @@ async function hasSentBeforeFirebase(o){if(hasSentBefore(o))return true;try{var 
 function markSent(o){try{localStorage.setItem(_firstKey(o),'1');}catch(e){}try{var db=getDB();if(db)db.ref('chats/'+_canonical(o)+'/meta/firstMsgBy_'+_safeFbId(_myDisp())).set(Date.now()).catch(function(){});}catch(e){}}
 function _syncCoins(){var el=document.getElementById('meCoins');if(el)el.innerText=myProfile.coins;var hc=document.getElementById('chatHeaderCoins');if(hc)hc.textContent='🪙 '+(myProfile.coins||0);if(typeof syncTopCoins==='function')syncTopCoins();}
 function _deductLocal(a,reason,toUser){myProfile.coins=Math.max(0,(myProfile.coins||0)-a);if(!myProfile.usage)myProfile.usage=[];myProfile.usage.unshift({coins:a,reason:reason||'Chat',to:toUser?toUser.name:'',date:new Date().toLocaleString(),ts:Date.now()});myProfile.usage=myProfile.usage.slice(0,20);saveMyProfileMale();_syncCoins();}
-// v1094: if _fbKey is empty, find it by displayId BEFORE deducting.
-// This fixes "Could not deduct" when you open chat before index.html finished resolving.
+// v1095 FIX: _ensureFbKey NEVER uses users/<PT...> as the key.
+// Real key = myProfile.id if it has coins, else lookup by displayId field only.
 var _ensuringFbKey = null;
 async function _ensureFbKey(){
+  if(_myFb()) return _myFb();
+  // If a bad PT... key was saved by v1094, clear it so we re-resolve correctly
+  try{ if(myProfile._fbKey && String(myProfile._fbKey)===String(_myDisp())){ myProfile._fbKey=''; } }catch(e){}
   if(_myFb()) return _myFb();
   if(_ensuringFbKey) return _ensuringFbKey;
   _ensuringFbKey = (async function(){
     try{
       var db = getDB(); if(!db) return '';
       var disp = _myDisp(); if(!disp) return '';
-      var s1 = await db.ref('users/'+_safeFbId(disp)).once('value');
-      if(s1.exists()){ myProfile._fbKey = String(disp); saveMyProfileMale(); return String(disp); }
+      // 1) myProfile.id is often the real push-key (different from PT...)
+      var cand = (typeof myProfile!=='undefined'&&myProfile)?String(myProfile.id||''):''; 
+      if(cand && cand!==disp){
+        try{
+          var sc = await db.ref('users/'+_safeFbId(cand)+'/coins').once('value');
+          if(sc.exists()){ myProfile._fbKey = cand; saveMyProfileMale(); return cand; }
+        }catch(e){}
+      }
+      // 2) ONLY real lookup: find user whose displayId field == PT...
       var s2 = await db.ref('users').orderByChild('displayId').equalTo(disp).once('value');
       var k = ''; s2.forEach(function(c){ if(!k) k = c.key; });
-      if(k){ myProfile._fbKey = String(k); saveMyProfileMale(); if(typeof listenCoins==='function'){ try{ listenCoins(); }catch(e){} } return String(k); }
+      if(k && k!==disp){ myProfile._fbKey = String(k); saveMyProfileMale(); if(typeof listenCoins==='function'){ try{ listenCoins(); }catch(e){} } return String(k); }
     }catch(e){}
     return '';
   })();
   var r = await _ensuringFbKey; _ensuringFbKey = null; return r;
 }
-// v1094: returns TRUE only if Firebase actually deducted. Callers MUST await this BEFORE _deductLocal().
 async function deductCoinsTx(a,reason,toUser,txId){
   await _ensureFbKey();
   var db=getDB();if(!db||!myProfile||!_myFb())return false;
