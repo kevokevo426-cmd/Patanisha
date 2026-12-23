@@ -659,16 +659,28 @@ function loadUsersFromFirebase() {
   try { var db = getDB(); if (db) db.ref('users').once('value').then(function (snap) { var a = false; snap.forEach(function (c) { if (_mergeUser(c.val() || {}, c.key)) a = true; }); if (a) renderUsers(); }).catch(function () {}); } catch (e) {}
 }
 var _coinsListenerOn = false;
+var _coinsListenerKey = null;
+var _coinsListenerFn = null;
+/* v1093 COINS PERSIST: never treat missing node as 0. Re-listen when real _fbKey resolves. */
 function listenCoins() {
   if (!myProfile || !window.PatanishaDB) return;
   var key = myFbKey(); if(!key) return;
-  if(_coinsListenerOn) return; _coinsListenerOn = true;
-  try { window.PatanishaDB.ref('users/' + key + '/coins').on('value', function (s) {
-    var fb = Number(s.val() || 0);
+  if(_coinsListenerOn && _coinsListenerKey === String(key)) return;
+  try{
+    if(_coinsListenerOn && _coinsListenerKey && _coinsListenerFn){
+      try{ window.PatanishaDB.ref('users/' + _coinsListenerKey + '/coins').off('value', _coinsListenerFn); }catch(e){}
+    }
+  }catch(e){}
+  _coinsListenerKey = String(key);
+  _coinsListenerFn = function (s) {
+    if(!s.exists()) return; // missing node = ignore, NOT 0
+    var fb = Number(s.val());
+    if (isNaN(fb)) return;
     if (fb !== Number(myProfile.coins || 0)) {
       myProfile.coins = fb; saveMyProfile(); refreshTopHeader();
     }
-  }); } catch (e) { _coinsListenerOn = false; }
+  };
+  try { window.PatanishaDB.ref('users/' + key + '/coins').on('value', _coinsListenerFn); _coinsListenerOn = true; } catch (e) { _coinsListenerOn = false; }
 }
 var _chatUnread = 0;
 function setChatBadge(n){
@@ -763,7 +775,7 @@ autoDeleteOld();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1092"></script>
+<script src="chat-manager.js?v=1093"></script>
 <script>
 loadUsersFromFirebase();
 if (typeof startPresence === 'function') startPresence();
