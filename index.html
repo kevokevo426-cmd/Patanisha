@@ -293,5 +293,89 @@ setInterval(_midnightCleanup, 60000);
 document.addEventListener('visibilitychange', function(){ if(!document.hidden) _midnightCleanup(); });
 _midnightCleanup();
 </script>
+  <!-- ADD ONLY - v1061 FIX: pending withdrawal shows - use myProfile not window.myProfile -->
+<script>
+// ===== ADD ONLY: Withdrawal Time+Date + Pending/Approved + Midnight Delete =====
+function _fmtDT(ts){
+  var d=new Date(ts||Date.now());
+  return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+' • '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:true});
+}
+async function _addWithdrawalsToHistory(){
+  try{
+    var db=window.PatanishaDB; if(!db||typeof myProfile==='undefined'||!myProfile) return;
+    var box=document.getElementById('incomeList'); if(!box) return;
+    var myId = myProfile.id || myProfile.displayId;
+    var snap=await db.ref('withdrawals').orderByChild('userId').equalTo(myId).once('value');
+    var list=[]; snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); });
+    // Fallback: if query by userId finds 0 (old withdrawals saved with displayId), scan all
+    if(!list.length){
+      var allSnap=await db.ref('withdrawals').once('value');
+      allSnap.forEach(function(c){ var v=c.val()||{}; if(String(v.userId||'')===String(myId)||String(v.userId||'')===String(myProfile.displayId||'')){ v._key=c.key; list.push(v); } });
+    }
+    box.querySelectorAll('[data-add-withdrawal="1"]').forEach(function(n){ n.remove(); });
+    if(!list.length) return;
+    list.sort(function(a,b){ return (b.ts||b.createdAt||0)-(a.ts||a.createdAt||0); });
+    var html=list.slice(0,20).map(function(w){
+      var ts=w.ts||w.createdAt||0;
+      var coins=Number(w.coins||0);
+      var st=String(w.status||'pending').toLowerCase();
+      var badge=st==='pending'?'<span style="background:#FFF3CD;padding:2px 8px;border-radius:12px;font-size:11px">⏳ PENDING</span>':st==='approved'?'<span style="background:#D4EDDA;padding:2px 8px;border-radius:12px;font-size:11px">✅ APPROVED</span>':st==='rejected'?'<span style="background:#FFCDD2;padding:2px 8px;border-radius:12px;font-size:11px">❌ REJECTED</span>':'';
+      var kes=Number(w.netKES||0).toFixed(2);
+      return '<div class="row" data-add-withdrawal="1"><span>Withdrawal '+badge+'<br><small style="color:#888;font-size:11px">'+_fmtDT(ts)+'</small></span><b>-'+coins+' coins = KES '+kes+'</b></div>';
+    }).join('');
+    box.insertAdjacentHTML('afterbegin', html);
+  }catch(e){}
+}
+(function(){
+  if(!window.loadFemaleEarnings || window._earnWrapped) return; window._earnWrapped=true;
+  var _orig=window.loadFemaleEarnings;
+  window.loadFemaleEarnings=function(){
+    var p=_orig.apply(this, arguments);
+    // Wait for loadFemaleEarnings to finish writing incomeList, THEN add withdrawals on top
+    Promise.resolve(p).then(function(){ setTimeout(_addWithdrawalsToHistory,100); });
+    return p;
+  };
+  var _oldShow=window.showPage;
+  window.showPage=function(page,btn){
+    var r=_oldShow? _oldShow(page,btn):null;
+    if(page==='income'){ setTimeout(_addWithdrawalsToHistory,400); setTimeout(_addWithdrawalsToHistory,1200); _midnightCleanup(); }
+    return r;
+  };
+})();
+try{
+  if(window.PatanishaDB){
+    // Listener must wait for myProfile - check every 2s once
+    var _wTry=0; var _wInt=setInterval(function(){
+      _wTry++;
+      if(typeof myProfile!=='undefined'&&myProfile&&myProfile.id){
+        clearInterval(_wInt);
+        window.PatanishaDB.ref('withdrawals').orderByChild('userId').equalTo(myProfile.id).on('value', function(){ setTimeout(_addWithdrawalsToHistory,300); });
+      }
+      if(_wTry>15) clearInterval(_wInt);
+    },2000);
+  }
+}catch(e){}
+async function _midnightCleanup(){
+  try{
+    var db=window.PatanishaDB; if(!db||typeof myProfile==='undefined'||!myProfile) return;
+    var today=new Date().toDateString();
+    var last=localStorage.getItem('patanisha_lastHistoryDay_'+myProfile.id);
+    if(last===today) return;
+    var snap=await db.ref('earnings/'+myProfile.id).once('value'); var o=snap.val()||{};
+    if(o && typeof o==='object'){
+      for(var k in o){ var h=o[k]||{}; var d=h.date||new Date(h.ts||0).toDateString(); if(d!==today){ await db.ref('earnings/'+myProfile.id+'/'+k).remove(); } }
+    }
+    var uid=String(myProfile._fbKey||myProfile.fbKey||myProfile.id).replace(/[.$#\[\]\/]/g,'_');
+    for(var base of ['earningsHistory','incomeHistory','transactions','withdrawalHistory']){
+      var s2=await db.ref('users/'+uid+'/'+base).once('value'); var o2=s2.val()||{};
+      for(var k2 in o2){ var h2=o2[k2]||{}; var d2=h2.date||new Date(h2.ts||0).toDateString(); if(d2!==today){ await db.ref('users/'+uid+'/'+base+'/'+k2).remove(); } }
+    }
+    localStorage.setItem('patanisha_lastHistoryDay_'+myProfile.id, today);
+  }catch(e){}
+}
+setInterval(_midnightCleanup, 60000);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden) _midnightCleanup(); });
+_midnightCleanup();
+</script>
 </body>
 </html>
