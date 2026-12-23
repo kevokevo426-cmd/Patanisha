@@ -239,7 +239,6 @@ function getHobbiesText(u) {
   if (typeof h === 'string' && h.trim()) return h.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
   return [];
 }
-/* FIX v2 - canonical key: _fbKey = Firebase key, displayId = PT... - never mix them */
 function resolveFbKeyForDisplay(displayId){
   return new Promise(function(resolve){
     try{
@@ -294,7 +293,6 @@ function saveMyProfile() {
   try { localStorage.setItem('patanisha_myProfile_male', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); } catch (e) {}
 }
 saveMyProfile();
-/* FIX v2 - resolve my own Firebase key once, keep PT... only for display */
 (function(){
   try{
     var disp = myProfile.displayId || myProfile.id;
@@ -436,7 +434,6 @@ async function toggleFollowProfile() {
   if (ix >= 0) myProfile.following.splice(ix, 1); else myProfile.following.push(id);
   saveMyProfile(); updateProfileFollowUI();
 }
-/* FIX v2 - calls: resolve lady's real Firebase key before signaling */
 async function startCall(t) {
   var target = currentProfile;
   try{
@@ -447,7 +444,8 @@ async function startCall(t) {
   if (!window.ChatManager) { showToast('Chat loading... tap again'); return; }
   if (t === 'voice') window.ChatManager.startVoiceCall(target); else window.ChatManager.startVideoCall(target);
 }
-function openChatList() { setChatBadge(0); if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
+/* v1092 WHATSAPP BADGE: tapping Chat tab does NOT clear badge. It clears only when you open that lady's chat. */
+function openChatList() { if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
 function openSearchById() { document.getElementById('searchByIdBar').style.display = 'block'; }
 function closeSearchById() { document.getElementById('searchByIdBar').style.display = 'none'; renderUsers(); }
 function searchUserById() {
@@ -604,7 +602,6 @@ function submitRecharge() {
   try { if (getDB()) { getDB().ref('deposits').push({ userId: myProfile.displayId || myProfile.id, userFbKey: myFbKey(), name: myProfile.name, amount: amt, coins: coins, mpesaCode: code, status: 'pending', createdAt: Date.now() }); } } catch (e) {}
   closePopup('rechargePopup'); showToast('✅ Recharge submitted'); renderRecharges();
 }
-/* FIX v2 - recharge history: sync status from Firebase /deposits, don't trust local pending forever */
 async function syncRechargesFromFirebase(){
   try{
     var db = getDB(); if(!db) return;
@@ -661,7 +658,6 @@ function _mergeUser(v, docId) {
 function loadUsersFromFirebase() {
   try { var db = getDB(); if (db) db.ref('users').once('value').then(function (snap) { var a = false; snap.forEach(function (c) { if (_mergeUser(c.val() || {}, c.key)) a = true; }); if (a) renderUsers(); }).catch(function () {}); } catch (e) {}
 }
-/* FIX v2 - coins: Firebase is ONLY truth. Never write local coins back to Firebase. */
 var _coinsListenerOn = false;
 function listenCoins() {
   if (!myProfile || !window.PatanishaDB) return;
@@ -682,20 +678,44 @@ function setChatBadge(n){
   if(_chatUnread > 0){ b.style.display='block'; b.textContent = _chatUnread > 99 ? '99+' : _chatUnread; }
   else b.style.display='none';
 }
+/* v1092 WHATSAPP BADGE - FIXED: sum real chats/<cid>/meta/unread_<me>, not chats/<myFbKey> */
 function listenChatNotifications(){
   if(!myProfile || !window.PatanishaDB) return;
-  function check(){
+  var myDisp = myProfile.displayId || myProfile.id;
+  var myFb = myFbKey() || myDisp;
+  function cidFor(otherId){ return [String(myDisp), String(otherId)].sort().join('_'); }
+  async function refreshBadge(){
     try{
-      if(window.ChatManager && typeof window.ChatManager.getUnreadCount === 'function'){ setChatBadge(window.ChatManager.getUnreadCount()); return; }
-      window.PatanishaDB.ref('chats/'+myFbKey()).once('value').then(function(snap){
-        var count = 0;
-        snap.forEach(function(m){ var v=m.val()||{}; if(!v.read && !v.seen && v.status!=='read' && (v.text||v.message||v.gift||v.photo||v.image||v.voice||v.video)) count++; });
-        setChatBadge(count);
-      }).catch(function(){});
+      var snap = await window.PatanishaDB.ref('userInbox/'+myFb).once('value');
+      var total = 0; var jobs = [];
+      snap.forEach(function(c){
+        var v = c.val()||{};
+        if(!v.id || v.lastFromMe) return;
+        jobs.push(cidFor(v.id));
+      });
+      try{
+        var talked = JSON.parse(localStorage.getItem('patanisha_talkedTo_'+myDisp)||'[]');
+        talked.forEach(function(t){ var c2=cidFor(t.id); if(jobs.indexOf(c2)<0) jobs.push(c2); });
+      }catch(e){}
+      for(var i=0;i<jobs.length;i++){
+        try{
+          var m = await window.PatanishaDB.ref('chats/'+jobs[i]+'/meta').once('value');
+          var meta = m.val()||{};
+          var u = meta['unread_'+myDisp];
+          if(u==null) u = meta['unread_'+myFb];
+          total += Number(u||0);
+        }catch(e){}
+      }
+      setChatBadge(total);
     }catch(e){}
   }
-  check();
-  setInterval(check, 5000);
+  window._refreshChatBadge = refreshBadge;
+  try{ window.PatanishaDB.ref('userInbox/'+myFb).on('child_added', refreshBadge); }catch(e){}
+  try{ window.PatanishaDB.ref('userInbox/'+myFb).on('child_changed', refreshBadge); }catch(e){}
+  try{ window.PatanishaDB.ref('userInbox/'+myDisp).on('child_added', refreshBadge); }catch(e){}
+  try{ window.PatanishaDB.ref('userInbox/'+myDisp).on('child_changed', refreshBadge); }catch(e){}
+  refreshBadge();
+  setInterval(refreshBadge, 5000);
 }
 function listenAdminMessages() {
   if (!myProfile || !window.PatanishaDB) return;
@@ -704,7 +724,6 @@ function listenAdminMessages() {
     var hist = document.getElementById('adminChatHistoryMale');
     if (hist) hist.innerHTML = list.length ? list.slice(-20).map(function (m) { return '<div style="background:#0D1117;padding:8px;border-radius:10px;margin:6px 0"><b>' + (m.fromId === myProfile.id || m.fromId === myProfile.displayId ? 'You' : 'Admin') + ':</b> ' + String(m.text || m.message || '') + '</div>'; }).join('') : '<p style="color:#8B949E;font-size:13px">No messages yet</p>';
   });
-  /* also listen on displayId for old messages */
   try{
     if(String(myFbKey())!==String(myProfile.displayId)){
       window.PatanishaDB.ref('adminMessages/' + myProfile.displayId).on('value', function (snap) {
@@ -744,7 +763,7 @@ autoDeleteOld();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1091"></script>
+<script src="chat-manager.js?v=1092"></script>
 <script>
 loadUsersFromFirebase();
 if (typeof startPresence === 'function') startPresence();
