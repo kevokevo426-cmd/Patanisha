@@ -56,7 +56,7 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
 .password-wrapper{position:relative}
 .eye-icon{position:absolute;right:14px;top:42px;cursor:pointer;font-size:18px;color:#999;user-select:none}
 #appToast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:999999;box-shadow:0 4px 12px rgba(0,0,0,0.3);max-width:90%;text-align:center;display:none}
-/* v1018 - Nexa Splash */
+/* v1019 - Nexa Splash */
 #nexaSplash{position:fixed;inset:0;background:linear-gradient(135deg,#FFD600,#FF8F00);z-index:9999999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#000;transition:opacity .4s}
 #nexaSplash.hide{opacity:0;pointer-events:none}
 .nexa-keke{font-size:58px;font-weight:900;letter-spacing:1px;line-height:1;background:#FF5C8A;color:#fff;padding:14px 22px;border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
@@ -67,7 +67,7 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
 </style>
 </head>
 <body>
-<!-- v1018 B - NEXA SPLASH: covers load, no female flash -->
+<!-- v1019 B - NEXA SPLASH: covers load, no female flash -->
 <div id="nexaSplash">
   <div class="nexa-keke"><span>K</span><span>E</span><span>K</span><span>E</span></div>
   <div style="font-size:22px;font-weight:900;margin-top:16px;line-height:1.2">Welcome to Patanisha<br><span style="color:#fff">Nexa and Meet</span></div>
@@ -184,6 +184,32 @@ const avatarPool = ["https://i.pravatar.cc/60?img=11","https://i.pravatar.cc/60?
 function shuffleAvatars(){let shuffled=[...avatarPool].sort(()=>0.5-Math.random());let selected=shuffled.slice(0,4);let html='';selected.forEach(src=>{html+='<img src="'+src+'">';});document.getElementById('randomAvatars').innerHTML=html;}
 window.addEventListener('load',shuffleAvatars);
 window.addEventListener('load',function(){
+  // v1019 - CALENDAR FIX: max = today - 18 years, auto-updates every year, no years above 2026 / 2830
+  try{
+    var dob=document.getElementById('dob');
+    if(dob){
+      var _d=new Date(); _d.setFullYear(_d.getFullYear()-18);
+      dob.max=_d.toISOString().split('T')[0];
+      dob.min='1950-01-01';
+    }
+  }catch(e){}
+  // v1019 - AGE AUTO-UPDATE: recalc any saved profile age from DOB on every load
+  try{
+    var _keys=['patanisha_myProfile','patanisha_myProfile_male','patanisha_myProfile_female'];
+    _keys.forEach(function(k){
+      try{
+        var _p=JSON.parse(localStorage.getItem(k)||'null');
+        if(_p && _p.dob){
+          var _na=calcAge(_p.dob);
+          if(_na!==_p.age){
+            _p.age=_na;
+            localStorage.setItem(k, JSON.stringify(_p));
+            try{ var _db=getDB(); if(_db && _p.id) _db.ref('users/'+_p.id+'/age').set(_na).catch(function(){}); }catch(e){}
+          }
+        }
+      }catch(e){}
+    });
+  }catch(e){}
   try{ if(typeof captureReferralFromURL==='function') captureReferralFromURL(); }catch(e){}
   var rc=document.getElementById('referralCodeInput');
   if(rc){ rc.addEventListener('input',function(){ var v=rc.value.trim().toUpperCase(); document.getElementById('referralHint').textContent = v ? '✅ Referral code entered: '+v+' — referrer earns +100 on your 1st purchase' : ''; }); }
