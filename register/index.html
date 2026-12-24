@@ -186,7 +186,6 @@ function showStep(n){
   window.scrollTo(0,0);
 }
 function goBack(n){ showStep(n); }
-// ===== GENDER - THIS WAS MISSING, SO TAPS DID NOTHING =====
 function askGenderConfirm(g){
   tempGender = g;
   var p=document.getElementById('genderConfirm');
@@ -204,7 +203,6 @@ function confirmGender(){
   closeConfirm();
   showToast('✅ Gender: '+tempGender+' selected');
 }
-// ===== STEPS =====
 function goToStep2(){
   var email=(document.getElementById('email').value||'').trim().toLowerCase();
   var pw=document.getElementById('password').value||'';
@@ -260,11 +258,9 @@ function goToStep4(){
   showStep(4);
 }
 function goToStep5OrFinish(){
-  // Male: no selfie step, go straight to save. Female: go to selfie step.
   if(userData.gender==='Female'){ showStep(5); }
   else { saveProfile(); }
 }
-// ===== PHOTOS =====
 function compressImage(dataUrl, maxSize){
   return new Promise(function(resolve){
     try{
@@ -362,6 +358,9 @@ function safeSetProfile(profile){
     profile.photos=[]; profile.verificationSelfie=''; profile.avatar=p3.avatar; return true;
   }catch(e){ return false; }
 }
+/* v1017 FIX - doSignIn: Firebase ONLY, no 4s timeout race, no localStorage fallback.
+   Sign In NEVER resets coins / earnings / verificationStatus / withdrawalPin / referral.
+   If duplicates exist: pick oldest, female prefers APPROVED. Sets _fbKey. */
 async function doSignIn(){
   const email=document.getElementById('loginEmail').value.trim().toLowerCase();
   const pass=document.getElementById('loginPassword').value;
@@ -371,23 +370,26 @@ async function doSignIn(){
   let db=getDB();
   if(db){
     try{
-      let timeout=new Promise(res=>setTimeout(()=>res(null),4000));
-      let snap=await Promise.race([db.ref('users').orderByChild('email').equalTo(email).once('value'), timeout]);
-      if(snap){ snap.forEach(c=>{ let v=c.val()||{}; v.id=c.key; savedProfile=v; }); }
+      let snap=await db.ref('users').orderByChild('email').equalTo(email).once('value');
+      if(snap){
+        var _m=[];
+        snap.forEach(function(c){
+          var v=c.val()||{};
+          v.id=c.key; v._fbKey=c.key; v.displayId=v.displayId||c.key;
+          _m.push(v);
+        });
+        _m.sort(function(a,b){
+          var sa=(a.verificationStatus==='approved')?0:1;
+          var sb=(b.verificationStatus==='approved')?0:1;
+          if(sa!==sb) return sa-sb;
+          return (a.createdAt||0)-(b.createdAt||0);
+        });
+        if(_m.length) savedProfile=_m[0];
+      }
     }catch(e){ console.log('firebase signin',e); }
   }
-  if(!savedProfile){
-    let all = JSON.parse(localStorage.getItem('patanisha_allAccounts') || '[]');
-    savedProfile = all.find(a => a.email && a.email.toLowerCase() === email);
-    if(!savedProfile){
-      const m = JSON.parse(localStorage.getItem('patanisha_myProfile_male') || 'null');
-      const f = JSON.parse(localStorage.getItem('patanisha_myProfile_female') || 'null');
-      const g = JSON.parse(localStorage.getItem('patanisha_myProfile') || 'null');
-      if(m && m.email && m.email.toLowerCase()===email) savedProfile=m;
-      else if(f && f.email && f.email.toLowerCase()===email) savedProfile=f;
-      else if(g && g.email && g.email.toLowerCase()===email) savedProfile=g;
-    }
-  }
+  // v1017: NO localStorage fallback. Firebase is source of truth for coins/earnings.
+  // Old fallback loaded stale allAccounts (3712 / 20) and overwrote real Firebase values.
   if(!savedProfile){ showToast('No account for this email. Please Sign Up.'); return; }
   if(savedProfile.password !== pass){ showToast('Wrong password - ask Admin to reset it'); return; }
   if(isSuspendedUser(savedProfile)){ showToast('⛔ Your account is suspended by Admin.'); showSuspended(); return; }
@@ -402,6 +404,7 @@ async function doSignIn(){
       if(db && savedProfile.id) db.ref('users/'+savedProfile.id+'/age').set(newAge).catch(()=>{});
     }
   }
+  // v1017: NEVER reset coins/earnings on Sign In. Only fill if field truly missing.
   if(savedProfile.coins === undefined || savedProfile.coins === null) savedProfile.coins = 0;
   if(savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.withdrawalPin)); }catch(e){} }
   if(savedProfile.pin && !savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.pin)); }catch(e){} }
@@ -429,13 +432,15 @@ async function doSignIn(){
       localStorage.setItem('patanisha_allAccounts', JSON.stringify(_all));
     }catch(e){}
   }catch(e){}
-  // v1016: Sign In NEVER gives welcome bonus.
+  // v1016/v1017: Sign In NEVER gives welcome bonus.
   if(savedProfile.gender==='Male'){ window.location.replace('../male/index.html'); }
   else { window.location.replace('../index.html'); }
 }
 async function saveProfile(){
+  // v1017: double-tap lock - prevents duplicate account = double bonus + double referral
+  if(window._savingProfile) return;
+  window._savingProfile = true;
   try{
-    // v1016 FIX: Firebase is source of truth for duplicates. Local check alone misses new devices.
     var _all0=JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]');
     var _dup=_all0.find(a=>a.email && a.email.toLowerCase()===(userData.email||'').toLowerCase());
     if(_dup){ showToast('⚠️ This email already has an account. Please Sign In.'); switchAuth('signin'); document.getElementById('loginEmail').value=userData.email||''; return; }
@@ -449,14 +454,18 @@ async function saveProfile(){
     userData.photos = uploadedPhotos || [];
     userData.id = userData.id || ('PT'+Math.floor(Math.random()*900000+100000));
     userData.displayId = userData.id;
+    userData._fbKey = userData.id; // v1017: Firebase key = PT id, chat-managers read _fbKey
     userData.referralCode = userData.id;
     if(!userData.referredBy) userData.referredBy = getPendingReferralCode();
     if(userData.referredBy){ userData.referrerCode = userData.referredBy; userData.ref = userData.referredBy; }
     if(userData.referredBy && String(userData.referredBy)===String(userData.id)){ userData.referredBy=''; userData.referrerCode=''; userData.ref=''; }
     userData.level = 1;
-    // v1016: ONLY here, ONLY because Firebase just proved email does NOT exist.
+    // v1017 KEPT: Welcome bonus ONLY here, ONLY because Firebase just proved email does NOT exist.
     userData.coins = userData.gender === 'Male' ? 100 : 20;
     userData.welcomeBonusGiven = true;
+    // v1017 KEPT: Referral - first purchase only. referralRewardPaid=false lets 1st purchase pay +100, 2nd cannot.
+    userData.referralRewardPaid = false;
+    userData.referralRewardPaidAt = 0;
     if(userData.gender==='Female'){
       userData.verificationStatus='pending';
       userData.verificationSubmittedAt=Date.now();
@@ -525,6 +534,8 @@ async function saveProfile(){
   }catch(err){
     console.log('saveProfile error', err);
     showToast('❌ Error: ' + (err && err.message ? err.message : err));
+  } finally {
+    window._savingProfile = false;
   }
 }
 function approveLady(userId){
