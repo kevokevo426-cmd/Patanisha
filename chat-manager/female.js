@@ -1,802 +1,172 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Patanisha - Male</title>
-<link rel="icon" href="../logo-192.png">
-<meta name="theme-color" content="#2196F3">
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>
-const firebaseConfig = {
-  apiKey: "AIzaSyAXwKw7n28LiJx2W4PBkQG7_glL0sVog8M",
-  authDomain: "patanisha-49561.firebaseapp.com",
-  databaseURL: "https://patanisha-49561-default-rtdb.firebaseio.com",
-  projectId: "patanisha-49561",
-  storageBucket: "patanisha-49561.firebasestorage.app",
-  messagingSenderId: "363879415134",
-  appId: "1:363879415134:web:81b99ab93290a3e45723cf"
-};
-try {
-  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-  window.PatanishaDB = firebase.database();
-  try { window.PatanishaFS = firebase.firestore(); } catch (e) {}
-} catch (e) {}
-function getDB() {
-  if (window.PatanishaDB) return window.PatanishaDB;
-  try { if (firebase.database) { window.PatanishaDB = firebase.database(); return window.PatanishaDB; } } catch (e) {}
-  return null;
+// ===== chat-manager/female.js - FEMALE = ROOT index.html =====
+// v1067 - v1066 RECLEANED: canonical=FbKey only, no ID overwrite, inbox=Firebase userInbox + talkedTo, writeAll writes inbox, single live listener on canonical, call pill=canonical
+// + ONLY 5 kept: (1) History=newest 10 all types (2) Clear=Firebase hiddenHistory (3) Gift deduct+credit (4) Video small=direct (5) Accept button fades
+// TALLY TO 0 + Clear transactions only. No Delete button. No inbox delete.
+// Per person: 10 real (text+photo+video+voice+gift) + 1 latest call pill. Calls never push texts out.
+window.FEMALE_RUNS=true;
+(function(){try{var p=JSON.parse(localStorage.getItem('patanisha_myProfile_female')||'null');if(!p){var g=JSON.parse(localStorage.getItem('patanisha_myProfile')||'null');if(g&&String(g.gender||'').toLowerCase().startsWith('female'))p=g;}if(p&&String(p.gender||'').toLowerCase().startsWith('male')){window.location.replace('/male/index.html');}}catch(e){}})();
+var PHOTO_VIEW_COST=10,VIDEO_VIEW_COST=20,VOICE_COST_PER_MIN=50,VIDEO_COST_PER_MIN=100;
+function getDB(){return window.PatanishaDB||null;}
+function getChatId(a,b){return [String(a),String(b)].sort().join('_');}
+function getDisplayName(u){return (u&&(u.name||u.displayName))||'User';}
+function getAvatarUrl(u){return (u&&(u.avatar||u.photoURL||u.photo))||'https://via.placeholder.com/80';}
+function _safeFbId(id){return String(id||'').replace(/[.$#\[\]\/]/g,'_');}
+function _normId(id){return String(id||'').trim();}
+function _myId(){try{return _normId((typeof myProfile!=='undefined'&&myProfile&&(myProfile.displayId||myProfile.id||myProfile.userId))||'');}catch(e){return '';}}
+function _myRawId(){try{return _normId((typeof myProfile!=='undefined'&&myProfile&&(myProfile._fbKey||myProfile.fbKey||myProfile.id||myProfile.displayId))||'');}catch(e){return '';}}
+function _myFb(){return _myRawId();}
+function _myDisp(){return _myId();}
+function _otherId(u){return _normId(typeof u==='string'?u:(u&&(u.displayId||u.id||u.userId)||''));}
+function _otherFb(u){if(typeof u==='string')return _normId(u);if(!u)return '';if(u._fbKey)return _normId(u._fbKey);if(u.fbKey)return _normId(u.fbKey);if(u.firebaseKey)return _normId(u.firebaseKey);if(u.id&&u.displayId&&String(u.id)!==String(u.displayId))return _normId(u.id);return _normId(u.displayId||u.id||u.userId||'');}
+function _withTimeout(p,ms){return Promise.race([p,new Promise(function(r){setTimeout(function(){r(null);},ms);})]);}
+function formatCallTime(s){s=Math.floor(s||0);if(s<60)return s+' sec';return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function saveMyProfileFemale(){if(typeof myProfile==='undefined'||!myProfile)return;myProfile.gender='Female';try{localStorage.setItem('patanisha_myProfile_female',JSON.stringify(myProfile));}catch(e){}try{localStorage.setItem('patanisha_myProfile',JSON.stringify(myProfile));}catch(e){}}
+var _ladyCreditKeys={};
+var _giftBusy=false;
+var _selfRejected=false,_selfEndedCall=false,_callWasIncoming=false;
+var _femaleSendLock=false;
+var _SIXTY=60*60*1000;
+function creditLadyCoins(amount,reason,dedupeKey){try{amount=Number(amount||0);if(!amount)return 0;if(!myProfile||!_myId())return 0;if(dedupeKey&&String(dedupeKey).indexOf('gift_')===0)return 0;if(dedupeKey){if(_ladyCreditKeys[dedupeKey])return 0;_ladyCreditKeys[dedupeKey]=1;}var db=getDB();myProfile.earnings=Number(myProfile.earnings||0)+amount;myProfile.coins=Number(myProfile.coins||0)+amount;myProfile.earningsBalance=myProfile.earnings;saveMyProfileFemale();if(db){try{db.ref('users/'+_safeFbId(_myFb())+'/earnings').transaction(function(c){return Number(c||0)+amount;});}catch(e){}try{db.ref('users/'+_safeFbId(_myFb())+'/coins').transaction(function(c){return Number(c||0)+amount;});}catch(e){}try{db.ref('earnings/'+_safeFbId(_myFb())).push({amount:amount,reason:reason||'Gift',fromName:(window.ChatManager&&ChatManager.currentChatUser)?ChatManager.currentChatUser.name:'',ts:Date.now()});}catch(e){}}var hc=document.getElementById('chatHeaderCoins');if(hc)hc.textContent='💰 '+(myProfile.earnings||0);if(typeof syncTopEarnings==='function'){try{syncTopEarnings();}catch(e){}}if(typeof loadEarnings==='function'){try{loadEarnings();}catch(e){}}return amount;}catch(e){return 0;}}
+window.creditLadyCoins=creditLadyCoins;
+function saveTalkedTo(o){if(!myProfile||!_myFb()||!o||!o.id)return;try{var kk='patanisha_talkedTo_'+_myFb();var a=JSON.parse(localStorage.getItem(kk)||'[]');var ex=a.find(function(x){return String(_otherFb(x))===String(_otherFb(o));});if(ex){ex.name=o.name;ex.avatar=o.avatar||ex.avatar;ex.lastTs=Date.now();}else{a.unshift({id:_otherFb(o),_fbKey:_otherFb(o),displayId:_otherId(o),name:o.name,avatar:o.avatar||'',lastTs:Date.now()});}localStorage.setItem(kk,JSON.stringify(a.slice(0,100)));}catch(e){}}
+function getTalkedTo(){if(!myProfile||!_myFb())return [];try{return JSON.parse(localStorage.getItem('patanisha_talkedTo_'+_myFb())||'[]');}catch(e){return [];}}
+function _window10F(msgs){
+  var all=(msgs||[]).slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
+  var real=all.filter(function(m){return m.type!=='call-event'&&m.type!=='missed';}).slice(-10);
+  var calls=all.filter(function(m){return m.type==='call-event'||m.type==='missed';}).slice(-1);
+  return real.concat(calls).sort(function(a,b){return (a.ts||0)-(b.ts||0);});
 }
-function getFS() {
-  if (window.PatanishaFS) return window.PatanishaFS;
-  try { if (firebase.firestore) { window.PatanishaFS = firebase.firestore(); return window.PatanishaFS; } } catch (e) {}
-  return null;
+function getCachedMsgs(id){try{return JSON.parse(localStorage.getItem('patanisha_msgs_'+id)||'[]');}catch(e){return [];}}
+function saveCachedMsgs(id,msgs){try{localStorage.setItem('patanisha_msgs_'+id,JSON.stringify(_window10F(msgs)));}catch(e){}}
+function _claimedKey(){return 'patanisha_claimed_'+_myFb();}
+function _getClaimed(){try{return JSON.parse(localStorage.getItem(_claimedKey())||'{}');}catch(e){return {};}}
+function _setClaimed(k){try{var c=_getClaimed();c[k]=1;localStorage.setItem(_claimedKey(),JSON.stringify(c));}catch(e){}}
+function _writeIncome(amt,reason,dedupe){try{var db=getDB();var key=String(dedupe||('inc_'+Date.now())).replace(/[.$#\[\]\/]/g,'_');var row={amount:Number(amt||0),reason:reason||'Chat',fromName:(window.ChatManager&&ChatManager.currentChatUser)?ChatManager.currentChatUser.name:'',ts:Date.now(),date:new Date().toLocaleString()};if(db){db.ref('users/'+_safeFbId(_myFb())+'/earningsHistory/'+key).set(row).catch(function(){});db.ref('earnings/'+_safeFbId(_myFb())+'/'+key).set(row).catch(function(){});}}catch(e){}}
+window._writeIncome=_writeIncome;
+function _getHiddenHistoryF(){try{return JSON.parse(localStorage.getItem('patanisha_hiddenHistory_'+_myFb())||'[]');}catch(e){return [];}}
+function _saveHiddenHistoryF(arr){try{localStorage.setItem('patanisha_hiddenHistory_'+_myFb(),JSON.stringify(arr));}catch(e){}try{var db=getDB();if(!db||!myProfile)return;var obj={};arr.forEach(function(k){obj[String(k).replace(/[.$#\[\]\/]/g,'_')]=true;});db.ref('users/'+_safeFbId(_myFb())+'/hiddenHistory').set(obj).catch(function(){});}catch(e){}}
+async function _loadHiddenHistoryF(){try{var db=getDB();if(!db||!myProfile)return _getHiddenHistoryF();var s=await db.ref('users/'+_safeFbId(_myFb())+'/hiddenHistory').once('value');var arr=[];s.forEach(function(c){arr.push(c.key);});var local=_getHiddenHistoryF();local.forEach(function(k){if(arr.indexOf(k)<0)arr.push(k);});return arr;}catch(e){return _getHiddenHistoryF();}}
+function _historyLabelF(r){var rs=String(r.reason||r.type||'').toLowerCase();var from=r.fromName?' • from '+r.fromName:'';if(rs.indexOf('withdraw')>=0)return 'Withdrawal';if(rs.indexOf('gift sent')>=0)return '🎁 '+(r.reason||'Gift Sent')+from;if(rs.indexOf('gift')>=0)return '🎁 '+(r.reason||'Gift')+from;if(rs.indexOf('call video')>=0||rs.indexOf('video call')>=0)return '📹 Video Call'+from;if(rs.indexOf('call voice')>=0||rs.indexOf('voice call')>=0)return '📞 Voice Call'+from;if(rs.indexOf('voice')>=0)return '🎤 Voice Note'+from;if(rs.indexOf('photo')>=0)return '🖼️ Photo'+from;if(rs.indexOf('video')>=0)return '🎬 Video'+from;if(rs.indexOf('chat')>=0)return '💬 Chat Reply'+from;return (r.reason||'Earning')+from;}
+function _creditDirect(amt,reason,dedupe){if(!amt)return 0;var c=_getClaimed();if(c[dedupe])return 0;_setClaimed(dedupe);myProfile.earnings=Number(myProfile.earnings||0)+amt;myProfile.coins=Number(myProfile.coins||0)+amt;saveMyProfileFemale();try{var db=getDB();if(db){db.ref('users/'+_safeFbId(_myFb())+'/earnings').transaction(function(v){return Number(v||0)+amt;});db.ref('users/'+_safeFbId(_myFb())+'/coins').transaction(function(v){return Number(v||0)+amt;});}}catch(e){}_writeIncome(amt,reason,dedupe);var hc=document.getElementById('chatHeaderCoins');if(hc)hc.textContent='💰 '+(myProfile.earnings||0);return amt;}
+function _earnAmtFor(m){if(!m) return 10;if(m.giftCoins) return Number(m.giftCoins||0);if(m.type==='video') return 20;if(m.type==='photo') return 10;if(m.type==='voice') return 10;return 10;}
+function _showGotCoinsNotice(amt){amt=Number(amt||10);var txt='Replied, got '+amt+' coins 😁';try{if(typeof showToast!=='undefined')showToast(txt);}catch(e){}try{var box=document.getElementById('chatMessages');if(!box)return;var old=document.getElementById('gotCoinsNote');if(old)old.remove();var d=document.createElement('div');d.id='gotCoinsNote';d.style.cssText='display:flex;justify-content:flex-end;margin:8px 0';d.innerHTML='<span style="display:inline-block;background:#161B22;color:#E6C200;padding:10px 14px;border-radius:15px;max-width:75%;text-align:left;font-weight:700">'+txt+'<div style="font-size:10px;color:#aaa;margin-top:3px;font-weight:400">'+new Date().toLocaleTimeString()+'</div></span>';box.appendChild(d);box.scrollTop=box.scrollHeight;setTimeout(function(){if(d.parentNode)d.remove();},6000);}catch(e){}}
+window._showGotCoinsNotice=_showGotCoinsNotice;
+var _viewCredited={};try{_viewCredited=JSON.parse(localStorage.getItem('patanisha_viewCredited_'+_myFb())||'{}');}catch(e){_viewCredited={};}
+function _saveViewCredited(){try{localStorage.setItem('patanisha_viewCredited_'+_myFb(),JSON.stringify(_viewCredited));}catch(e){}}
+function _checkViewCredit(m){if(!m||!m._key)return;if(!m.lockedForMale)return;if(!m.viewedBy)return;var viewers=Object.keys(m.viewedBy||{});if(!viewers.length)return;var mine=String(m.fromId)===String(_myId())||String(m.fromId)===String(_myFb());if(!mine)return;var k='view_'+m._key;if(_viewCredited[k])return;var cost=Number(m.viewCost||(m.type==='video'?20:10)||0);if(!cost)return;_viewCredited[k]=1;_saveViewCredited();try{var got=_creditDirect(cost,(m.type==='video'?'Video view':'Photo view'),k);if(got>0){if(typeof showToast!=='undefined')showToast('💰 He viewed your '+(m.type==='video'?'video':'photo')+' - got '+cost+' coins 😁');var hc=document.getElementById('chatHeaderCoins');if(hc)hc.textContent='💰 '+(myProfile.earnings||0);}}catch(e){}}
+var _autoDeleteRunning=false; var _lastAutoDelete=0;
+async function _autoDeleteOldChats(silent){ return 0; }
+window._autoDeleteOldChats=_autoDeleteOldChats;
+try{ localStorage.removeItem('patanisha_hiddenChats_'+_myFb()); Object.keys(localStorage).forEach(function(k){ if(k.indexOf('patanisha_hiddenMsgs_')===0) localStorage.removeItem(k); }); }catch(e){}
+function showTopPopup(t,bg){var o=document.getElementById('globalTopPopup');if(o)o.remove();var d=document.createElement('div');d.id='globalTopPopup';d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999999;background:'+(bg||'#E91E63')+';color:#fff;padding:14px 16px;text-align:center;font-weight:800;font-size:14px;cursor:pointer';d.textContent=t;d.onclick=function(){d.remove();if(window._lastNotifyUser&&window.ChatManager){try{ChatManager.openChat(window._lastNotifyUser);}catch(e){}}};document.body.appendChild(d);setTimeout(function(){if(d.parentNode)d.remove();},8000);}
+window.showTopPopup=showTopPopup;
+function _notifyEverywhere(type,fromName,preview,fromUser){if(fromUser)window._lastNotifyUser=fromUser;var icon='💬';if(type==='voice_call')icon='📞';if(type==='video_call')icon='📹';if(type==='voice_note')icon='🎤';if(type==='photo')icon='📷';if(type==='video')icon='🎬';if(type==='gift')icon='🎁';showTopPopup(icon+' '+fromName+': '+preview,'#E91E63');try{if('Notification' in window&&Notification.permission==='granted'){new Notification(icon+' '+fromName,{body:preview,icon:'logo-192.png'});}}catch(e){}}
+window._notifyEverywhere=_notifyEverywhere;
+function _allChatIds(toUser){var a=[_myFb(),_myId()].filter(Boolean),b=[_otherFb(toUser),_otherId(toUser)].filter(Boolean),s={},o=[];a.forEach(function(m){b.forEach(function(x){if(m===x)return;var c=getChatId(m,x);if(!s[c]){s[c]=1;o.push(c);}});});if(!o.length)o.push(getChatId(_myFb(),_otherFb(toUser)));return o;}
+function _canonicalChatId(toUser){return getChatId(_myFb(),_otherFb(toUser));}
+async function writeAll(toUser,msg){var db=getDB();if(!db)throw new Error('Firebase not loaded');var cid=_canonicalChatId(toUser);var r=db.ref('chats/'+cid+'/messages').push();await r.set(msg);try{var now=Date.now();var toFb=_otherFb(toUser);db.ref('chats/'+cid+'/meta').update({aId:_myFb(),bId:toFb,aName:myProfile.name,bName:toUser.name,lastMsg:msg.text||'Message',lastTs:now}).catch(function(){});db.ref('chats/'+cid+'/meta/unread_'+toFb).transaction(function(c){return (Number(c)||0)+1;}).catch(function(){});db.ref('chats/'+cid+'/meta/unread_'+_myFb()).set(0).catch(function(){});db.ref('userInbox/'+_safeFbId(toFb)+'/'+_safeFbId(_myFb())).set({id:_myFb(),fromId:_myFb(),fromDisplayId:_myDisp(),name:myProfile.name,avatar:myProfile.avatar||'',lastMsg:msg.text||'Message',lastTs:now,lastFromMe:false}).catch(function(){});db.ref('userInbox/'+_safeFbId(_myFb())+'/'+_safeFbId(toFb)).set({id:toFb,_fbKey:toFb,fromId:_myFb(),name:toUser.name,avatar:toUser.avatar||'',lastMsg:msg.text||'Message',lastTs:now,lastFromMe:true}).catch(function(){});}catch(e){}return r.key;}
+function _listenGlobalNotifs(){var db=getDB();if(!db||!myProfile||!_myFb())return;if(window._globalNotifsOn)return;window._globalNotifsOn=true;try{db.ref('refundNotifications/'+_safeFbId(_myFb())).on('child_added',function(snap){var v=snap.val()||{};if(v._seen)return;db.ref('refundNotifications/'+_safeFbId(_myFb())+'/'+snap.key+'/_seen').set(1).catch(function(){});if(v.type==='refund')showTopPopup('⏰ '+(v.toName||'She')+' did not reply, your '+v.amount+' coins is back 💰','#FF9800');});db.ref('missedCalls/'+_safeFbId(_myFb())).on('child_added',function(snap){var v=snap.val()||{};if(document.getElementById('callScreen')||document.getElementById('chatPopup'))return;if(v._topShown)return;db.ref('missedCalls/'+_safeFbId(_myFb())+'/'+snap.key+'/_topShown').set(1).catch(function(){});_notifyEverywhere(v.type==='video'?'video_call':'voice_call',v.fromName||'Someone','Missed '+(v.type==='video'?'Video':'Voice')+' Call');});}catch(e){}}
+window._listenGlobalNotifs=_listenGlobalNotifs;
+async function refreshMyEarningsFromFirebase(){try{var db=getDB();if(!db||!myProfile)return;var s=await db.ref('users/'+_safeFbId(_myFb())).once('value');var v=s.val()||{};var fbEarn=Number(v.earnings||0),fbCoins=Number(v.coins||0);myProfile.earnings=fbEarn;myProfile.coins=fbCoins;myProfile.earningsBalance=fbEarn;saveMyProfileFemale();var hc=document.getElementById('chatHeaderCoins');if(hc)hc.textContent='💰 '+fbEarn;if(typeof loadEarnings==='function')loadEarnings();if(typeof syncTopEarnings==='function')syncTopEarnings();}catch(e){}}
+var _earningsListenerOn=false;
+function _startEarningsLiveListener(){try{if(_earningsListenerOn)return;_earningsListenerOn=true;var db=getDB();if(!db||!myProfile)return;var ids=[_myFb(),_myId()].filter(function(x,i,a){return x&&a.indexOf(x)===i;});ids.forEach(function(id){db.ref('users/'+_safeFbId(id)+'/earnings').on('value',function(s){var v=Number(s.val()||0);if(myProfile){myProfile.earnings=v;myProfile.earningsBalance=v;saveMyProfileFemale();}var hc=document.getElementById('chatHeaderCoins');if(hc)hc.textContent='💰 '+v;if(typeof syncTopEarnings==='function')syncTopEarnings();if(typeof loadEarnings==='function')loadEarnings();});db.ref('users/'+_safeFbId(id)+'/coins').on('value',function(s){var v=Number(s.val()||0);if(myProfile){myProfile.coins=v;saveMyProfileFemale();}});});}catch(e){}}
+function _myAllIds(){var s={};try{[_myFb(),_myId(),_myDisp(),(myProfile&&myProfile.id),(myProfile&&myProfile.displayId),(myProfile&&myProfile._fbKey),(myProfile&&myProfile.fbKey),(myProfile&&myProfile.userId),(myProfile&&myProfile.email)].forEach(function(x){if(x)s[String(x)]=1;});var ls=localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'{}';var p=JSON.parse(ls);[p.id,p.displayId,p._fbKey,p.fbKey,p.userId].forEach(function(x){if(x)s[String(x)]=1;});}catch(e){}return Object.keys(s);}
+function _senderAllIds(to){var s={};try{[_otherFb(to),_otherId(to),to.id,to.displayId,to._fbKey,to.fbKey,to.userId].forEach(function(x){if(x)s[String(x)]=1;});}catch(e){}return Object.keys(s);}
+function _pendingIsMineBroad(v,senderIds,myIds){if(!v||v.status!=='pending')return false;if(v.expiresAt&&Date.now()>Number(v.expiresAt))return false;var toFields=[v.toId,v.toDisplayId,v.toFbKey,v.to,v.toUserId,v.toEmail];var fromFields=[v.fromId,v.fromDisplayId,v.fromFbKey,v.from,v.fromUserId];var toOk=toFields.some(function(x){return x&&myIds.indexOf(String(x))>=0;});if(!toOk&&!v.toId&&!v.toDisplayId)toOk=true;var fromOk=fromFields.some(function(x){return x&&senderIds.indexOf(String(x))>=0;});if(!fromOk)return false;if(fromFields.some(function(x){return x&&myIds.indexOf(String(x))>=0}))return false;return toOk;}
+async function releaseMyPending(fromUser){try{var db=getDB();if(!db||!myProfile||!fromUser)return 0;var myIds=_myAllIds(),senderIds=_senderAllIds(fromUser);var total=0,seen={};var nodes=myIds.slice();nodes.push(_safeFbId(_myFb()));for(var n=0;n<nodes.length;n++){try{var snap=await db.ref('pendingEarnings/'+_safeFbId(nodes[n])).once('value');var jobs=[];snap.forEach(function(c){var v=c.val()||{};if(seen[c.key+'_'+nodes[n]])return;if(!_pendingIsMineBroad(v,senderIds,myIds))return;seen[c.key+'_'+nodes[n]]=1;jobs.push({key:c.key,node:nodes[n],v:v});});for(var j=0;j<jobs.length;j++){var jj=jobs[j],amt=Number(jj.v.amount||0);if(amt<=0)continue;var done=false;await db.ref('pendingEarnings/'+_safeFbId(jj.node)+'/'+jj.key).transaction(function(cur){if(!cur||cur.status!=='pending')return cur;if(cur.expiresAt&&Date.now()>Number(cur.expiresAt))return cur;done=true;cur.status='released';cur.releasedAt=Date.now();return cur;});if(!done)continue;myProfile.earnings=Number(myProfile.earnings||0)+amt;myProfile.coins=Number(myProfile.coins||0)+amt;saveMyProfileFemale();try{await db.ref('users/'+_safeFbId(_myFb())+'/earnings').transaction(function(c){return (Number(c||0)+amt);});}catch(e){}try{await db.ref('users/'+_safeFbId(_myFb())+'/coins').transaction(function(c){return (Number(c||0)+amt);});}catch(e){}_writeIncome(amt,jj.v.reason||'Chat',jj.key);total+=amt;}}catch(e){}}var hc=document.getElementById('chatHeaderCoins');if(hc)hc.textContent='💰 '+(myProfile.earnings||0);return total;}catch(e){return 0;}}
+async function claimMyPendings(id){try{if(!id)return 0;return await releaseMyPending({id:id,_fbKey:id,name:''});}catch(e){return 0;}}
+window.claimMyPendings=claimMyPendings;
+async function showPendingBanner(u){try{var db=getDB();if(!db||!u)return;var ids=[_myFb(),_myId()].filter(function(x,i,a){return x&&a.indexOf(x)===i;});var t=0,soon=0,seenSig={};for(var k=0;k<ids.length;k++){var s=await db.ref('pendingEarnings/'+_safeFbId(ids[k])).once('value');s.forEach(function(c){var v=c.val()||{};if(v.status==='pending'){var sig=String(v.fromId||'')+'|'+Number(v.amount||0)+'|'+Number(v.ts||0);if(seenSig[sig])return;seenSig[sig]=1;t+=Number(v.amount)||0;if(!soon||v.expiresAt<soon)soon=v.expiresAt;}});}var el=document.getElementById('pendingBanner');if(!el)return;if(t>0){var mins=Math.max(0,Math.ceil((soon-Date.now())/60000));el.style.display='block';el.innerHTML='⏳ <b>'+t+' coins HELD</b> from '+u.name+' - reply within '+mins+' min to earn! If you do not reply, they go back to him.';}else{el.style.display='none';}}catch(e){}}
+async function checkMyExpiredPending(){try{var db=getDB();if(!db||!myProfile)return;var ids=[_myFb(),_myId()].filter(function(x,i,a){return x&&a.indexOf(x)===i;});var seenSig={};for(var k=0;k<ids.length;k++){var snap=await db.ref('pendingEarnings/'+_safeFbId(ids[k])).once('value');var jobs=[];snap.forEach(function(c){var v=c.val()||{};if(v.status==='pending'&&v.expiresAt&&Date.now()>Number(v.expiresAt)&&!v._refunding){var sig=String(v.fromId||'')+'|'+Number(v.amount||0)+'|'+Number(v.ts||0);if(seenSig[sig])return;seenSig[sig]=1;jobs.push({key:c.key,v:v,node:ids[k]});}});for(var j=0;j<jobs.length;j++){var jj=jobs[j];db.ref('pendingEarnings/'+_safeFbId(jj.node)+'/'+jj.key+'/_refunding').set(1);db.ref('pendingEarnings/'+_safeFbId(jj.node)+'/'+jj.key+'/status').set('refunded').catch(function(){});db.ref('users/'+_safeFbId(jj.v.fromId)+'/coins').transaction(function(cur){return (Number(cur)||0)+Number(jj.v.amount||0);}).catch(function(){});db.ref('coinHistory/'+_safeFbId(jj.v.fromId)).push({amount:Number(jj.v.amount||0),reason:'Refund - she did not reply in 60 min',ts:Date.now()}).catch(function(){});db.ref('refundNotifications/'+_safeFbId(jj.v.fromId)).push({type:'refund',amount:Number(jj.v.amount||0),toName:myProfile.name||'She',toId:_myFb(),fromId:jj.v.fromId,reason:jj.v.reason||'Chat',ts:Date.now(),_seen:0}).catch(function(){});}}}catch(e){}}
+window.checkMyExpiredPending=checkMyExpiredPending;
+async function isBlocked(o){if(!myProfile||!o)return false;try{var db=getDB();if(!db)return false;var s=await db.ref('blocks/'+_safeFbId(_myFb())+'/'+_safeFbId(_otherFb(o))).once('value');if(s.val())return true;var s2=await db.ref('blocks/'+_safeFbId(_myId())+'/'+_safeFbId(_otherId(o))).once('value');return !!s2.val();}catch(e){return false;}}
+async function isBlockedByOther(o){if(!myProfile||!o)return false;try{var db=getDB();if(!db)return false;var s=await db.ref('blocks/'+_safeFbId(_otherFb(o))+'/'+_safeFbId(_myFb())).once('value');if(s.val())return true;var s2=await db.ref('blocks/'+_safeFbId(_otherId(o))+'/'+_safeFbId(_myId())).once('value');return !!s2.val();}catch(e){return false;}}
+async function updateBlockUI(){var btn=document.getElementById('chatBlockBtn');var u=(window.ChatManager&&ChatManager.currentChatUser);if(!btn||!u)return;var b=await _withTimeout(isBlocked(u),800);btn.textContent=b?'Unblock':'Block';btn.style.background=b?'#D32F2F':'#333';}
+async function toggleBlockUser(){var u=(window.ChatManager&&ChatManager.currentChatUser);if(!u)return;var db=getDB();if(!db)return;var b=await isBlocked(u);if(b){await db.ref('blocks/'+_safeFbId(_myFb())+'/'+_safeFbId(_otherFb(u))).remove();await db.ref('blocks/'+_safeFbId(_myId())+'/'+_safeFbId(_otherId(u))).remove();if(typeof showToast!=='undefined')showToast('✅ Unblocked '+u.name);}else{if(!confirm('Block '+u.name+'?'))return;await db.ref('blocks/'+_safeFbId(_myFb())+'/'+_safeFbId(_otherFb(u))).set({blockedId:_otherFb(u),blockedName:u.name,ts:Date.now()});if(typeof showToast!=='undefined')showToast('🚫 Blocked '+u.name);}updateBlockUI();}
+window.toggleBlockUser=toggleBlockUser;
+function _mediaHtml(m,mine){var isPhoto=(m.type==='photo'),isVideo=(m.type==='video'||m.type==='videoMsg');if(!isPhoto&&!isVideo)return null;if(isPhoto)return '<img src="'+(m.photo||m.url||m.media||'')+'" style="max-width:200px;border-radius:10px;pointer-events:none">';if(isVideo)return '<video controls controlsList="nodownload" src="'+(m.video||m.url||m.media||'')+'" style="max-width:220px;border-radius:10px"></video>';return null;}
+function unlockMediaBtn(el){if(!el)return;unlockMedia(el.getAttribute('data-key'),Number(el.getAttribute('data-cost')||0),el.getAttribute('data-type')||'photo');}
+async function unlockMedia(){return true;}window.unlockMedia=unlockMedia;window.unlockMediaBtn=unlockMediaBtn;
+function incomeClosePopup(){var p=document.getElementById('incomePopup');if(p)p.remove();}window.incomeClosePopup=incomeClosePopup;
+async function deleteIncomeEntry(k,node){if(!myProfile||!_myFb())return;var balBefore=Number(myProfile.earnings||0);var db=getDB();try{var hidden=_getHiddenHistoryF();hidden.push(String(k));hidden.push(String(k).replace(/[.$#\[\]\/]/g,'_'));_saveHiddenHistoryF(hidden);if(db){await db.ref('earnings/'+_safeFbId(_myFb())+'/'+k).remove().catch(function(){});await db.ref('users/'+_safeFbId(_myFb())+'/earningsHistory/'+k).remove().catch(function(){});await db.ref('users/'+_safeFbId(_myFb())+'/earnings').set(balBefore).catch(function(){});await db.ref('users/'+_safeFbId(_myFb())+'/coins').set(balBefore).catch(function(){});}}catch(e){}myProfile.earnings=balBefore;myProfile.coins=balBefore;saveMyProfileFemale();var r=document.getElementById('income-row-'+k);if(r)r.remove();if(typeof showToast!=='undefined')showToast('🗑️ History deleted - Balance kept '+balBefore);}
+window.deleteIncomeEntry=deleteIncomeEntry;function deleteIncomeBtn(el){if(el)deleteIncomeEntry(el.getAttribute('data-key'),el.getAttribute('data-node'));}window.deleteIncomeBtn=deleteIncomeBtn;
+async function clearIncomeHistory(){if(!myProfile||!_myFb())return;if(!confirm('Clear ALL History transactions? Balance will NOT change.'))return;var balBefore=Number(myProfile.earnings||0);var db=getDB();try{var hidden2=_getHiddenHistoryF();try{if(db){var sAll=await db.ref('users/'+_safeFbId(_myFb())+'/earningsHistory').once('value');sAll.forEach(function(c){hidden2.push(c.key);});var sAll2=await db.ref('earnings/'+_safeFbId(_myFb())).once('value');sAll2.forEach(function(c){hidden2.push(c.key);});}}catch(e){}_saveHiddenHistoryF(hidden2);if(db){await db.ref('earnings/'+_safeFbId(_myFb())).remove().catch(function(){});await db.ref('users/'+_safeFbId(_myFb())+'/earningsHistory').remove().catch(function(){});await db.ref('users/'+_safeFbId(_myFb())+'/earnings').set(balBefore).catch(function(){});await db.ref('users/'+_safeFbId(_myFb())+'/coins').set(balBefore).catch(function(){});}}catch(e){}myProfile.earnings=balBefore;myProfile.coins=balBefore;saveMyProfileFemale();var p=document.getElementById('incomePopup');if(p){var rows=p.querySelectorAll('[id^="income-row-"]');rows.forEach(function(r){r.remove();});var empty=document.createElement('div');empty.style.cssText='text-align:center;padding:30px;color:#888';empty.textContent='No history';p.appendChild(empty);}if(typeof syncTopEarnings==='function')syncTopEarnings();if(typeof loadEarnings==='function')loadEarnings();if(typeof showToast!=='undefined')showToast('🧹 Transactions cleared - Balance kept '+balBefore);}
+window.clearIncomeHistory=clearIncomeHistory;
+window.clearWalletHistory=clearIncomeHistory;window.clearTransactionsOnly=clearIncomeHistory;
+async function showIncomeHistory(){if(document.getElementById('incomePopup'))return;var db=getDB(),list=[],pendingTotal=0,seen={};var hiddenList=await _loadHiddenHistoryF();function isHidden(k,sig){return hiddenList.indexOf(String(k))>=0||hiddenList.indexOf(String(k).replace(/[.$#\[\]\/]/g,'_'))>=0||hiddenList.indexOf(sig)>=0;}function pushOne(v,key,node){if(!v)return;var amt=Number(v.amount||v.coins||0);if(!amt&&String(v.reason||'').toLowerCase().indexOf('withdraw')<0)return;var sig=String(v.amount||v.coins||0)+'|'+String(v.ts||v.createdAt||0)+'|'+String(v.reason||'');if(seen[sig])return;if(isHidden(key,sig))return;seen[sig]=1;v._key=key;v._node=node;if(v.amount==null&&v.coins!=null)v.amount=v.coins;list.push(v);}if(db&&myProfile&&_myFb()){try{var s1=await db.ref('earnings/'+_safeFbId(_myFb())).once('value');s1.forEach(function(c){pushOne(c.val()||{},c.key,'earnings');});}catch(e){}try{var s2=await db.ref('users/'+_safeFbId(_myFb())+'/earningsHistory').once('value');s2.forEach(function(c){pushOne(c.val()||{},c.key,'earningsHistory');});}catch(e){}try{var sW=await db.ref('withdrawals').once('value');sW.forEach(function(c){var v=c.val()||{};var uid=String(v.userId||v.uid||'');var fbk=String(v.userFbKey||'');if(uid===_myId()||uid===_myFb()||fbk===_myFb()||fbk===_myId()){pushOne({amount:-Number(v.amount||v.coins||0),reason:'Withdrawal',status:v.status||'pending',fromName:'',ts:Number(v.createdAt||v.ts||0),date:v.date||''},'w_'+c.key,'withdrawals');}});}catch(e){}try{var ids=[_myFb(),_myId()].filter(function(x,i,a){return x&&a.indexOf(x)===i;});var seenP={};for(var k=0;k<ids.length;k++){var ps=await db.ref('pendingEarnings/'+_safeFbId(ids[k])).once('value');ps.forEach(function(c){var v=c.val()||{};if(v.status==='pending'){var sg=String(v.fromId||'')+'|'+Number(v.amount||0)+'|'+Number(v.ts||0);if(seenP[sg])return;seenP[sg]=1;pendingTotal+=Number(v.amount)||0;}});}}catch(e){}}list.sort(function(a,b){return (b.ts||b.createdAt||0)-(a.ts||a.createdAt||0);});list=list.slice(0,10);var total=Number(myProfile?myProfile.earnings||0:0);var rows=list.length?list.map(function(x){var when=new Date(x.ts||x.createdAt||Date.now()).toLocaleString();var amt=Number(x.amount||0);var sign=amt<0?'':' +';var col=amt<0?'#D32F2F':'#25D366';var status=x.status?'<span style="font-size:11px;background:#E8F5E9;padding:2px 8px;border-radius:10px;margin-left:6px">'+String(x.status).toUpperCase()+'</span>':'';return '<div id="income-row-'+x._key+'" style="background:#fff;border-radius:12px;margin-bottom:8px;padding:12px;display:flex;gap:10px;align-items:center"><div style="font-size:26px">💬</div><div style="flex:1;min-width:0"><b style="display:block;font-size:14px">'+String(_historyLabelF(x)).replace(/</g,'&lt;')+status+'</b><span style="font-size:12px;color:#888">'+when+' • From '+String(x.fromName||'').replace(/</g,'&lt;')+'</span></div><b style="color:'+col+'">'+sign+amt+'</b><button data-key="'+x._key+'" data-node="'+x._node+'" onclick="deleteIncomeBtn(this)" style="background:#D32F2F;color:#fff;border:none;padding:6px 10px;border-radius:10px;cursor:pointer">🗑️</button></div>';}).join(''):'<div style="text-align:center;padding:30px;color:#888">No history</div>';var div=document.createElement('div');div.id='incomePopup';div.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:999999;display:flex;align-items:flex-end;justify-content:center';div.innerHTML='<div style="width:100%;max-width:650px;background:#f5f5f5;border-radius:25px 25px 0 0;padding:16px;max-height:85vh;overflow-y:auto"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:19px">💰 History - Newest 10</b><div style="display:flex;gap:8px"><button onclick="clearIncomeHistory()" style="border:none;background:#D32F2F;color:#fff;padding:8px 14px;border-radius:12px;font-weight:800;cursor:pointer">🧹 Clear</button><button onclick="incomeClosePopup()" style="border:none;background:none;font-size:28px;cursor:pointer">×</button></div></div><div style="background:#25D366;color:#fff;padding:12px;border-radius:12px;text-align:center;margin:8px 0"><b style="font-size:20px">Balance: +'+total+' coins</b></div><div style="background:#111;color:#fff;padding:10px;border-radius:12px;text-align:center;margin-bottom:12px">Wallet: '+(myProfile?myProfile.earnings||0:0)+' coins • Shows newest 10 only</div>'+(pendingTotal>0?'<div style="background:#FF9800;color:#fff;padding:10px;border-radius:12px;text-align:center;margin-bottom:12px">⏳ HELD: '+pendingTotal+' coins - reply to release</div>':'')+rows+'<button onclick="incomeClosePopup()" style="width:100%;padding:14px;border:none;border-radius:14px;background:#eee;font-weight:800;cursor:pointer;margin-top:4px">Close</button></div>';document.body.appendChild(div);}
+window.showIncomeHistory=showIncomeHistory;
+function getFemaleChatUsers(){var list=[];try{list=JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]');}catch(e){}try{var pu=(typeof users!=='undefined'?users:[]);pu.forEach(function(x){if(x&&!list.find(function(y){return String(_otherFb(y))===String(_otherFb(x));}))list.push(x);});}catch(e){}try{getTalkedTo().forEach(function(t){if(!list.find(function(x){return String(_otherFb(x))===String(_otherFb(t));}))list.push(t);});}catch(e){}return list.filter(function(u){if(!u||!u.id)return false;if(getTalkedTo().find(function(x){return String(_otherFb(x))===String(_otherFb(u));}))return true;if(u.gender&&u.gender.toLowerCase().trim()!=='male')return false;if(myProfile&&u.email&&myProfile.email&&u.email.toLowerCase()===myProfile.email.toLowerCase())return false;if(u.id&&String(_otherFb(u))===String(_myFb()))return false;return true;});}
+async function loadUnreadCounts(list){var db=getDB();if(!db||!myProfile||!list)return list;for(var i=0;i<list.length;i++){var u=list[i];try{var snap=await db.ref('chats/'+_canonicalChatId(u)+'/meta').once('value');var meta=snap.val()||{};var cc=meta['unread_'+_myFb()];if(cc==null)cc=meta['unread_'+_myId()];u.unread=cc!=null?Number(cc)||0:0;if(meta.lastMsg)u.lastMsg=meta.lastMsg;if(meta.lastTs)u.lastTs=meta.lastTs;}catch(e){u.unread=u.unread||0;}}return list;}
+async function buildFemaleInboxFromFirebase(){var db=getDB();if(!db||!myProfile)return [];try{var snap=await db.ref('userInbox/'+_safeFbId(_myFb())).once('value');var out=[];snap.forEach(function(c){var v=c.val()||{};if(!v.id||String(v.id)===String(_myFb()))return;out.push({id:_otherFb(v),_fbKey:_otherFb(v),displayId:_otherId(v),name:v.name||'User',avatar:v.avatar||'',lastMsg:v.lastMsg||'',lastTs:v.lastTs||0,lastFromMe:!!v.lastFromMe});});return out;}catch(e){return [];}}
+var _recordedCallEvents=new Set();
+function recordCallEvent(toUser,type,status,seconds){if(!myProfile||!toUser||!toUser.id)return;var callId=window._activeCallIdForEvent||_currentCallId||'unknown',key=callId+'_'+status+'_'+toUser.id;if(_recordedCallEvents.has(key))return;_recordedCallEvents.add(key);if(_recordedCallEvents.size>50){var f=_recordedCallEvents.values().next().value;_recordedCallEvents.delete(f);}var me=(typeof myProfile!=='undefined'&&myProfile&&myProfile.name)?myProfile.name:'She';var tl=(type==='video')?'Video':'Voice',text=me+' called '+(toUser.name||'User')+' • No answer';if(status==='rejected')text=me+' declined '+tl+' call from '+(toUser.name||'User');if(status==='cancelled')text=(toUser.name||'User')+' ended '+tl+' call before '+me+' answered';if(status==='ended')text='📞 Call ended';var entry={fromId:_myFb(),fromName:myProfile.name,fromAvatar:myProfile.avatar||'',toId:_otherFb(toUser),toName:toUser.name||'',type:type||'voice',status:status||'missed',seconds:seconds||0,text:text,ts:Date.now(),callId:callId};try{if(window.PatanishaDB){window.PatanishaDB.ref('missedCalls/'+_safeFbId(_otherFb(toUser))).push(entry);var chatId=_canonicalChatId(toUser);var mk=(callId+'_'+status).replace(/[.$#\[\]\/]/g,'_');window.PatanishaDB.ref('chats/'+chatId+'/messages/'+mk).set({fromId:'system',from:'System',toId:_otherFb(toUser),text:text,type:'call-event',callType:type,callStatus:status,seconds:seconds||0,ts:Date.now(),time:new Date().toLocaleTimeString(),callId:callId});window.PatanishaDB.ref('chats/'+chatId+'/meta').update({lastMsg:text,lastTs:Date.now()}).catch(function(){});}}catch(e){}}
+window.recordCallEvent=recordCallEvent;
+var _peerConn=null,_localStream=null,_currentCallId=null,_currentCallType='voice',_isMuted=false,_callTimer=null,_callSeconds=0,_callConnected=false,_callAnswered=false,_currentCallOther=null,_callListening=false,_callEventRecorded=false,_callStatusListener=null,_callStartEarnings=0;
+var _TURN_F={urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'};
+var _TURN_F2={urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'};
+function _showCallUI(user,status,isIncoming){document.querySelectorAll('#callScreen').forEach(function(el){el.remove();});var cs=document.createElement('div');cs.id='callScreen';cs.style.cssText='position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column;color:#fff;overflow:hidden';document.body.appendChild(cs);cs.innerHTML='<video id="remoteVideo" autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;display:none;pointer-events:none"></video><div style="position:absolute;top:0;left:0;right:0;padding:18px;text-align:center;z-index:3"><img src="'+getAvatarUrl(user)+'" style="width:80px;height:80px;border-radius:50%;border:3px solid #25D366;object-fit:cover;margin:0 auto"><div style="font-size:22px;font-weight:700;margin-top:8px">'+getDisplayName(user)+'</div><div id="callStatusText" style="font-size:15px;margin-top:4px">'+status+'</div><div id="callCoinText" style="color:#F59E0B;font-size:14px;font-weight:700;margin-top:4px">Earnings: '+(myProfile?myProfile.earnings||0:0)+' coins</div><div id="callTimerText" style="font-size:14px;font-weight:700;margin-top:2px">0 sec • +0 coins</div></div><video id="localVideo" autoplay muted playsinline style="position:absolute;bottom:110px;right:14px;width:120px;height:170px;object-fit:cover;border-radius:14px;border:2px solid #fff;display:none;z-index:4;background:#222;pointer-events:none"></video><div style="position:absolute;bottom:0;left:0;right:0;padding:18px;display:flex;gap:16px;justify-content:center;z-index:5">'+(isIncoming?'<button id="acceptCallBtn" onclick="ChatManager.acceptCall()" style="width:70px;height:70px;background:green;border:none;border-radius:50%;font-size:30px;cursor:pointer;transition:opacity .3s">📞</button>':'')+'<button onclick="ChatManager.toggleMute()" id="muteBtn" style="width:60px;height:60px;background:#333;color:#fff;border:none;border-radius:50%;font-size:20px;cursor:pointer">🎤</button><button onclick="'+(isIncoming?'ChatManager.rejectCall()':'ChatManager.endCall()')+'" style="width:70px;height:70px;background:red;border:none;border-radius:50%;font-size:30px;cursor:pointer">📵</button></div>';cs.style.display='flex';}
+function _cleanupCall(){if(_callTimer){clearInterval(_callTimer);_callTimer=null;}if(_peerConn){try{_peerConn.close();}catch(e){}_peerConn=null;}if(_localStream){try{_localStream.getTracks().forEach(function(t){t.stop();});}catch(e){}_localStream=null;}if(_callStatusListener&&_currentCallId){try{getDB().ref('calls/'+_currentCallId+'/status').off('value',_callStatusListener);}catch(e){}}_callStatusListener=null;document.querySelectorAll('#callScreen').forEach(function(el){el.remove();});window._activeCallIdForEvent=_currentCallId;_currentCallId=null;_callConnected=false;_callAnswered=false;_currentCallOther=null;}
+function _startCallBilling(){_callSeconds=0;_callStartEarnings=Number(myProfile?myProfile.earnings||0:0);if(_callTimer)clearInterval(_callTimer);_callTimer=setInterval(function(){_callSeconds++;var rate=_currentCallType==='video'?100:50;var live=Math.floor(_callSeconds*rate/60);var ct=document.getElementById('callCoinText');if(ct)ct.textContent='Earnings: '+(_callStartEarnings+live)+' coins';var tt=document.getElementById('callTimerText');if(tt)tt.textContent=formatCallTime(_callSeconds)+' • +'+live+' coins';},1000);}
+function _attachCallStatusListener(){var db=getDB();if(!db||!_currentCallId)return;if(_callStatusListener){try{db.ref('calls/'+_currentCallId+'/status').off('value',_callStatusListener);}catch(e){}}_callStatusListener=function(snap){if(snap.val()==='ended'){var wasRinging=(_callConnected===false&&_callAnswered===false);var wasConn=(_callConnected||_callAnswered);var oth=_currentCallOther;var wasSelf=_selfEndedCall;var wasRej=_selfRejected;_cleanupCall();if(wasConn){setTimeout(function(){try{refreshMyEarningsFromFirebase();}catch(e){}},2000);setTimeout(function(){try{refreshMyEarningsFromFirebase();}catch(e){}},5000);setTimeout(function(){try{refreshMyEarningsFromFirebase();}catch(e){}},8000);}if(wasRinging&&oth&&!wasSelf&&!wasRej){try{recordCallEvent({id:_otherFb(oth),_fbKey:_otherFb(oth),name:oth.name,avatar:oth.avatar},_currentCallType||'voice','cancelled',0);}catch(e){}}_selfEndedCall=false;_selfRejected=false;}if(snap.val()==='missed'&&!_callAnswered){_cleanupCall();}};db.ref('calls/'+_currentCallId+'/status').on('value',_callStatusListener);}
+async function _startRealCall(user,type){if(!user||!_otherFb(user)){if(typeof showToast!=='undefined')showToast('Select a person first');return false;}_currentCallType=type;_isMuted=false;_callConnected=false;_callAnswered=false;_callEventRecorded=false;_selfRejected=false;_selfEndedCall=false;_callWasIncoming=false;var db=getDB();if(!db){if(typeof showToast!=='undefined')showToast('Firebase not loaded');return false;}_currentCallId=_canonicalChatId(user)+'_'+Date.now();window._activeCallIdForEvent=_currentCallId;_currentCallOther={id:_otherFb(user),_fbKey:_otherFb(user),displayId:_otherId(user),name:user.name||'',avatar:user.avatar||''};_showCallUI(user,type==='video'?'📹 Video Calling...':'📞 Voice Calling...',false);try{_localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:type==='video'?{facingMode:'user'}:false});if(type==='video'){var lv=document.getElementById('localVideo');if(lv){lv.srcObject=_localStream;lv.style.display='block';}var rv=document.getElementById('remoteVideo');if(rv)rv.style.display='block';}}catch(e){if(typeof showToast!=='undefined')showToast('Allow Microphone / Camera to call');_cleanupCall();return false;}_peerConn=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},_TURN_F,_TURN_F2]});_localStream.getTracks().forEach(function(t){_peerConn.addTrack(t,_localStream);});_peerConn.ontrack=function(e){_callConnected=true;_callAnswered=true;var rv=document.getElementById('remoteVideo');if(rv){rv.srcObject=e.streams[0];rv.style.display='block';}var st=document.getElementById('callStatusText');if(st)st.textContent='✅ Connected';_startCallBilling();};_peerConn.onicecandidate=function(e){if(e.candidate)db.ref('calls/'+_currentCallId+'/callerCandidates').push(e.candidate.toJSON());};var offer=await _peerConn.createOffer();await _peerConn.setLocalDescription(offer);var _toRawF=_otherFb(user),_toDispF=_otherId(user);await db.ref('calls/'+_currentCallId).set({from:_myFb(),fromDisplayId:_myDisp(),fromRawId:_myFb(),to:_toRawF,toDisplayId:_toDispF,toRawId:_toRawF,toIds:[_toRawF,_toDispF,_otherFb(user)],fromIds:[_myFb(),_myDisp(),_myFb()],fromName:myProfile.name,fromAvatar:myProfile.avatar||'',type:type,offer:{type:offer.type,sdp:offer.sdp},status:'ringing',createdAt:Date.now()});try{db.ref('userCalls/'+_safeFbId(_toRawF)).child(_currentCallId).set({callId:_currentCallId,from:_myFb(),type:type,ts:Date.now()}).catch(function(){});if(_toDispF!==_toRawF){db.ref('userCalls/'+_safeFbId(_toDispF)).child(_currentCallId).set({callId:_currentCallId,from:_myFb(),type:type,ts:Date.now()}).catch(function(){});}}catch(e){}_attachCallStatusListener();var thisCall=_currentCallId;setTimeout(async function(){if(thisCall!==window._activeCallIdForEvent)return;try{var s=await db.ref('calls/'+thisCall+'/status').once('value');if(s.val()==='ringing'&&!_callAnswered){await db.ref('calls/'+thisCall+'/status').set('missed');if(typeof recordCallEvent==='function')recordCallEvent(user,type,'missed',0);if(typeof showToast!=='undefined')showToast('No answer - Missed call left 📞');_cleanupCall();}}catch(e){}},35000);db.ref('calls/'+_currentCallId+'/answer').on('value',async function(snap){var ans=snap.val();if(!ans||!_peerConn||_peerConn.signalingState!=='have-local-offer')return;try{_callConnected=true;_callAnswered=true;await _peerConn.setRemoteDescription(new RTCSessionDescription(ans));var st=document.getElementById('callStatusText');if(st)st.textContent='✅ Connected';_startCallBilling();}catch(e){}});db.ref('calls/'+_currentCallId+'/calleeCandidates').on('child_added',function(snap){if(_peerConn)_peerConn.addIceCandidate(new RTCIceCandidate(snap.val())).catch(function(){});});return true;}
+function _handleIncomingCall(snap){var call=snap.val();if(!call||call.status!=='ringing')return;var old=document.getElementById('callScreen');if(old){if(_currentCallId){return;}else{old.remove();}}var myIds=[_myFb(),_myId(),myProfile.displayId].filter(Boolean);var fromIds=[call.from,call.fromDisplayId,call.fromRawId].concat(call.fromIds||[]).filter(Boolean);if(fromIds.some(function(x){return myIds.indexOf(x)>=0;}))return;var toIds=[call.to,call.toDisplayId,call.toRawId].concat(call.toIds||[]).filter(Boolean);if(!toIds.some(function(x){return myIds.indexOf(x)>=0;}))return;var cName=call.fromName||'Boy';_notifyEverywhere(call.type==='video'?'video_call':'voice_call',cName,'Incoming '+(call.type==='video'?'Video':'Voice')+' Call - Tap to answer',{id:call.fromDisplayId||call.from,_fbKey:call.from||call.fromRawId,name:cName,avatar:call.fromAvatar||''});_currentCallId=snap.key;window._activeCallIdForEvent=snap.key;_currentCallType=call.type;_callConnected=false;_callAnswered=false;_callEventRecorded=false;_selfRejected=false;_selfEndedCall=false;_callWasIncoming=true;_currentCallOther={id:call.fromDisplayId||call.from,_fbKey:call.from||call.fromRawId,displayId:call.fromDisplayId||call.from,name:call.fromName||'Someone',avatar:call.fromAvatar||''};_showCallUI({name:call.fromName||'Someone',avatar:call.fromAvatar||''},call.type==='video'?'📹 Incoming Video Call...':'📞 Incoming Voice Call...',true);_attachCallStatusListener();}
+function _listenForIncomingCalls(){if(_callListening)return;var db=getDB();if(!db||!myProfile||!_myFb()){setTimeout(_listenForIncomingCalls,2000);return;} _callListening=true;try{db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){s.forEach(function(c){_handleIncomingCall(c);});}).catch(function(){});db.ref('calls').on('child_added',function(snap){_handleIncomingCall(snap);});try{db.ref('userCalls/'+_safeFbId(_myFb())).on('child_added',function(s){var v=s.val()||{};if(!v.callId)return;db.ref('calls/'+v.callId).once('value').then(function(cs){if(cs.val())_handleIncomingCall(cs);});});}catch(e){}}catch(e){}}
+window._listenForIncomingCalls=_listenForIncomingCalls;
+var ChatManager={getChatUsers:function(){return getFemaleChatUsers();},_inboxList:[],currentChatUser:null,currentChatId:null,_listeners:[],_msgs:[],_lastRenderKey:''};
+ChatManager._renderInboxList=function(list){var content=document.getElementById('inboxContent');if(!content)return;list=(list||[]);this._inboxList=list;if(!list.length){content.innerHTML='<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Boys will message you here</span></div>';return;}list.sort(function(a,b){var ua=Number(a.unread||0),ub=Number(b.unread||0);if(ub!==ua)return ub-ua;return (b.lastTs||0)-(a.lastTs||0);});content.innerHTML=list.map(function(u,idx){var unread=Number(u.unread||0),timeStr='';if(u.lastTs)timeStr=new Date(u.lastTs).toLocaleDateString([],{month:'numeric',day:'numeric'})+' '+new Date(u.lastTs).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});var badge=unread>0?'<span style="min-width:24px;height:24px;padding:0 6px;background:#F44336;color:#fff;border-radius:12px;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center">'+(unread>99?'99+':unread)+'</span>':'';return '<div onclick="ChatManager.openInboxChat('+idx+')" style="display:flex;align-items:center;gap:12px;background:#161B22;padding:12px;border-radius:12px;margin-bottom:10px;cursor:pointer"><img src="'+getAvatarUrl(u)+'" style="width:55px;height:55px;border-radius:50%;object-fit:cover;border:2px solid '+(unread>0?'#F44336':'#E91E63')+'"><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff">'+getDisplayName(u)+' ♂</b><span style="font-size:11px;color:#8B949E;white-space:nowrap">'+timeStr+'</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:2px"><span style="font-size:12px;color:'+(unread>0?'#fff':'#8B949E')+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(u.lastMsg?String(u.lastMsg).replace(/</g,'&lt;'):'📍 '+(u.city||'Ruiru'))+'</span>'+badge+'</div></div></div>';}).join('');};
+ChatManager._mergeInboxList=function(from){try{var list=ChatManager._inboxList||[];from.forEach(function(f){var u=(ChatManager.getChatUsers()||[]).find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(u){f.avatar=u.avatar||f.avatar;f.name=u.name||f.name;f.city=u.city||f.city;}var ex=list.find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(!ex)list.push(f);else{if(f.lastMsg)ex.lastMsg=f.lastMsg;ex.lastTs=Math.max(ex.lastTs||0,f.lastTs||0);if(f.lastFromMe!==undefined)ex.lastFromMe=f.lastFromMe;}});loadUnreadCounts(list).then(function(up){if(up)ChatManager._renderInboxList(up);});}catch(e){}};
+ChatManager.openInbox=function(){var old=document.getElementById('chatInboxPopup');if(old)old.remove();var html='<div id="chatInboxPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;overflow-y:auto;color:#fff"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#E91E63;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats - Boys</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:15px"></div></div>';document.body.insertAdjacentHTML('beforeend',html);_autoDeleteOldChats(true).then(function(){var talked=getTalkedTo(),all=ChatManager.getChatUsers();var instant=talked.map(function(t){var u=all.find(function(x){return String(_otherFb(x))===String(_otherFb(t));})||{};return {id:_otherFb(t),_fbKey:t._fbKey||_otherFb(t),displayId:_otherId(t),name:t.name||u.name||'User',avatar:u.avatar||t.avatar||'https://via.placeholder.com/80',city:u.city||'',lastMsg:'',lastTs:t.lastTs||0};});ChatManager._renderInboxList(instant);_withTimeout(loadUnreadCounts(instant),3000).then(function(u2){if(u2)ChatManager._renderInboxList(u2);});buildFemaleInboxFromFirebase().then(function(fbList){if(fbList&&fbList.length)ChatManager._mergeInboxList(fbList);});});try{checkMyExpiredPending();}catch(e){}try{var dbLive=getDB();if(dbLive&&!window._inboxLiveF){window._inboxLiveF=true;var _hm=function(s){var v=s.val()||{};if(!v.id)return;ChatManager._mergeInboxList([{id:_otherFb(v),_fbKey:_otherFb(v),displayId:_otherId(v),name:v.name||'User',avatar:v.avatar||'',lastMsg:v.lastMsg||'',lastTs:v.lastTs||0,lastFromMe:!!v.lastFromMe}]);};dbLive.ref('userInbox/'+_safeFbId(_myFb())).on('child_added',_hm);dbLive.ref('userInbox/'+_safeFbId(_myFb())).on('child_changed',_hm);}}catch(e){}};
+ChatManager.openInboxChat=function(idx){var u=this._inboxList&&this._inboxList[idx];if(u)this.openChat(u);};
+ChatManager.openChatById=function(id){if(typeof id==='number')return this.openChatByIndex(id);var u=this.getChatUsers().find(function(x){return String(_otherFb(x))===String(id);});if(u){this.openChat(u);return;}var talked=getTalkedTo().find(function(x){return String(_otherFb(x))===String(id);});if(talked){this.openChat({id:_otherFb(talked),_fbKey:talked._fbKey||_otherFb(talked),displayId:_otherId(talked),name:talked.name,avatar:talked.avatar||''});return;}if(typeof showToast!=='undefined')showToast('❌ User not found - reload');};
+ChatManager.openChatByIndex=function(idx){var u=this.getChatUsers()[idx];if(u){this.openChat(u);return;}if(typeof showToast!=='undefined')showToast('❌ User not found - reload');};
+ChatManager.closeInbox=function(){var el=document.getElementById('chatInboxPopup');if(el)el.remove();};
+ChatManager.openChat=async function(user){if(!user||!user.id){if(typeof showToast!=='undefined')showToast('❌ Could not open chat');return;}if(typeof myProfile==='undefined'||!myProfile||!_myFb()){if(typeof showToast!=='undefined')showToast('❌ Please login / reload');return;}_listenForIncomingCalls();_startEarningsLiveListener();try{refreshMyEarningsFromFirebase();}catch(e){}saveTalkedTo(user);if(typeof recordProfileVisit==='function'){try{recordProfileVisit(user);}catch(e){}}this.currentChatUser=Object.assign({},user,{id:_otherFb(user),displayId:_otherId(user),_fbKey:_otherFb(user)});this.closeInbox();var old=document.getElementById('chatPopup');if(old)old.remove();if(this._listeners.length){try{var dbL=getDB();if(dbL)this._listeners.forEach(function(L){dbL.ref('chats/'+L.cid+'/messages').off('child_added',L.fn);dbL.ref('chats/'+L.cid+'/messages').off('child_changed',L.fn);dbL.ref('chats/'+L.cid+'/messages').off('value',L.fn);});}catch(e){}this._listeners=[];}this.currentChatId=_canonicalChatId(user);this._lastRenderKey='';var blocked=await _withTimeout(isBlocked(user),800);var blockedBy=await _withTimeout(isBlockedByOther(user),800);this._buildChatPopup(this.currentChatUser,blocked,blockedBy);};
+ChatManager._buildChatPopup=function(user,blocked,blockedBy){var emojiBtns=['😊','😂','❤️','😍','👋','🔥','😘','🥰','😉','👍','🙏','💋','😢','😎','🎉','💖','🌹','😇','🤗','😜'].map(function(e){return '<button onclick="ChatManager.insertEmoji(this.textContent)" style="background:none;border:none;font-size:26px;cursor:pointer;padding:4px">'+e+'</button>';}).join('');var html='<div id="chatPopup" style="position:fixed;inset:0;background:#0D1117;z-index:99999;display:flex;flex-direction:column;color:#fff;height:100dvh"><div style="display:flex;align-items:center;gap:6px;padding:8px;background:#E91E63;flex-shrink:0;width:100%;box-sizing:border-box;overflow:hidden"><button onclick="ChatManager.closeChat()" style="background:#fff;color:#000;border:none;padding:8px 10px;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap">← Back</button><img src="'+getAvatarUrl(user)+'" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #fff;background:#fff"><div style="flex:1;min-width:0;line-height:1.25"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:15px">'+getDisplayName(user)+'</b><div style="font-size:11px;color:#FCE4EC">● Online • FREE for you • Reply to earn</div><div id="chatHeaderCoins" style="font-size:12px;color:#FFD700;font-weight:800">💰 '+(myProfile?myProfile.earnings||0:0)+'</div></div><button id="chatFollowBtn" onclick="toggleFollowInChat(this)" style="background:#E91E63;color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer">+ Follow</button><button id="chatBlockBtn" onclick="toggleBlockUser()" style="background:'+(blocked?'#D32F2F':'#333')+';color:#fff;border:1px solid #fff;padding:7px 8px;border-radius:18px;font-weight:800;font-size:11px;cursor:pointer">'+(blocked?'Unblock':'Block')+'</button></div>'+((blocked||blockedBy)?'<div style="background:#D32F2F;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700">'+(blocked?'🚫 You blocked this user.':'🚫 This user blocked you.')+'</div>':'')+'<div id="pendingBanner" style="display:none;background:#FF9800;color:#fff;text-align:center;padding:10px;font-size:13px;font-weight:700"></div><div id="chatMessages" style="flex:1;min-height:0;overflow-y:auto;padding:15px 15px 10px;background:#0D1117"></div><div style="background:#161B22;border-top:1px solid #30363D;padding:8px 10px calc(8px + env(safe-area-inset-bottom));flex-shrink:0"><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button onclick="ChatManager.startVoiceMessage()" style="width:42px;height:42px;border:none;border-radius:50%;background:#21262D;font-size:20px;cursor:pointer">🎤</button><input id="chatInput" placeholder="'+(blocked||blockedBy?'Blocked':'Type message... FREE - reply to earn')+'" '+(blocked||blockedBy?'disabled':'')+' style="flex:1;min-width:0;padding:13px 16px;border-radius:25px;border:none;background:#21262D;color:#fff;font-size:15px;outline:none"><button onclick="ChatManager.toggleEmojiPanel()" style="width:42px;height:42px;border:none;border-radius:50%;background:none;font-size:26px;cursor:pointer">😊</button><button onclick="ChatManager.sendChatMessage()" style="width:42px;height:42px;border:none;border-radius:50%;background:#E91E63;color:#fff;font-size:18px;cursor:pointer">✈️</button></div><div id="emojiPanel" style="display:none;flex-wrap:wrap;gap:8px;padding:8px 4px;border-top:1px solid #30363D"><div style="width:100%;display:flex;justify-content:space-between"><b style="font-size:13px;color:#8B949E">Emojis</b><button onclick="ChatManager.closeEmojiPanel()" style="background:#21262D;border:none;padding:6px 14px;border-radius:20px;font-weight:700;cursor:pointer;color:#fff">← Back</button></div>'+emojiBtns+'</div><div style="display:flex;justify-content:space-around;padding:6px 2px 2px"><button onclick="sendFriendRequestInChat()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px">🤝</button><button onclick="ChatManager.startVoiceCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px">📞</button><button onclick="ChatManager.startVideoCall(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px">📹</button><button onclick="ChatManager.openGiftPanel(ChatManager.currentChatUser)" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px">🎁</button><button onclick="ChatManager.openGallery()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px">🖼️</button><button onclick="ChatManager.openCamera()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px">📷</button><button onclick="ChatManager.openVideoPicker()" style="background:none;border:none;font-size:24px;cursor:pointer;padding:6px">🎬</button></div></div></div><input type="file" id="photoCameraInput" accept="image/*" capture="environment" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0])"><input type="file" id="photoGalleryInput" accept="image/*" style="display:none" onchange="ChatManager.handlePhotoSelected(this.files[0])"><input type="file" id="videoGalleryInput" accept="video/*" style="display:none" onchange="ChatManager.handleVideoSelected(this.files[0])">';document.body.insertAdjacentHTML('beforeend',html);this.enableChatProtection();this.startListening();this.markChatAsRead();if(typeof updateChatFollowUI==='function')updateChatFollowUI();updateBlockUI();showPendingBanner(user);try{checkMyExpiredPending();}catch(e){}var inp=document.getElementById('chatInput');if(inp)inp.addEventListener('keydown',function(e){if(e.key==='Enter')ChatManager.sendChatMessage();});};
+ChatManager.markChatAsRead=function(){try{var db=getDB();if(!db||!this.currentChatUser||!this.currentChatId)return;var cid=this.currentChatId;db.ref('chats/'+cid+'/meta/unread_'+_myFb()).set(0).catch(function(){});db.ref('chats/'+cid+'/meta').update({readByFemale:Date.now()}).catch(function(){});db.ref('chats/'+cid+'/messages').once('value').then(function(snap){snap.forEach(function(c){var m=c.val()||{};if(String(m.fromId)!==String(_myId())&&String(m.fromId)!==String(_myFb())&&m.status!=='read'){db.ref('chats/'+cid+'/messages/'+c.key).update({status:'read'}).catch(function(){});}});});}catch(e){}};
+ChatManager._chatProtected=false;ChatManager.enableChatProtection=function(){var box=document.getElementById('chatPopup');if(box){box.style.webkitTouchCallout='none';box.style.userSelect='none';}if(this._chatProtected)return;this._chatProtected=true;document.addEventListener('contextmenu',function(e){if(document.getElementById('chatPopup'))e.preventDefault();},true);document.addEventListener('copy',function(e){if(document.getElementById('chatPopup'))e.preventDefault();},true);};
+ChatManager.toggleEmojiPanel=function(){var p=document.getElementById('emojiPanel');if(!p)return;p.style.display=(p.style.display==='none'||!p.style.display)?'flex':'none';};
+ChatManager.closeEmojiPanel=function(){var p=document.getElementById('emojiPanel');if(p)p.style.display='none';};
+ChatManager.insertEmoji=function(e){var inp=document.getElementById('chatInput');if(inp){inp.value+=e;inp.focus();}};
+ChatManager.startListening=function(){var self=this;try{var allIds=_allChatIds(this.currentChatUser||{});var merged={},cachedAll=[];allIds.forEach(function(cid){var c=getCachedMsgs(cid);c.forEach(function(m){var k=m._key||('t_'+(m.ts||0)+'_'+String(m.text||''));if(!merged[k]){merged[k]=1;cachedAll.push(m);}});});cachedAll.sort(function(a,b){return (a.ts||0)-(b.ts||0);});if(cachedAll.length){this._msgs=_window10F(cachedAll);this.renderMessages(this._msgs,true);}var db=getDB();if(db){allIds.forEach(function(cid){db.ref('chats/'+cid+'/messages').limitToLast(30).once('value').then(function(snap){var has=false;snap.forEach(function(ch){var v=ch.val()||{};v._key=ch.key;var ex=self._msgs.find(function(m){return m._key===v._key;});if(ex){if(ex.status!==v.status){ex.status=v.status;ex.read=v.read;has=true;}if(v.viewedBy)ex.viewedBy=v.viewedBy;}else if(!merged[v._key]){merged[v._key]=1;self._msgs.push(v);has=true;}});if(has){self._msgs.sort(function(a,b){return (a.ts||0)-(b.ts||0);});self._msgs=_window10F(self._msgs);saveCachedMsgs(self.currentChatId,self._msgs);self._lastRenderKey='';self.renderMessages(self._msgs,true);}}).catch(function(){});});var cid=this.currentChatId;var onNew=function(snap){if(cid!==self.currentChatId)return;var v=snap.val()||{};v._key=snap.key;if((self._msgs||[]).some(function(m){return m._key===v._key;}))return;self._msgs=_window10F((self._msgs||[]).concat([v]));saveCachedMsgs(self.currentChatId,self._msgs);self.renderMessages(self._msgs,true);};try{db.ref('chats/'+cid+'/messages').limitToLast(1).on('child_added',onNew);self._listeners.push({cid:cid,fn:onNew});}catch(e){}try{db.ref('chats/'+cid+'/messages').on('child_changed',function(snap){var v=snap.val()||{};v._key=snap.key;var found=false;(self._msgs||[]).forEach(function(m){if(m._key===v._key){m.status=v.status||m.status;m.read=v.read||m.read;m.viewedBy=v.viewedBy||m.viewedBy;found=true;}});if(found){saveCachedMsgs(self.currentChatId,self._msgs);self._lastRenderKey='';self.renderMessages(self._msgs,true);} _checkViewCredit(v);});}catch(e){}}return;}catch(e){}};
+function _callPillText(m){
+  var st=m.callStatus||m.status||'missed';
+  var kind=(m.callType==='video')?'Video':'Voice';
+  var icon=(kind==='Video')?'📹':'📞';
+  var word='ended'; var bg='#25D366';
+  if(st==='rejected'){word='declined'; bg='#D32F2F'; icon='📵';}
+  else if(st==='cancelled'){word='cancelled'; bg='#FF9800';}
+  else if(st==='missed'){word='missed'; bg='#333';}
+  else if(st==='ended'){word='ended'; bg='#25D366';}
+  var t=m.time||''; try{ if(!t&&m.ts) t=new Date(Number(m.ts)).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }catch(e){}
+  return {text: icon+' '+kind+' call '+word+(t?' • '+t:''), bg:bg, icon:icon};
 }
-</script>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;-webkit-tap-highlight-color:transparent}
-body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
-.wrapper{max-width:1200px;margin:0 auto}
-.topbar{display:flex;align-items:center;gap:12px;padding:12px 12px 4px}
-.topbar img{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid #2196F3;cursor:pointer}
-.t-name{font-size:16px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.t-id{font-size:12px;color:#8B949E}
-.t-coins{margin-left:auto;background:#2196F3;color:#fff;padding:8px 14px;border-radius:20px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
-.how-box{background:#1A2A3A;padding:12px;border-radius:12px;font-size:13px;margin:10px;color:#BBDEFB;line-height:1.5}
-.tabs{display:flex;gap:4px;padding:10px 8px;background:#161B22;align-items:center;white-space:nowrap;overflow-x:auto}
-.tab{color:#8B949E;font-weight:600;font-size:14px;padding:8px 10px;cursor:pointer;border:none;background:transparent;white-space:nowrap}
-.tab.active{color:#fff;font-weight:800}
-.search-btn{margin-left:auto;background:#2196F3;color:#fff;border:none;padding:8px 12px;border-radius:20px;font-weight:700;cursor:pointer;font-size:13px}
-#userList{display:grid;grid-template-columns:1fr}
-@media(min-width:768px){#userList{grid-template-columns:1fr 1fr;padding:0 10px}}
-@media(min-width:1024px){#userList{grid-template-columns:1fr 1fr 1fr}}
-.card{display:flex;background:#161B22;margin:10px;padding:15px;border-radius:12px;align-items:flex-start;cursor:pointer}
-.avatar{width:70px;height:70px;border-radius:50%;border:3px solid #2196F3;position:relative;margin-right:12px;flex-shrink:0}
-.avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
-.online{width:12px;height:12px;background:#4CAF50;border-radius:50%;position:absolute;bottom:2px;right:2px;border:2px solid #161B22}
-.offline{width:12px;height:12px;background:#666;border-radius:50%;position:absolute;bottom:2px;right:2px;border:2px solid #161B22}
-.card-info{flex:1;min-width:0}
-.card-info h3{font-size:16px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hi-btn{background:linear-gradient(135deg,#2196F3,#1976D2);border:none;border-radius:20px;padding:8px 12px;color:#fff;font-weight:700;font-size:12px;cursor:pointer}
-.nav{position:fixed;bottom:0;left:0;width:100%;background:#161B22;display:flex;justify-content:space-around;padding:14px 0;z-index:99}
-.nav-item{text-align:center;font-size:14px;color:#8B949E;cursor:pointer;flex:1}
-.nav-item.active{color:#2196F3}
-.nav-icon{font-size:32px;display:block}
-.popup{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:999;overflow-y:auto}
-.popup-content{background:#161B22;margin:5% auto;border-radius:15px;position:relative;max-width:500px;width:90%}
-.close-btn{position:absolute;top:10px;right:20px;font-size:30px;color:#8B949E;cursor:pointer;z-index:10}
-.empty{text-align:center;padding:40px;color:#999}
-.me-header{background:linear-gradient(135deg,#2196F3,#1976D2);padding:25px 20px;border-radius:15px 15px 0 0;text-align:center}
-.me-stats{display:flex;justify-content:space-around;padding:15px 10px;background:#161B22}
-.stat-item{text-align:center;cursor:pointer}
-.stat-num{font-size:20px;font-weight:700;color:#fff}
-.stat-label{font-size:12px;color:#8B949E}
-.btn{width:100%;padding:16px;background:linear-gradient(135deg,#7C3AED,#5B21B6);color:#fff;border:none;border-radius:15px;font-size:16px;font-weight:700;cursor:pointer;margin-top:15px}
-.form-group{margin-bottom:16px;text-align:left;padding:0 20px}
-.form-group label{display:block;margin-bottom:8px;font-weight:600;font-size:14px}
-.form-group input{width:100%;padding:14px;border:1px solid #30363D;border-radius:12px;font-size:15px;background:#21262D;color:#C9D1D9}
-.menu-item{padding:12px 20px;border-bottom:1px solid #30363D;text-align:left;cursor:pointer}
-.profile-cover{height:250px;position:relative}
-.profile-cover img{width:100%;height:100%;object-fit:cover}
-.profile-avatar-big{width:100px;height:100px;border-radius:50%;border:4px solid #161B22;position:absolute;bottom:-50px;left:20px;object-fit:cover}
-.profile-info{padding:70px 20px 20px}
-.profile-name{font-size:22px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.profile-city{color:#8B949E;font-size:14px;margin:5px 0 15px}
-.profile-bio{background:#21262D;padding:15px;border-radius:12px;line-height:1.6}
-.profile-photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:15px 0}
-.profile-photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;cursor:pointer}
-.action-btns{display:flex;gap:10px;margin-top:20px}
-.action-btn{flex:1;padding:14px;border-radius:12px;border:none;font-weight:700;font-size:14px;cursor:pointer}
-.btn-chat{background:linear-gradient(135deg,#25D366,#128C7E);color:#fff}
-.btn-voice{background:linear-gradient(135deg,#F59E0B,#D97706);color:#000}
-.btn-video{background:linear-gradient(135deg,#2196F3,#1976D2);color:#fff}
-#appToast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:999999;max-width:90%;text-align:center;display:none}
-.del-btn{background:#333;color:#fff;border:none;padding:7px 10px;border-radius:20px;cursor:pointer}
-.del-all{background:#D32F2F;color:#fff;border:none;padding:7px 12px;border-radius:20px;font-weight:700;cursor:pointer;font-size:12px}
-</style>
-</head>
-<body>
-<div id="appToast"></div>
-<div class="wrapper">
-<div class="topbar">
-<img id="topAvatar" src="https://via.placeholder.com/80" onclick="openMe()">
-<div style="min-width:0;flex:1"><div class="t-name" id="topName">Hi 👋</div><div class="t-id" id="topID">ID: -</div></div>
-<button onclick="showUsageHistory()" style="background:#333;color:#fff;border:none;padding:8px 12px;border-radius:20px;font-weight:800;font-size:12px;cursor:pointer">📋 Usage</button>
-<div class="t-coins" onclick="openCoinsPage()">🪙 <span id="topCoins">0</span></div>
-</div>
-<div class="how-box">💡 <b>How it works:</b> 1st message FREE. Then 10 coins / msg. Voice note 30 (max 1 min) • Voice Call 50/min • Video Call 100/min • Photo 10 • Video 20 (max 30 sec). <b>Chat HELD 60 mins</b> - lady gets it only if she replies. No reply = auto refund. <b>Gifts INSTANT.</b> KES 100 = 1000 Coins.</div>
-<div class="tabs">
-<button class="tab active" onclick="switchTab('recommend',this)">Recommend</button>
-<button class="tab" onclick="switchTab('nearby',this)">Nearby</button>
-<button class="tab" onclick="switchTab('online',this)">● Online</button>
-<button class="search-btn" onclick="openSearchById()">🔍 Search</button>
-</div>
-<div id="searchByIdBar" style="display:none;padding:8px 10px;background:#161B22">
-<div style="display:flex;gap:8px;background:#0D1117;padding:8px;border-radius:25px">
-<input id="searchIdInput" placeholder="Search by ID e.g. PT585065" style="flex:1;padding:10px;border:none;background:transparent;color:#fff;outline:none">
-<button onclick="searchUserById()" style="background:#2196F3;color:#fff;border:none;padding:10px 18px;border-radius:20px;font-weight:700;cursor:pointer">Search</button>
-<button onclick="closeSearchById()" style="background:#333;color:#fff;border:none;padding:10px 14px;border-radius:20px;cursor:pointer">✕</button>
-</div></div>
-<div id="userList"></div>
-</div>
-<div class="nav">
-<div class="nav-item active" onclick="goHome()"><span class="nav-icon">🏠</span>Home</div>
-<div class="nav-item" onclick="openCoinsPage()"><span class="nav-icon">🪙</span>Coins</div>
-<div class="nav-item" onclick="openChatList()" style="position:relative"><span class="nav-icon">💬</span>Chat<span id="chatBadge" style="display:none;position:absolute;top:2px;right:22%;background:#FF3B30;color:#fff;font-size:11px;font-weight:800;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;padding:0 5px">0</span></div>
-<div class="nav-item" onclick="openMe()"><span class="nav-icon">👤</span>Me</div>
-</div>
-<!-- PROFILE -->
-<div id="profilePopup" class="popup"><div class="popup-content">
-<span class="close-btn" onclick="closeProfile()">×</span>
-<div class="profile-cover"><img id="profileCoverImg" src="https://via.placeholder.com/600x250"><img id="profileAvatarBig" class="profile-avatar-big" src="https://via.placeholder.com/80"></div>
-<div class="profile-info">
-<div class="profile-name" id="profileName">Lady</div>
-<div class="profile-city" id="profileCity">Ruiru</div>
-<div class="profile-bio" id="profileBio">Say Hi 👋</div>
-<div id="profileHobbiesWrap" style="display:none;margin-top:12px"><div style="font-size:12px;color:#8B949E">🎯 Hobbies</div><div id="profileHobbies" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div></div>
-<div class="profile-photos" id="profilePhotos"></div>
-<div style="display:flex;justify-content:space-around;text-align:center;margin:10px 0">
-<div><b id="profileFollowers" style="color:#fff">0</b><div style="font-size:11px;color:#8B949E">Followers</div></div>
-<div><b id="profileFollowing" style="color:#fff">0</b><div style="font-size:11px;color:#8B949E">Following</div></div>
-<div><b id="profileVisitors" style="color:#fff">0</b><div style="font-size:11px;color:#8B949E">Visitors</div></div>
-</div>
-<button id="profileFollowBtn" onclick="toggleFollowProfile()" style="width:100%;background:#2196F3;color:#fff;border:none;padding:13px;border-radius:25px;font-weight:800;cursor:pointer">+ Follow</button>
-<div class="action-btns">
-<button class="action-btn btn-chat" onclick="openChatFromProfile(currentProfile.displayId||currentProfile.id)">💬 Chat</button>
-<button class="action-btn btn-voice" onclick="startCall('voice')">📞 Voice</button>
-<button class="action-btn btn-video" onclick="startCall('video')">📹 Video</button>
-</div></div></div></div>
-<!-- ME -->
-<div id="mePopup" class="popup"><div class="popup-content">
-<span class="close-btn" onclick="closePopup('mePopup')">×</span>
-<div class="me-header"><img id="meAvatar" src="https://via.placeholder.com/80" style="width:100px;height:100px;border-radius:50%;border:3px solid #fff;object-fit:cover"><div id="meName" style="font-size:20px;font-weight:800;color:#fff;margin-top:8px">Me</div><div id="meID" style="font-size:13px;color:#BBDEFB">ID: -</div><div style="font-size:16px;font-weight:800;color:#FFD700;margin-top:6px">🪙 <span id="meCoins">0</span> coins</div></div>
-<div class="me-stats">
-<div class="stat-item" onclick="openSocialList('following')"><div class="stat-num" id="meFollowing">0</div><div class="stat-label">Following</div></div>
-<div class="stat-item" onclick="openSocialList('followers')"><div class="stat-num" id="meFollowers">0</div><div class="stat-label">Followers</div></div>
-<div class="stat-item" onclick="openSocialList('visitors')"><div class="stat-num" id="meVisitors">0</div><div class="stat-label">Visitors</div></div>
-</div>
-<div id="meView" style="padding:15px;text-align:center">
-<p id="meViewBio" style="color:#8B949E;margin:8px 0"></p>
-<div id="meViewPhotos" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0"></div>
-<button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="showMeEdit()">✏️ Edit Profile</button>
-</div>
-<div id="meEdit" style="display:none">
-<div style="padding:0 15px;text-align:left"><label style="font-size:13px;font-weight:700">📸 My Photos — tap + to change</label>
-<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px">
-<label style="aspect-ratio:1;border:2px dashed #333;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;background:#0D1117"><input type="file" accept="image/*" hidden onchange="handleAdditionalPhoto(this.files[0],0)"><img id="addPhoto0" style="width:100%;height:100%;object-fit:cover;display:none"><span id="addPhotoTxt0" style="font-size:26px;color:#888">+</span></label>
-<label style="aspect-ratio:1;border:2px dashed #333;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;background:#0D1117"><input type="file" accept="image/*" hidden onchange="handleAdditionalPhoto(this.files[0],1)"><img id="addPhoto1" style="width:100%;height:100%;object-fit:cover;display:none"><span id="addPhotoTxt1" style="font-size:26px;color:#888">+</span></label>
-<label style="aspect-ratio:1;border:2px dashed #333;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;background:#0D1117"><input type="file" accept="image/*" hidden onchange="handleAdditionalPhoto(this.files[0],2)"><img id="addPhoto2" style="width:100%;height:100%;object-fit:cover;display:none"><span id="addPhotoTxt2" style="font-size:26px;color:#888">+</span></label>
-<label style="aspect-ratio:1;border:2px dashed #333;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;background:#0D1117"><input type="file" accept="image/*" hidden onchange="handleAdditionalPhoto(this.files[0],3)"><img id="addPhoto3" style="width:100%;height:100%;object-fit:cover;display:none"><span id="addPhotoTxt3" style="font-size:26px;color:#888">+</span></label>
-</div><p id="addPhotoHint" style="font-size:12px;color:#8B949E;margin-top:6px">Add at least 3 photos</p></div>
-<div style="padding:15px">
-<div class="form-group" style="padding:0"><label>Full Name</label><input id="editNameM"></div>
-<div class="form-group" style="padding:0"><label>City / Estate</label><input id="editCityM"></div>
-<div class="form-group" style="padding:0"><label>Age</label><input id="editAgeM" type="number"></div>
-<div class="form-group" style="padding:0"><label>About Me</label><input id="editBioM"></div>
-<button class="btn" onclick="saveMaleProfile()">💾 Save Profile</button>
-</div>
-</div>
-<div style="padding:0 15px 15px">
-<button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2);margin-top:0" onclick="closePopup('mePopup');openRecharge()">🪙 Recharge</button>
-<div style="background:#000;padding:14px;border-radius:12px;margin-top:14px;text-align:left;color:#fff"><b>🎁 Invite & Earn</b><div id="myReferralCode" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-weight:800">PT...</div><div id="myReferralLink" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-size:12px;word-break:break-all">...</div><div style="display:flex;gap:8px;margin-top:10px"><button onclick="copyReferralLink()" style="flex:1;background:#25D366;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">📋 Copy</button><button onclick="shareReferralLink()" style="flex:1;background:#F59E0B;color:#000;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">🔗 Share</button></div></div>
-<div class="menu-item" onclick="openInfoRates()">📄 Rates & Info</div>
-<div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms</div>
-<div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy</div>
-<div class="menu-item" onclick="openAdminChatMale()">💬 Contact Admin</div>
-<button class="btn" style="background:#D32F2F" onclick="logoutMale()">🚪 Log Out</button>
-</div></div></div>
-<!-- RECHARGE -->
-<div id="rechargePopup" class="popup"><div class="popup-content">
-<span class="close-btn" onclick="closePopup('rechargePopup')">×</span>
-<div style="padding:20px;text-align:left">
-<h2 style="color:#fff">🪙 Recharge</h2>
-<div style="background:#0D1117;padding:12px;border-radius:12px;margin:10px 0">
-<div style="font-size:13px;color:#FFD700;font-weight:800">1. Send money to Admin first</div>
-<div style="display:flex;gap:8px;margin-top:6px"><input id="adminMpesa" readonly value="0718422377" style="flex:1;padding:11px;border:1px solid #30363D;border-radius:10px;background:#21262D;color:#fff"><button onclick="copyAdminMpesa()" style="background:#2196F3;color:#fff;border:none;padding:11px 14px;border-radius:10px;font-weight:700;cursor:pointer">Copy</button></div>
-<div id="copyMpesaHint" style="display:none;color:#4CAF50;font-size:12px;margin-top:4px">✅ Copied</div>
-</div>
-<p style="color:#8B949E;font-size:13px">KES 100 = 1000 Coins. Min KES 100.</p>
-<label style="font-size:13px;font-weight:700">Amount (KES)</label>
-<input id="rechargeAmount" type="number" min="100" placeholder="100" oninput="calcCoins()" style="width:100%;padding:13px;border:1px solid #30363D;border-radius:12px;background:#21262D;color:#fff;margin:6px 0">
-<div id="amountHint" style="display:none;color:#FF5252;font-size:12px">Min KES 100</div>
-<label style="font-size:13px;font-weight:700">You get</label>
-<input id="rechargeCoins" readonly style="width:100%;padding:13px;border:1px solid #30363D;border-radius:12px;background:#21262D;color:#FFD700;margin:6px 0">
-<label style="font-size:13px;font-weight:700">M-Pesa Code / SMS</label>
-<input id="rechargeCode" placeholder="Paste M-Pesa SMS or code" oninput="parseMpesaMessage()" style="width:100%;padding:13px;border:1px solid #30363D;border-radius:12px;background:#21262D;color:#fff;margin:6px 0">
-<div id="codeExtracted" style="display:none;font-size:13px;margin:4px 0"></div>
-<div style="display:flex;gap:8px;margin:8px 0"><button onclick="pasteMpesaMessage()" style="flex:1;background:#333;color:#fff;border:none;padding:11px;border-radius:12px;font-weight:700;cursor:pointer">📋 Paste SMS</button><button onclick="clearMpesaMessage()" style="background:#333;color:#fff;border:none;padding:11px 14px;border-radius:12px;cursor:pointer">Clear</button></div>
-<button id="submitRechargeBtn" type="button" class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="submitRecharge()">✅ Submit Recharge</button>
-<div style="margin-top:14px"><b style="color:#fff">My Recharges</b><div id="rechargeList" style="margin-top:8px"></div></div>
-</div></div></div>
-<!-- INFO / USAGE / ADMIN -->
-<div id="infoPopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('infoPopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📄 Rates</h2><p style="line-height:1.7;margin-top:10px">1st message FREE<br>Then 10 coins / msg<br>Voice note 30<br>Voice Call 50/min • Video Call 100/min<br>Photo 10 • Video 20<br>Gift = instant<br>KES 100 = 1000 Coins</p></div></div></div>
-<div id="usagePopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('usagePopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📋 Usage</h2><div id="usageList" style="margin-top:10px"></div></div></div></div>
-<div id="adminChatPopupMale" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('adminChatPopupMale')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">Contact Admin</h2><div id="adminChatHistoryMale" style="max-height:180px;overflow-y:auto;margin:10px 0"></div><input id="adminMessageMale" placeholder="Type message to Admin..." style="width:100%;padding:13px;border:1px solid #30363D;border-radius:12px;background:#21262D;color:#fff"><button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="sendToAdminMale()">Send to Admin</button></div></div></div>
-<script>
-function getRealAvatar(v) {
-  if (!v) return '';
-  var c = [v.photo, v.avatar, v.profilePic, v.profilePhoto, v.photoURL, v.image, v.picture, v.profileImage, v.img, v.userPhoto];
-  for (var i = 0; i < c.length; i++) if (c[i] && String(c[i]).length > 10 && String(c[i]).indexOf('placeholder') < 0) return c[i];
-  if (Array.isArray(v.photos)) for (var j = 0; j < v.photos.length; j++) if (v.photos[j] && String(v.photos[j]).indexOf('placeholder') < 0) return v.photos[j];
-  for (var m = 0; m < c.length; m++) if (c[m]) return c[m];
-  return '';
-}
-function getRealPhotos(v) {
-  var out = [];
-  if (Array.isArray(v.photos)) v.photos.forEach(function (p) { if (p && String(p).indexOf('placeholder') < 0) out.push(p); });
-  if (Array.isArray(v.images)) v.images.forEach(function (p) { if (p && out.indexOf(p) < 0) out.push(p); });
-  var av = getRealAvatar(v);
-  if (av && out.indexOf(av) < 0) out.unshift(av);
-  return out;
-}
-function getHobbiesText(u) {
-  if (!u) return [];
-  var h = u.hobbies || u.hobby || u.interests || '';
-  if (Array.isArray(h)) return h.filter(Boolean);
-  if (typeof h === 'string' && h.trim()) return h.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
-  return [];
-}
-function resolveFbKeyForDisplay(displayId){
-  return new Promise(function(resolve){
-    try{
-      if(!displayId) return resolve(null);
-      var db = getDB(); if(!db) return resolve(null);
-      db.ref('users/'+displayId).once('value').then(function(s){
-        if(s.exists()) return resolve(String(displayId));
-        return db.ref('users').orderByChild('displayId').equalTo(String(displayId)).once('value').then(function(snap){
-          var k=null; if(snap.exists()) snap.forEach(function(c){ if(!k) k=c.key; });
-          resolve(k);
-        }).catch(function(){ resolve(null); });
-      }).catch(function(){ resolve(null); });
-    }catch(e){ resolve(null); }
-  });
-}
-function fbKeyOf(u){
-  if(!u) return null;
-  return u._fbKey || u.fbKey || u.firebaseKey || null;
-}
-function normalizeUser(v, docId) {
-  if (!v) return null;
-  var displayId = v.displayId || v.userId || v.id || docId || '';
-  var fbKey = docId || v._fbKey || v.fbKey || v.firebaseKey || displayId;
-  var av = getRealAvatar(v);
-  var ph = getRealPhotos(v);
-  return { name: v.username || v.name || v.displayName || 'Lady', gender: v.gender || '', city: v.city || v.town || 'Ruiru', bio: v.bio || v.about || '', avatar: av || 'https://via.placeholder.com/80', photos: ph.length ? ph : (av ? [av] : []), id: fbKey, displayId: displayId, _fbKey: fbKey, online: v.online, lastSeen: v.lastSeen || v.onlineAt || v.lastActive || 0, hobbies: v.hobbies || [], following: v.following || [], followers: v.followers || [] };
-}
-let myProfile = null;
-try {
-  myProfile = JSON.parse(localStorage.getItem('patanisha_myProfile_male') || 'null');
-  if (!myProfile) {
-    var _g = JSON.parse(localStorage.getItem('patanisha_myProfile') || 'null');
-    if (_g && String(_g.gender || '').toLowerCase().startsWith('male')) myProfile = _g;
-  }
-} catch (e) { myProfile = null; }
-if (!myProfile || !myProfile.id || !myProfile.name) {
-  window.location.href = '../register/index.html';
-  throw new Error('no profile - redirect');
-}
-if (String(myProfile.gender || '').toLowerCase().startsWith('female')) {
-  try { localStorage.setItem('patanisha_myProfile_female', JSON.stringify(myProfile)); } catch (e) {}
-  window.location.href = '../index.html';
-  throw new Error('Female on male page');
-}
-if (myProfile.displayId && !myProfile.id) myProfile.id = myProfile.displayId;
-if (myProfile.id && !myProfile.displayId) myProfile.displayId = myProfile.id;
-if (myProfile.coins == null || isNaN(Number(myProfile.coins))) myProfile.coins = 0; else myProfile.coins = Number(myProfile.coins);
-if (!myProfile.referralCode) myProfile.referralCode = myProfile.displayId || myProfile.id;
-function saveMyProfile() {
-  if (!myProfile) return;
-  myProfile.gender = 'Male';
-  try { localStorage.setItem('patanisha_myProfile_male', JSON.stringify(myProfile)); localStorage.setItem('patanisha_myProfile', JSON.stringify(myProfile)); } catch (e) {}
-}
-saveMyProfile();
-(function(){
-  try{
-    var disp = myProfile.displayId || myProfile.id;
-    var known = myProfile._fbKey || myProfile.fbKey || null;
-    if(known && String(known)!==String(disp)){ myProfile._fbKey = String(known); saveMyProfile(); return; }
-    resolveFbKeyForDisplay(disp).then(function(k){
-      if(k){ myProfile._fbKey = String(k); saveMyProfile(); if(typeof listenCoins==='function') listenCoins(); }
-    });
-  }catch(e){}
-})();
-function myFbKey(){ return (myProfile && (myProfile._fbKey || myProfile.fbKey)) || (myProfile && myProfile.id) || null; }
-// v1098 FIX: repair corrupted Object -> Array for recharges/usage/following/followers
-function _fixArr(v){ if(Array.isArray(v)) return v; try{ return v ? Object.values(v) : []; }catch(e){ return []; } }
-if (!Array.isArray(myProfile.following)) myProfile.following = _fixArr(myProfile.following);
-if (!Array.isArray(myProfile.followers)) myProfile.followers = _fixArr(myProfile.followers);
-if (!Array.isArray(myProfile.visitors)) myProfile.visitors = _fixArr(myProfile.visitors);
-if (!Array.isArray(myProfile.recharges)) myProfile.recharges = _fixArr(myProfile.recharges);
-if (!Array.isArray(myProfile.usage)) myProfile.usage = _fixArr(myProfile.usage);
-let users = [];
-try {
-  ['patanisha_allAccounts', 'patanishaUsers'].forEach(function (k) {
-    var arr = JSON.parse(localStorage.getItem(k) || '[]');
-    arr.forEach(function (u) { if (u) { var nu = normalizeUser(u, u._fbKey || u.displayId || u.id); if (nu && !users.find(function (x) { return (x.displayId || x.id) === (nu.displayId || nu.id); })) users.push(nu); } });
-  });
-} catch (e) {}
-let currentProfile = {}, filteredUsers = [], currentHomeTab = 'recommend', _homeLoadTries = 0, followerCounts = {};
-function showToast(m) { var t = document.getElementById('appToast'); if (!t) return; t.innerText = m; t.style.display = 'block'; clearTimeout(t._timer); t._timer = setTimeout(function () { t.style.display = 'none'; }, 2500); }
-function shortName(n) { if (!n) return 'User'; var s = String(n).split(' ')[0]; return s.length > 12 ? s.substring(0, 12) + '...' : s; }
-function fullName(u) { return (u && (u.name || u.displayName)) || 'User'; }
-function formatLastSeen(ts) {
-  if (!ts) return 'Offline';
-  var d = Date.now() - Number(ts); if (d < 0) d = 0;
-  var min = Math.floor(d / 60000);
-  if (min < 10) return 'Online';
-  if (min < 60) return min + 'min ago';
-  var h = Math.floor(min / 60); if (h < 24) return h + 'hr ago';
-  var dy = Math.floor(h / 24); if (dy < 7) return dy + 'days ago';
-  return Math.floor(dy / 7) + 'weeks ago';
-}
-function isOnlineNow(u) { if (!u) return false; if (u.online === true) return true; var ls = u.lastSeen || 0; return ls && (Date.now() - Number(ls) < 10 * 60 * 1000); }
-function getFilteredUsers() {
-  var base = users.filter(function (u) {
-    if (!u) return false;
-    if ((u.displayId || u.id) === (myProfile.displayId || myProfile.id)) return false;
-    var g = String(u.gender || '').toLowerCase().trim();
-    return !(g === 'male' || g === 'man' || g === 'm');
-  });
-  if (currentHomeTab === 'nearby') { var t = String(myProfile.city || 'Ruiru').toLowerCase(); return base.filter(function (u) { return String(u.city || '').toLowerCase() === t; }); }
-  if (currentHomeTab === 'online') return base.filter(isOnlineNow);
-  return base;
-}
-async function loadFollowerCounts(list) {
-  if (!window.PatanishaDB) return;
-  for (var i = 0; i < list.length; i++) {
-    var uid = list[i]._fbKey || list[i].displayId || list[i].id;
-    if (followerCounts[uid] != null) continue;
-    try { var s = await window.PatanishaDB.ref('followers/' + uid).once('value'); followerCounts[uid] = s.numChildren(); } catch (e) { followerCounts[uid] = Array.isArray(list[i].followers) ? list[i].followers.length : 0; }
-  }
-}
-function getFollowerCount(u) { var uid = u._fbKey || u.displayId || u.id; if (followerCounts[uid] != null) return followerCounts[uid]; return Array.isArray(u.followers) ? u.followers.length : 0; }
-function renderUsers() {
-  filteredUsers = getFilteredUsers();
-  if (currentHomeTab === 'recommend') { filteredUsers.sort(function (a, b) { return getFollowerCount(b) - getFollowerCount(a); }); loadFollowerCounts(filteredUsers); }
-  renderList();
-}
-function renderList() {
-  var list = document.getElementById('userList');
-  if (!list) return;
-  if (!filteredUsers.length) {
-    if (_homeLoadTries < 3) { _homeLoadTries++; list.innerHTML = '<div class="empty">⏳ Loading ladies...</div>'; setTimeout(loadUsersFromFirebase, 800); return; }
-    list.innerHTML = '<div class="empty">No ladies found yet<br><button onclick="_homeLoadTries=0;loadUsersFromFirebase();renderUsers();" style="background:#2196F3;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer;margin-top:10px">↻ Retry</button></div>';
-    return;
-  }
-  list.innerHTML = filteredUsers.map(function (u, i) {
-    var on = isOnlineNow(u);
-    var av = getRealAvatar(u) || u.avatar || 'https://via.placeholder.com/80';
-    return '<div class="card" data-idx="' + i + '"><div class="avatar"><img src="' + av + '" onerror="this.src=\'https://via.placeholder.com/80\'"><div class="' + (on ? 'online' : 'offline') + '"></div></div>'
-      + '<div class="card-info"><h3>' + String(fullName(u)).replace(/</g, '&lt;') + ' ♀</h3><div style="font-size:13px;color:#8B949E">📍 ' + (u.city || 'Ruiru') + ' • 👥 ' + getFollowerCount(u) + ' followers</div>'
-      + '<div style="font-size:13px;color:' + (on ? '#4CAF50' : '#8B949E') + '">' + (on ? '● Online' : '● ' + formatLastSeen(u.lastSeen)) + '</div></div>'
-      + '<button class="hi-btn" data-chat="' + i + '">💬 Chat</button></div>';
-  }).join('');
-  list.querySelectorAll('.card').forEach(function (card) {
-    card.addEventListener('click', function (e) {
-      if (e.target.closest('[data-chat]')) return;
-      openProfile(Number(card.getAttribute('data-idx')));
-    });
-  });
-  list.querySelectorAll('[data-chat]').forEach(function (b) {
-    b.addEventListener('click', function (e) { e.stopPropagation(); var u = filteredUsers[Number(b.getAttribute('data-chat'))]; if (u) openChatFromProfile(u.displayId || u.id); });
-  });
-}
-function switchTab(t, el) { currentHomeTab = t; document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('active'); }); if (el) el.classList.add('active'); renderUsers(); }
-function goHome() { switchTab('recommend', document.querySelector('.tab')); window.scrollTo(0, 0); }
-function openProfile(idx) {
-  var u = filteredUsers[idx] || users[idx];
-  if (!u) return;
-  currentProfile = u;
-  var pop = document.getElementById('profilePopup');
-  if (!pop) return;
-  pop.style.display = 'block';
-  document.getElementById('profileName').textContent = fullName(u) + ' ♀';
-  document.getElementById('profileCity').textContent = '📍 ' + (u.city || 'Ruiru') + ' • ID: ' + (u.displayId || u.id);
-  document.getElementById('profileBio').textContent = u.bio || 'Say Hi 👋';
-  var ph = getRealPhotos(u);
-  if (!ph.length && u.avatar) ph = [u.avatar];
-  document.getElementById('profileCoverImg').src = ph[0] || u.avatar || 'https://via.placeholder.com/600x250';
-  document.getElementById('profileAvatarBig').src = ph[0] || u.avatar || 'https://via.placeholder.com/80';
-  var hb = getHobbiesText(u);
-  var wrap = document.getElementById('profileHobbiesWrap');
-  if (wrap) { wrap.style.display = hb.length ? 'block' : 'none'; document.getElementById('profileHobbies').innerHTML = hb.map(function (h) { return '<span style="background:#21262D;padding:6px 12px;border-radius:20px;font-size:13px">' + String(h) + '</span>'; }).join(''); }
-  var pe = document.getElementById('profilePhotos');
-  if (pe) {
-    if (!ph.length) pe.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:#888;font-size:13px">No photos yet</p>';
-    else pe.innerHTML = ph.map(function (p, i) { return '<img src="' + p + '" data-pi="' + i + '">'; }).join('');
-    pe.querySelectorAll('img').forEach(function (img) { img.addEventListener('click', function () { if (typeof openPhotoViewer === 'function') openPhotoViewer(ph, Number(img.getAttribute('data-pi'))); }); });
-  }
-  var btn = document.getElementById('profileFollowBtn');
-  if (btn) { var isF = (myProfile.following || []).indexOf(u.displayId || u.id) >= 0; btn.textContent = isF ? '✓ Following' : '+ Follow'; btn.style.background = isF ? '#666' : '#2196F3'; }
-  try { if (typeof recordProfileVisit === 'function') recordProfileVisit(u); } catch (e) {}
-  try { updateProfileFollowUI(); } catch (e) {}
-}
-function closeProfile() { document.getElementById('profilePopup').style.display = 'none'; }
-async function updateProfileFollowUI() {
-  if (!currentProfile) return;
-  var btn = document.getElementById('profileFollowBtn');
-  if (btn) { var isF = (myProfile.following || []).indexOf(currentProfile.displayId || currentProfile.id) >= 0; btn.textContent = isF ? '✓ Following' : '+ Follow'; btn.style.background = isF ? '#666' : '#2196F3'; }
-  try {
-    var db = getDB(); if (!db) return;
-    var f = await db.ref('followers/' + (currentProfile._fbKey || currentProfile.displayId || currentProfile.id)).once('value');
-    document.getElementById('profileFollowers').textContent = f.numChildren();
-    var fg = await db.ref('follows/' + (currentProfile._fbKey || currentProfile.displayId || currentProfile.id)).once('value');
-    document.getElementById('profileFollowing').textContent = fg.numChildren();
-    var v = await db.ref('profileViews/' + (currentProfile._fbKey || currentProfile.displayId || currentProfile.id)).once('value');
-    document.getElementById('profileVisitors').textContent = v.numChildren();
-  } catch (e) {}
-}
-async function toggleFollowProfile() {
-  if (typeof toggleFollow === 'function') { await toggleFollow(currentProfile); updateProfileFollowUI(); return; }
-  var id = currentProfile.displayId || currentProfile.id;
-  var ix = (myProfile.following || []).indexOf(id);
-  if (ix >= 0) myProfile.following.splice(ix, 1); else myProfile.following.push(id);
-  saveMyProfile(); updateProfileFollowUI();
-}
-async function startCall(t) {
-  var target = currentProfile;
-  try{
-    var realKey = fbKeyOf(currentProfile) || await resolveFbKeyForDisplay(currentProfile.displayId || currentProfile.id);
-    if(realKey) target = Object.assign({}, currentProfile, {id: realKey, _fbKey: realKey});
-  }catch(e){}
-  closeProfile();
-  if (!window.ChatManager) { showToast('Chat loading... tap again'); return; }
-  if (t === 'voice') window.ChatManager.startVoiceCall(target); else window.ChatManager.startVideoCall(target);
-}
-function openChatList() { setChatBadge(0); if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
-function openSearchById() { document.getElementById('searchByIdBar').style.display = 'block'; }
-function closeSearchById() { document.getElementById('searchByIdBar').style.display = 'none'; renderUsers(); }
-function searchUserById() {
-  var q = document.getElementById('searchIdInput').value.trim().toUpperCase();
-  if (!q) { showToast('Enter ID e.g. PT585065'); return; }
-  var found = users.filter(function (u) { var g = String(u.gender || '').toLowerCase(); return !(g === 'male' || g === 'man' || g === 'm'); }).find(function (u) { return String(u.displayId || u.id || '').toUpperCase() === q || String(u.displayId || u.id || '').toUpperCase().includes(q) || String(u.name || '').toUpperCase().includes(q); });
-  if (found) { filteredUsers = [found]; renderList(); return; }
-  showToast('Searching Firebase...');
-  try {
-    getDB().ref('users').once('value').then(function (snap) {
-      var v = null; snap.forEach(function (c) { var vv = c.val() || {}; if (String(vv.displayId || vv.id || c.key).toUpperCase() === q) { v = vv; v.id = c.key; } });
-      if (!v) { showToast('No user found: ' + q); return; }
-      var nu = normalizeUser(v, v.id); if (!users.find(function (x) { return x.id === nu.id; })) users.push(nu); filteredUsers = [nu]; renderList();
-    });
-  } catch (e) { showToast('No user found: ' + q); }
-}
-function handleAdditionalPhoto(file, idx) {
-  if (!file) return;
-  var r = new FileReader();
-  r.onload = function (e) {
-    var img = new Image();
-    img.onload = function () {
-      var maxW = 800, w = img.width, h = img.height;
-      if (w > maxW) { h = h * (maxW / w); w = maxW; }
-      var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
-      var data = c.toDataURL('image/jpeg', 0.7);
-      if (!myProfile.photos) myProfile.photos = [];
-      myProfile.photos[idx] = data; myProfile.photo = myProfile.photos[0] || data; myProfile.profilePic = myProfile.photo;
-      var im = document.getElementById('addPhoto' + idx), tx = document.getElementById('addPhotoTxt' + idx);
-      if (im) { im.src = data; im.style.display = 'block'; }
-      if (tx) tx.style.display = 'none';
-      saveMyProfile();
-      try { if (window.PatanishaDB && myFbKey()) window.PatanishaDB.ref('users/' + myFbKey()).update({ photos: myProfile.photos, avatar: myProfile.photos[0] || myProfile.avatar, photo: myProfile.photo, profilePic: myProfile.photo }); } catch (e) {}
-      var cnt = myProfile.photos.filter(Boolean).length;
-      var he = document.getElementById('addPhotoHint'); if (he) he.innerText = cnt >= 3 ? '✅ ' + cnt + ' photos saved' : 'Add at least 3 photos (' + cnt + '/3)';
-      showToast('Photo ' + (idx + 1) + ' saved ✅');
-    };
-    img.src = e.target.result;
-  };
-  r.readAsDataURL(file);
-}
-function loadAddPhotoPreviews() {
-  if (!myProfile || !myProfile.photos) return;
-  myProfile.photos.forEach(function (p, i) { var im = document.getElementById('addPhoto' + i), tx = document.getElementById('addPhotoTxt' + i); if (im && p) { im.src = p; im.style.display = 'block'; if (tx) tx.style.display = 'none'; } });
-}
-function showMeView(){
-  var ev = document.getElementById('meEdit'); if(ev) ev.style.display='none';
-  var vw = document.getElementById('meView'); if(vw) vw.style.display='block';
-  var bio = document.getElementById('meViewBio'); if(bio) bio.textContent = myProfile.bio || 'Say Hi 👋';
-  var box = document.getElementById('meViewPhotos');
-  if(box){ var ph=(myProfile.photos||[]).filter(Boolean); box.innerHTML = ph.length ? ph.map(function(p){ return '<img src="'+p+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">'; }).join('') : '<p style="color:#888;font-size:13px">No photos yet — tap Edit to add</p>'; }
-}
-function showMeEdit(){
-  var vw = document.getElementById('meView'); if(vw) vw.style.display='none';
-  var ev = document.getElementById('meEdit'); if(ev) ev.style.display='block';
-}
-function openMe() {
-  if (!myProfile) return;
-  document.getElementById('meAvatar').src = getRealAvatar(myProfile) || myProfile.avatar || 'https://via.placeholder.com/80';
-  document.getElementById('meName').innerText = shortName(myProfile.name);
-  document.getElementById('meID').innerHTML = 'ID:' + (myProfile.displayId || myProfile.id);
-  document.getElementById('meCoins').innerText = myProfile.coins || 0;
-  document.getElementById('editNameM').value = myProfile.name || '';
-  document.getElementById('editCityM').value = myProfile.city || '';
-  document.getElementById('editAgeM').value = myProfile.age || '';
-  document.getElementById('editBioM').value = myProfile.bio || '';
-  document.getElementById('mePopup').style.display = 'block';
-  loadAddPhotoPreviews(); refreshTopHeader(); showMeView();
-  if (typeof refreshSocialCounts === 'function') refreshSocialCounts();
-  if (typeof renderReferralBox === 'function') renderReferralBox();
-  listenAdminMessages();
-}
-function closePopup(id) { document.getElementById(id).style.display = 'none'; }
-function openInfoRates() { document.getElementById('infoPopup').style.display = 'block'; }
-function openRecharge() { document.getElementById('rechargePopup').style.display = 'block'; calcCoins(); renderRecharges(); }
-function openCoinsPage() { openRecharge(); }
-function openSocialList(t){
-  var db = getDB(); if(!db || !myProfile) return;
-  var path = t==='following' ? 'follows/'+myFbKey() : t==='followers' ? 'followers/'+myFbKey() : 'profileViews/'+myFbKey();
-  db.ref(path).once('value').then(function(snap){
-    var ids = []; snap.forEach(function(c){ ids.push(c.key); });
-    if(!ids.length){ showToast('No '+t+' yet'); return; }
-    var list = ids.map(function(id){ return users.find(function(u){ return (u.displayId||u.id)===id; }) || {id:id, displayId:id, name:id, city:'', avatar:'https://via.placeholder.com/80'}; });
-    var old = document.getElementById('socialListPopup'); if(old) old.remove();
-    var html = '<div id="socialListPopup" style="position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;overflow-y:auto"><div style="background:#161B22;margin:10% auto;border-radius:15px;max-width:500px;width:90%;padding:16px"><div style="display:flex;justify-content:space-between"><b style="color:#fff;font-size:18px">'+t+'</b><button onclick="document.getElementById(\'socialListPopup\').remove()" style="background:none;border:none;color:#888;font-size:28px;cursor:pointer">×</button></div>'
-      + list.map(function(u){ return '<div onclick="document.getElementById(\'socialListPopup\').remove();var _idx=users.findIndex(function(x){return (x.displayId||x.id)===\''+(u.displayId||u.id)+'\';});if(_idx>=0){filteredUsers=users.filter(function(z){return !(String(z.gender||\'\').toLowerCase()===\'male\');});var _f=filteredUsers.findIndex(function(x){return (x.displayId||x.id)===\''+(u.displayId||u.id)+'\';});if(_f>=0)openProfile(_f);}" style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #30363D;cursor:pointer"><img src="'+(u.avatar||'https://via.placeholder.com/80')+'" style="width:50px;height:50px;border-radius:50%;object-fit:cover"><div style="flex:1"><b style="color:#fff">'+(u.name||u.id)+'</b><div style="font-size:12px;color:#8B949E">ID: '+(u.displayId||u.id)+'</div></div><span style="color:#2196F3;font-weight:800">View →</span></div>'; }).join('')
-      + '</div></div>';
-    document.body.insertAdjacentHTML('beforeend', html);
-  });
-}
-function logoutMale() { if (confirm('Log out?')) { localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_male'); location.href = '../register/index.html'; } }
-function saveMaleProfile() {
-  myProfile.name = document.getElementById('editNameM').value.trim() || myProfile.name;
-  myProfile.city = document.getElementById('editCityM').value.trim();
-  myProfile.age = document.getElementById('editAgeM').value;
-  myProfile.bio = document.getElementById('editBioM').value.trim();
-  myProfile.gender = 'Male'; saveMyProfile();
-  try { if (window.PatanishaDB && myFbKey()) window.PatanishaDB.ref('users/' + myFbKey()).update({ name: myProfile.name, city: myProfile.city, age: myProfile.age, bio: myProfile.bio, photos: myProfile.photos || [], avatar: myProfile.photos && myProfile.photos[0] ? myProfile.photos[0] : myProfile.avatar, gender: 'Male' }); } catch (e) {}
-  refreshTopHeader(); showToast('✅ Profile saved'); showMeView();
-}
-function refreshTopHeader() {
-  if (!myProfile) return;
-  document.getElementById('topName').textContent = 'Hi, ' + shortName(myProfile.name) + ' 👋';
-  document.getElementById('topID').textContent = 'ID: ' + (myProfile.displayId || myProfile.id);
-  document.getElementById('topCoins').textContent = myProfile.coins || 0;
-  document.getElementById('topAvatar').src = getRealAvatar(myProfile) || myProfile.avatar || 'https://via.placeholder.com/80';
-}
-var WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-function itemTime(it) { if (it.createdAt) return Number(it.createdAt); if (it.ts) return Number(it.ts); if (it.date) { var t = Date.parse(it.date); if (!isNaN(t)) return t; } return Date.now(); }
-function autoDeleteOld() {
-  try {
-    var now = Date.now(), ch = false;
-    if (!Array.isArray(myProfile.recharges)) myProfile.recharges = _fixArr(myProfile.recharges);
-    if (!Array.isArray(myProfile.usage)) myProfile.usage = _fixArr(myProfile.usage);
-    if (Array.isArray(myProfile.recharges)) { var b = myProfile.recharges.length; myProfile.recharges = myProfile.recharges.filter(function (r) { return (now - itemTime(r)) < WEEK_MS; }); if (myProfile.recharges.length !== b) ch = true; }
-    if (Array.isArray(myProfile.usage)) { var b2 = myProfile.usage.length; myProfile.usage = myProfile.usage.filter(function (u) { return (now - itemTime(u)) < WEEK_MS; }); if (myProfile.usage.length !== b2) ch = true; }
-    if (ch) saveMyProfile();
-  } catch (e) {}
-}
-function copyAdminMpesa() {
-  var num = document.getElementById('adminMpesa').value || '';
-  try { navigator.clipboard.writeText(num).then(function () { var h = document.getElementById('copyMpesaHint'); if (h) h.style.display = 'block'; showToast('✅ Number copied'); }); } catch (e) { var inp = document.getElementById('adminMpesa'); inp.select(); document.execCommand('copy'); showToast('✅ Number copied'); }
-}
-function parseMpesaMessage() {
-  var el = document.getElementById('rechargeCode'); if (!el) return null;
-  var raw = (el.value || '').trim(), out = document.getElementById('codeExtracted');
-  if (!raw) { if (out) out.style.display = 'none'; el.dataset.parsedCode = ''; return null; }
-  var m = raw.toUpperCase().match(/\b([A-Z]{2,4}[0-9A-Z]{6,8})\b/) || raw.toUpperCase().match(/\b([A-Z0-9]{10})\b/);
-  var code = m ? m[1] : '';
-  var am = raw.match(/(?:Ksh|KES|KSH)\s*([\d,]+\.?\d*)/i);
-  if (am) { var av = parseFloat(am[1].replace(/,/g, '')); if (av >= 100) { document.getElementById('rechargeAmount').value = Math.round(av); calcCoins(); } }
-  if (code && out) { out.style.display = 'block'; out.style.color = '#4CAF50'; out.textContent = '✅ Code found: ' + code; el.dataset.parsedCode = code; }
-  else if (out) { out.style.display = 'block'; out.style.color = '#FF5252'; out.textContent = '⚠️ No code found'; el.dataset.parsedCode = ''; }
-  return code;
-}
-function pasteMpesaMessage() { navigator.clipboard.readText().then(function (t) { document.getElementById('rechargeCode').value = t; parseMpesaMessage(); }).catch(function () { showToast('Long-press → Paste'); }); }
-function clearMpesaMessage() { var el = document.getElementById('rechargeCode'); if (el) { el.value = ''; el.dataset.parsedCode = ''; } var o = document.getElementById('codeExtracted'); if (o) o.style.display = 'none'; }
-function calcCoins() {
-  var amt = parseInt(document.getElementById('rechargeAmount').value || '0');
-  var hint = document.getElementById('amountHint'); if (hint) hint.style.display = (amt && amt < 100) ? 'block' : 'none';
-  document.getElementById('rechargeCoins').value = amt ? (amt * 10) + ' Coins' : '';
-}
-// v1098 FIX: repair recharges before .some(), button -> Submitted, save local FIRST, push to Admin in 3 nodes
-async function submitRecharge(){
-  var btn=document.getElementById('submitRechargeBtn');
-  try{
-    var amt=parseInt(document.getElementById('rechargeAmount').value||'0');
-    if(!amt || amt<100){ showToast('⚠️ Min KES 100'); return; }
-    var raw=(document.getElementById('rechargeCode').value||'').trim().toUpperCase();
-    var code=document.getElementById('rechargeCode').dataset.parsedCode || parseMpesaMessage() || '';
-    if(!code) code=raw.replace(/[^A-Z0-9]/g,'');
-    if(!code || code.length<6){ showToast('⚠️ Paste M-Pesa Code (6+ chars)'); return; }
-    if(btn){ btn.disabled=true; btn.style.background='#4CAF50'; btn.textContent='⏳ Submitting...'; }
-    if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges);
-    if(myProfile.recharges.some(function(r){ return r && String(r.mpesaCode||'').toUpperCase()===code; })){
-      showToast('⚠️ This code was already submitted'); if(btn){ btn.disabled=false; btn.style.background='#2196F3'; btn.textContent='✅ Submit Recharge'; } return;
-    }
-    var coins=amt*10;
-    var entry={amount:amt,coins:coins,mpesaCode:code,date:new Date().toLocaleString(),status:'pending',createdAt:Date.now(),userId:myProfile.displayId||myProfile.id||'',name:myProfile.name||''};
-    myProfile.recharges.unshift(entry);
-    saveMyProfile();
-    try{ var pays=JSON.parse(localStorage.getItem('payments')||'[]'); if(!Array.isArray(pays)) pays=[]; pays.unshift({userId:entry.userId,txCode:code,amount:amt,coins:coins,status:'pending',createdAt:Date.now()}); localStorage.setItem('payments',JSON.stringify(pays)); }catch(e){}
-    try{
-      var db=getDB();
-      if(db){
-        var payload={userId:entry.userId,userFbKey:(typeof myFbKey==='function'?myFbKey():(myProfile._fbKey||'')),name:myProfile.name||'',amount:amt,coins:coins,mpesaCode:code,txCode:code,status:'pending',createdAt:Date.now(),date:entry.date};
-        await Promise.all([
-          db.ref('deposits').push(payload).catch(function(e){ console.log('deposits fail',e); }),
-          db.ref('rechargeRequests').push(payload).catch(function(e){ console.log('rechargeRequests fail',e); }),
-          db.ref('payments').push(payload).catch(function(e){ console.log('payments fail',e); })
-        ]);
-      }
-    }catch(e){ console.log('admin push failed',e); }
-    if(btn){ btn.style.background='#4CAF50'; btn.textContent='✅ Submitted'; }
-    showToast('✅ Submitted to Admin - pending');
-    renderRecharges();
-    document.getElementById('rechargeCode').value='';
-    document.getElementById('rechargeCode').dataset.parsedCode='';
-    if(document.getElementById('codeExtracted')) document.getElementById('codeExtracted').style.display='none';
-    setTimeout(function(){ if(btn){ btn.disabled=false; btn.style.background='#2196F3'; btn.textContent='✅ Submit Recharge'; } },3000);
-  }catch(e){
-    console.log('submitRecharge error',e);
-    showToast('❌ Submit failed - try again: '+e.message);
-    if(btn){ btn.disabled=false; btn.style.background='#2196F3'; btn.textContent='✅ Submit Recharge'; }
-  }
-}
-async function syncRechargesFromFirebase(){
-  try{
-    var db = getDB(); if(!db) return;
-    var snap = await db.ref('deposits').once('value');
-    if(!snap) return;
-    var byCode = {};
-    snap.forEach(function(c){
-      var v = c.val()||{};
-      var uid = String(v.userId||v.uid||v.id||'');
-      var fbk = String(v.userFbKey||'');
-      if(uid===String(myProfile.displayId||myProfile.id) || uid===String(myFbKey()) || fbk===String(myFbKey())){
-        if(v.mpesaCode) byCode[String(v.mpesaCode).toUpperCase()] = String(v.status||'pending').toLowerCase();
-      }
-    });
-    var changed = false;
-    if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges);
-    (myProfile.recharges||[]).forEach(function(r){
-      var s = byCode[String(r.mpesaCode||'').toUpperCase()];
-      if(s && r.status!==s){ r.status = s; changed = true; }
-    });
-    if(changed) saveMyProfile();
-  }catch(e){}
-}
-function renderRecharges() {
-  autoDeleteOld();
-  var box = document.getElementById('rechargeList'); if (!box) return;
-  if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges);
-  var list = myProfile.recharges || [];
-  if (!list.length) { box.innerHTML = '<p style="color:#8B949E;font-size:13px">No recharges yet. Auto-deletes after 7 days.</p>'; return; }
-  box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllRecharges()">🗑️ Delete All</button></div>'
-    + list.slice(0, 20).map(function (r, i) { return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES ' + (r.amount || 0) + ' → ' + (r.coins || 0) + ' coins • ' + (r.status || 'pending') + '<div style="font-size:11px;color:#8B949E">' + (r.date || '') + '</div></div><button class="del-btn" onclick="deleteOneRecharge(' + i + ')">🗑️</button></div>'; }).join('');
-  syncRechargesFromFirebase().then(function(){ var b2=document.getElementById('rechargeList'); if(!b2) return; if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges); var l2=myProfile.recharges||[]; if(l2.length){ b2.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllRecharges()">🗑️ Delete All</button></div>' + l2.slice(0,20).map(function(r,i){ return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES '+(r.amount||0)+' → '+(r.coins||0)+' coins • '+(r.status||'pending')+'<div style="font-size:11px;color:#8B949E">'+(r.date||'')+'</div></div><button class="del-btn" onclick="deleteOneRecharge('+i+')">🗑️</button></div>'; }).join(''); } });
-}
-function deleteOneRecharge(i) { if (!confirm('Delete this recharge?')) return; if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges); myProfile.recharges.splice(i, 1); saveMyProfile(); renderRecharges(); }
-function deleteAllRecharges() { if (!confirm('Delete ALL recharge history?')) return; myProfile.recharges = []; saveMyProfile(); renderRecharges(); }
-function showUsageHistory() {
-  autoDeleteOld();
-  var box = document.getElementById('usageList');
-  if (box) {
-    if(!Array.isArray(myProfile.usage)) myProfile.usage=_fixArr(myProfile.usage);
-    var u = myProfile.usage || [];
-    box.innerHTML = !u.length ? '<p style="color:#8B949E">No usage yet. Auto-deletes after 7 days.</p>'
-      : '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllUsage()">🗑️ Delete All</button></div>'
-      + u.slice(0, 20).map(function (x, i) { return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">' + (x.reason || 'Chat') + ' • -' + (x.coins || 0) + ' coins<div style="font-size:11px;color:#8B949E">' + (x.date || '') + '</div></div><button class="del-btn" onclick="deleteOneUsage(' + i + ')">🗑️</button></div>'; }).join('');
-  }
-  document.getElementById('usagePopup').style.display = 'block';
-}
-function deleteOneUsage(i) { if (!confirm('Delete this usage?')) return; if(!Array.isArray(myProfile.usage)) myProfile.usage=_fixArr(myProfile.usage); myProfile.usage.splice(i, 1); saveMyProfile(); showUsageHistory(); }
-function deleteAllUsage() { if (!confirm('Delete ALL usage?')) return; myProfile.usage = []; saveMyProfile(); showUsageHistory(); }
-function _mergeUser(v, docId) {
-  if (!v) return false;
-  var nu = normalizeUser(v, docId); if (!nu) return false;
-  var ex = users.find(function (x) { return (x._fbKey || x.displayId || x.id) === (nu._fbKey || nu.displayId || nu.id); });
-  if (ex) { Object.assign(ex, nu); return true; }
-  users.push(nu); return true;
-}
-function loadUsersFromFirebase() {
-  try { var db = getDB(); if (db) db.ref('users').once('value').then(function (snap) { var a = false; snap.forEach(function (c) { if (_mergeUser(c.val() || {}, c.key)) a = true; }); if (a) renderUsers(); }).catch(function () {}); } catch (e) {}
-}
-var _coinsListenerOn = false;
-function listenCoins() {
-  if (!myProfile || !window.PatanishaDB) return;
-  var key = myFbKey(); if(!key) return;
-  if(_coinsListenerOn) return; _coinsListenerOn = true;
-  try { window.PatanishaDB.ref('users/' + key + '/coins').on('value', function (s) {
-    var fb = Number(s.val() || 0);
-    if (fb !== Number(myProfile.coins || 0)) {
-      myProfile.coins = fb; saveMyProfile(); refreshTopHeader();
-    }
-  }); } catch (e) { _coinsListenerOn = false; }
-}
-var _chatUnread = 0;
-function setChatBadge(n){
-  _chatUnread = Number(n||0);
-  var b = document.getElementById('chatBadge');
-  if(!b) return;
-  if(_chatUnread > 0){ b.style.display='block'; b.textContent = _chatUnread > 99 ? '99+' : _chatUnread; }
-  else b.style.display='none';
-}
-function listenChatNotifications(){
-  if(!myProfile || !window.PatanishaDB) return;
-  function check(){
-    try{
-      if(window.ChatManager && typeof window.ChatManager.getUnreadCount === 'function'){ setChatBadge(window.ChatManager.getUnreadCount()); return; }
-      window.PatanishaDB.ref('chats/'+myFbKey()).once('value').then(function(snap){
-        var count = 0;
-        snap.forEach(function(m){ var v=m.val()||{}; if(!v.read && !v.seen && v.status!=='read' && (v.text||v.message||v.gift||v.photo||v.image||v.voice||v.video)) count++; });
-        setChatBadge(count);
-      }).catch(function(){});
-    }catch(e){}
-  }
-  check();
-  setInterval(check, 5000);
-}
-function listenAdminMessages() {
-  if (!myProfile || !window.PatanishaDB) return;
-  window.PatanishaDB.ref('adminMessages/' + myFbKey()).on('value', function (snap) {
-    var list = []; snap.forEach(function (c) { list.push(c.val() || {}); }); list.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
-    var hist = document.getElementById('adminChatHistoryMale');
-    if (hist) hist.innerHTML = list.length ? list.slice(-20).map(function (m) { return '<div style="background:#0D1117;padding:8px;border-radius:10px;margin:6px 0"><b>' + (m.fromId === myProfile.id || m.fromId === myProfile.displayId ? 'You' : 'Admin') + ':</b> ' + String(m.text || m.message || '') + '</div>'; }).join('') : '<p style="color:#8B949E;font-size:13px">No messages yet</p>';
-  });
-  try{
-    if(String(myFbKey())!==String(myProfile.displayId)){
-      window.PatanishaDB.ref('adminMessages/' + myProfile.displayId).on('value', function (snap) {
-        var list = []; snap.forEach(function (c) { list.push(c.val() || {}); }); list.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
-        var hist = document.getElementById('adminChatHistoryMale');
-        if (hist && list.length) hist.innerHTML = list.slice(-20).map(function (m) { return '<div style="background:#0D1117;padding:8px;border-radius:10px;margin:6px 0"><b>' + (m.fromId === myProfile.id || m.fromId === myProfile.displayId ? 'You' : 'Admin') + ':</b> ' + String(m.text || m.message || '') + '</div>'; }).join('');
-      });
-    }
-  }catch(e){}
-}
-function openAdminChatMale() { document.getElementById('adminChatPopupMale').style.display = 'block'; listenAdminMessages(); }
-function sendToAdminMale() {
-  var msg = (document.getElementById('adminMessageMale').value || '').trim();
-  if (!msg) { showToast('Type a message'); return; }
-  try { var p = { from: myProfile.name || 'User', fromId: myProfile.displayId || myProfile.id, to: 'admin', text: msg, message: msg, date: new Date().toLocaleString(), ts: Date.now(), status: 'unread' }; window.PatanishaDB.ref('adminMessages/' + myFbKey()).push(p); window.PatanishaDB.ref('adminInbox').push(p); } catch (e) {}
-  document.getElementById('adminMessageMale').value = ''; showToast('✅ Sent to Admin'); listenAdminMessages();
-}
-let _pvPhotos = [], _pvIdx = 0;
-function openPhotoViewer(photos, idx) {
-  _pvPhotos = photos || []; _pvIdx = idx || 0;
-  var old = document.getElementById('photoViewer'); if (old) old.remove();
-  var html = '<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column">'
-    + '<div style="display:flex;justify-content:space-between;padding:12px;color:#fff"><button onclick="document.getElementById(\'photoViewer\').remove()" style="background:#333;color:#fff;border:none;padding:10px 16px;border-radius:20px;font-weight:700;cursor:pointer">← Back</button><b>' + (_pvIdx + 1) + ' / ' + _pvPhotos.length + '</b><span style="width:70px"></span></div>'
-    + '<div style="flex:1;display:flex;align-items:center;justify-content:center"><img src="' + _pvPhotos[_pvIdx] + '" style="max-width:92vw;max-height:70vh;object-fit:contain;border-radius:12px"></div></div>';
-  document.body.insertAdjacentHTML('beforeend', html);
-}
-function startPresence() {
-  if (!myProfile || !window.PatanishaDB) return;
-  function mark() { try { window.PatanishaDB.ref('users/' + myFbKey()).update({ online: true, lastSeen: Date.now(), name: myProfile.name || '', gender: 'Male', city: myProfile.city || '', avatar: getRealAvatar(myProfile) || myProfile.avatar || '', displayId: myProfile.displayId || myProfile.id }); } catch (e) {} }
-  mark(); setInterval(mark, 15000);
-}
-renderUsers();
-refreshTopHeader();
-listenCoins();
-listenChatNotifications();
-autoDeleteOld();
-</script>
-<script src="../referral.js"></script>
-<script src="../social.js"></script>
-<script src="chat-manager.js?v=1096"></script>
-<script>
-loadUsersFromFirebase();
-if (typeof startPresence === 'function') startPresence();
-if (typeof listenAdminMessages === 'function') listenAdminMessages();
-setTimeout(function () { if (typeof checkMissedCalls === 'function') checkMissedCalls(); }, 2000);
-setTimeout(function () { loadUsersFromFirebase(); }, 500);
-</script>
-<script>
-(function () {
-  function closeAllPopups(){
-    var ids = ['photoViewer','profilePopup','mePopup','rechargePopup','infoPopup','usagePopup','adminChatPopupMale','socialListPopup','chatPopup','chatInboxPopup','chatWindow','chatScreen','callScreen'];
-    ids.forEach(function(id){ var el=document.getElementById(id); if(el){ if(id==='photoViewer') el.remove(); else el.style.display='none'; } });
-    try{ document.querySelectorAll('#callScreen').forEach(function(el){ el.style.display='none'; }); }catch(e){}
-    try{ if(window.ChatManager && window.ChatManager.closeChat) window.ChatManager.closeChat(); }catch(e){}
-    try{ if(typeof closeProfile==='function') closeProfile(); }catch(e){}
-  }
-  try { history.pushState({patanishaHome:1},''); } catch(e){}
-  window.addEventListener('popstate', function () {
-    try { history.pushState({patanishaHome:1},''); } catch(e){}
-    closeAllPopups();
-    try{ if(typeof goHome==='function') goHome(); }catch(e){}
-    window.scrollTo(0,0);
-  });
-})();
-</script>
-</body>
-</html>
+ChatManager.renderMessages=function(msgs,force){var box=document.getElementById('chatMessages');if(!box)return;try{(msgs||[]).forEach(function(m){_checkViewCredit(m);if(m&&(m.type==='call-event'||m.type==='missed')){var _cp=_callPillText(m); m.text=_cp.text;}});}catch(e){}var _seenD={},_deduped=[];(msgs||[]).forEach(function(m){var k=m._key||('tmp_'+(m._tempId||'')+'_'+(m.fromId||'')+'_'+(m.text||'')+'_'+Math.floor((m.ts||0)/2000));if(_seenD[k])return;_seenD[k]=1;_deduped.push(m);});msgs=_deduped;var renderKey=(msgs||[]).length+'_'+((msgs||[]).length?((msgs[msgs.length-1]||{}).ts||0)+'_'+((msgs[msgs.length-1]||{}).text||''):'')+'_'+((msgs||[]).map(function(x){return x.status||'';}).join(''));if(!force&&renderKey===this._lastRenderKey)return;this._lastRenderKey=renderKey;if(!msgs||msgs.length===0){box.innerHTML='<div style="text-align:center;color:#8B949E;padding:30px">Say Hi to '+getDisplayName(this.currentChatUser)+' 👋<br><span style="font-size:12px">FREE for you - reply to earn HELD coins</span></div>';return;}var seenCallMsg=new Set();var filtered=(msgs||[]).filter(function(m){if(m&&m.type==='call-event'&&m.callId){var ck=m.callId+'_'+(m.callStatus||m.status||'');if(seenCallMsg.has(ck))return false;seenCallMsg.add(ck);}return true;});function earnStateFor(boyMsg,boyIndex){for(var i=boyIndex+1;i<filtered.length;i++){if(String(filtered[i].fromId)===String(_myFb())&&filtered[i].type!=='call-event')return 'replied';}if(Date.now()-(boyMsg.ts||0)>60*60*1000)return 'timeout';return 'pending';}var wasAtBottom=(box.scrollHeight-box.scrollTop-box.clientHeight)<80;box.innerHTML=filtered.map(function(m,idx){if(m.type==='missed'||m.type==='call-event'){var _cp2=_callPillText(m);return '<div style="text-align:center;margin:10px 0"><span style="display:inline-block;background:'+_cp2.bg+';color:#fff;padding:8px 14px;border-radius:20px;font-size:13px">'+String(m.text||'Call event').replace(/</g,'&lt;')+'</span></div>';}var mine=(String(m.fromId)===String(_myId())||String(m.fromId)===String(_myFb())||String(m.fromDisplayId)===String(_myId()));var mediaHtml=_mediaHtml(m,mine);var inner='';if(mediaHtml)inner=mediaHtml;else if(m.type==='voice')inner='<audio controls controlsList="nodownload" src="'+(m.audio||'')+'" style="max-width:200px"></audio>';else inner=String(m.text||'').replace(/</g,'&lt;');if(mine&&m.lockedForMale&&(m.type==='photo'||m.type==='video'))inner+='<div style="font-size:11px;color:#FFD700;margin-top:4px">🔒 Male pays to view • You earn it</div>';if(m.giftCoins&&!mine)inner+='<div style="background:#FFD700;color:#000;padding:10px;border-radius:12px;text-align:center;margin-top:8px;font-weight:800">🎁 Gift HELD • Reply to get '+Number(m.giftCoins||0)+' coins 💰</div>';if(m.giftCoins&&mine)inner+='<div style="font-size:11px;color:#aaa;margin-top:4px">Gift sent</div>';if(m.status==='sending')inner+='<div style="font-size:11px;color:#FFD700">⏳ Sending...</div>';if(m.status==='sent'&&mine)inner+='<div style="font-size:12px;color:#aaa">Sent</div>';if(mine){var isRead=(m.status==='read'||m.read===true||m.seen===true);if(isRead)inner+='<div style="font-size:12px;color:#4FC3F7;font-weight:800;margin-top:3px;text-align:right">✓✓</div>';else if(m.status==='sent')inner+='<div style="font-size:12px;color:#aaa;margin-top:3px;text-align:right">✓✓</div>';else if(m.status==='sending')inner+='<div style="font-size:12px;color:#aaa;margin-top:3px;text-align:right">✓</div>';}var earnHtml='';if(!mine&&m.type!=='call-event'&&!m.giftCoins){var st2=earnStateFor(m,idx);if(st2==='replied')earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Replied ✓</div>';else if(st2==='timeout')earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Timeout • Returned to him</div>';else earnHtml='<div style="font-size:13px;color:#E6C200;font-weight:700;margin-top:6px">Reply to get '+_earnAmtFor(m)+' coins 💰</div>';}return '<div style="display:flex;align-items:flex-end;gap:6px;justify-content:'+(mine?'flex-end':'flex-start')+';margin:8px 0"><span style="display:inline-block;background:'+(mine?'#E91E63':'#161B22')+';color:#fff;padding:10px 14px;border-radius:15px;max-width:75%;text-align:left">'+inner+earnHtml+'<div style="font-size:10px;color:#aaa;margin-top:3px">'+(m.time||'')+'</div></span></div>';}).join('');if(wasAtBottom||force)box.scrollTop=box.scrollHeight;};
+ChatManager.closeChat=function(){if(this._listeners.length){try{var db0=getDB();if(db0){this._listeners.forEach(function(L){db0.ref('chats/'+L.cid+'/messages').off('child_added',L.fn);db0.ref('chats/'+L.cid+'/messages').off('child_changed',L.fn);db0.ref('chats/'+L.cid+'/messages').off('value',L.fn);});}}catch(e){}}this._listeners=[];var el=document.getElementById('chatPopup');if(el)el.remove();};
+ChatManager.sendChatMessage=async function(){if(_femaleSendLock)return;_femaleSendLock=true;setTimeout(function(){_femaleSendLock=false;},1200);var ep=document.getElementById('emojiPanel');if(ep)ep.style.display='none';var inp=document.getElementById('chatInput');if(!inp||!this.currentChatUser){_femaleSendLock=false;return;}var msg=inp.value;if(!msg.trim()){_femaleSendLock=false;return;}inp.value='';var ok=await this.sendMessage(this.currentChatUser,msg);if(!ok)inp.value=msg;};
+ChatManager.sendMessage=async function(toUser,message){if(!message||!message.trim())return false;var to=(typeof toUser==='string')?{name:toUser,id:toUser}:Object.assign({},toUser);var _fbK=_otherFb(to);to.id=_fbK;to.displayId=_otherId(to);to._fbKey=_fbK;saveTalkedTo(to);var db=getDB();if(!db){if(typeof showToast!=='undefined')showToast('Firebase not loaded - reload page');return false;}var chatId=_canonicalChatId(to);var newMsg={fromId:_myFb(),fromFbKey:_myFb(),fromDisplayId:_myDisp(),from:myProfile.name,toId:_otherFb(to),toFbKey:_otherFb(to),to:to.name,text:message,type:'text',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sending',cost:0,_tempId:'tmp_'+Date.now()};this._msgs=[].concat(this._msgs||[],[newMsg]);saveCachedMsgs(chatId,this._msgs);this._lastRenderKey='';this.renderMessages(this._msgs,true);try{var key=await writeAll(to,Object.assign({},newMsg,{status:'sent'}));newMsg.status='sent';newMsg._key=key;delete newMsg._tempId;saveCachedMsgs(chatId,this._msgs);this.renderMessages(this._msgs,true);var got=await releaseMyPending(to);var direct=0;try{var list=(this._msgs||[]).slice();for(var i=0;i<list.length;i++){var mm=list[i];if(!mm)continue;if(Date.now()-Number(mm.ts||0)>2*60*1000)continue;var isHis=String(mm.fromId)!==String(_myId())&&String(mm.fromId)!==String(_myFb());if(!isHis)continue;var kk=mm._key||('msg_'+(mm.ts||0)+'_'+String(mm.text||'').slice(0,20));if(mm.giftCoins){direct+=_creditDirect(Number(mm.giftCoins||0),'Gift: '+(mm.giftName||'Gift'),'gift_'+kk);}else if(mm.type==='photo'){direct+=_creditDirect(10,'Photo reply','photo_'+kk);}else if(mm.type==='video'){direct+=_creditDirect(20,'Video reply','video_'+kk);}else if(mm.type==='voice'){direct+=_creditDirect(10,'Voice reply','voice_'+kk);}else if(mm.type==='text'&&mm.text){direct+=_creditDirect(10,'Chat reply','chat_'+kk);}}}catch(e){}var totalGot=got+direct;if(totalGot>0)_showGotCoinsNotice(totalGot);try{showPendingBanner(to);}catch(e){}return true;}catch(e){this._msgs=this._msgs.filter(function(m){return m!==newMsg;});saveCachedMsgs(chatId,this._msgs);this.renderMessages(this._msgs,true);if(typeof showToast!=='undefined')showToast('❌ Send failed - no earnings taken, try again');return false;}};
+ChatManager.startVoiceCall=function(u){_listenForIncomingCalls();return _startRealCall(u,'voice');};ChatManager.startVideoCall=function(u){_listenForIncomingCalls();return _startRealCall(u,'video');};
+ChatManager.acceptCall=async function(){if(_callAnswered)return;_callAnswered=true;try{var ab=document.getElementById('acceptCallBtn');if(ab){ab.style.opacity='0.3';ab.style.pointerEvents='none';ab.disabled=true;setTimeout(function(){if(ab)ab.style.display='none';},300);}}catch(e){}var db=getDB();if(!db||!_currentCallId)return;var st=document.getElementById('callStatusText');if(st)st.textContent='Connecting...';try{_localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:_currentCallType==='video'?{facingMode:'user'}:false});}catch(e){if(typeof showToast!=='undefined')showToast('Allow Mic/Camera — tap 🔒 → Allow');this.endCall();return;}if(_currentCallType==='video'){var lv=document.getElementById('localVideo');if(lv){lv.srcObject=_localStream;lv.style.display='block';}}var snap=await db.ref('calls/'+_currentCallId).once('value');var call=snap.val();if(!call)return;if(!_currentCallOther&&call)_currentCallOther={id:call.fromDisplayId||call.from,_fbKey:call.from||call.fromRawId,displayId:call.fromDisplayId||call.from,name:call.fromName||'',avatar:call.fromAvatar||''};try{await db.ref('calls/'+_currentCallId+'/status').set('connected');}catch(e){}_peerConn=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},_TURN_F,_TURN_F2]});_localStream.getTracks().forEach(function(t){_peerConn.addTrack(t,_localStream);});_peerConn.ontrack=function(e){_callConnected=true;var rv=document.getElementById('remoteVideo');if(rv){rv.srcObject=e.streams[0];rv.style.display='block';}var s=document.getElementById('callStatusText');if(s)s.textContent='✅ Connected';_startCallBilling();};_peerConn.onicecandidate=function(e){if(e.candidate)db.ref('calls/'+_currentCallId+'/calleeCandidates').push(e.candidate.toJSON());};await _peerConn.setRemoteDescription(new RTCSessionDescription(call.offer));var answer=await _peerConn.createAnswer();await _peerConn.setLocalDescription(answer);await db.ref('calls/'+_currentCallId+'/answer').set({type:answer.type,sdp:answer.sdp});var s2=document.getElementById('callStatusText');if(s2)s2.textContent='✅ Connected';try{var ab2=document.getElementById('acceptCallBtn');if(ab2)ab2.style.display='none';}catch(e){}_startCallBilling();_attachCallStatusListener();db.ref('calls/'+_currentCallId+'/callerCandidates').on('child_added',function(s){if(_peerConn)_peerConn.addIceCandidate(new RTCIceCandidate(s.val())).catch(function(){});});};
+ChatManager.endCall=async function(){var id=_currentCallId;var wasRinging=(_callConnected===false&&_callAnswered===false);var wasConn=(_callConnected||_callAnswered);var other=_currentCallOther;var wasIncoming=_callWasIncoming;var wasSelfReject=_selfRejected;var ctype=_currentCallType||'voice';_selfEndedCall=true;try{_cleanupCall();}catch(e){}document.querySelectorAll('#callScreen').forEach(function(el){el.remove();});if(typeof showToast!=='undefined')showToast('Call ended');if(!id){_selfEndedCall=false;return;}try{var db=getDB();if(db){db.ref('calls/'+id+'/status').set('ended').catch(function(){});}}catch(e){}if(wasConn){setTimeout(function(){try{refreshMyEarningsFromFirebase();}catch(e){}},2000);setTimeout(function(){try{refreshMyEarningsFromFirebase();}catch(e){}},5000);setTimeout(function(){try{refreshMyEarningsFromFirebase();}catch(e){}},8000);}if(wasRinging&&other&&wasSelfReject){try{recordCallEvent({id:_otherFb(other),_fbKey:_otherFb(other),name:other.name,avatar:other.avatar},ctype,'rejected',0);}catch(e){}}else if(wasRinging&&other&&!wasIncoming){try{var meN=(typeof myProfile!=='undefined'&&myProfile&&myProfile.name)?myProfile.name:'Pamela';var _db2=getDB();if(_db2){var _cid2=_canonicalChatId(other);var _mk2=(id+'_cancelled').replace(/[.$#\[\]\/]/g,'_');_db2.ref('chats/'+_cid2+'/messages/'+_mk2).set({fromId:'system',from:'System',toId:_otherFb(other),text:'📞 Call cancelled',type:'call-event',callType:ctype,callStatus:'cancelled',ts:Date.now(),time:new Date().toLocaleTimeString(),callId:id});}}catch(e){}}_selfRejected=false;setTimeout(function(){_selfEndedCall=false;},3000);};
+ChatManager.rejectCall=async function(){_selfRejected=true;await ChatManager.endCall();};
+ChatManager.toggleMute=function(){_isMuted=!_isMuted;if(_localStream){try{_localStream.getAudioTracks().forEach(function(t){t.enabled=!_isMuted;});}catch(e){}}var b=document.getElementById('muteBtn');if(b)b.textContent=_isMuted?'🔇':'🎤';if(typeof showToast!=='undefined')showToast(_isMuted?'Muted 🔇':'Unmuted 🎤');return _isMuted;};
+ChatManager.openGallery=function(){var i=document.getElementById('photoGalleryInput');if(i){i.value='';i.click();}};ChatManager.openCamera=function(){var i=document.getElementById('photoCameraInput');if(i){i.value='';i.click();}};ChatManager.openVideoPicker=function(){var i=document.getElementById('videoGalleryInput');if(i){i.value='';i.click();}};
+ChatManager.handlePhotoSelected=function(file){if(!file)return;if(!file.type.startsWith('image/')){if(typeof showToast!=='undefined')showToast('Please select a photo.');return;}var self=this;if(typeof showToast!=='undefined')showToast('📤 Sending photo...');var reader=new FileReader();reader.onload=function(e){var img=new Image();img.onload=function(){var maxW=600,maxH=600,w=img.width,h=img.height;if(w>maxW){h=h*(maxW/w);w=maxW;}if(h>maxH){w=w*(maxH/h);h=maxH;}var c=document.createElement('canvas');c.width=Math.round(w);c.height=Math.round(h);c.getContext('2d').drawImage(img,0,0,c.width,c.height);var data=c.toDataURL('image/jpeg',0.45);if(data.length>900*1024){if(typeof showToast!=='undefined')showToast('❌ Photo still too big - pick a smaller photo');return;}self.sendPhoto(self.currentChatUser,data);};img.src=e.target.result;};reader.readAsDataURL(file);};
+ChatManager.handleVideoSelected=function(file){if(!file)return;var self=this;var name=String(file.name||'').toLowerCase();var isV=name.indexOf('.mp4')>=0||name.indexOf('.webm')>=0||name.indexOf('.mov')>=0||name.indexOf('.3gp')>=0||name.indexOf('.mkv')>=0;var isT=file.type&&String(file.type).indexOf('video/')===0;if(!isT&&!isV){if(typeof showToast!=='undefined')showToast('Please select a video.');return;}if(file.size<=5*1024*1024){if(typeof showToast!=='undefined')showToast('📤 Sending video...');var r0=new FileReader();r0.onload=function(e){self.sendVideo(self.currentChatUser,e.target.result);};r0.onerror=function(){if(typeof showToast!=='undefined')showToast('❌ Video failed - try again');};r0.readAsDataURL(file);return;}if(typeof showToast!=='undefined')showToast('✂️ Checking video...');var url=URL.createObjectURL(file);var probe=document.createElement('video');probe.preload='metadata';probe.src=url;probe.onloadedmetadata=function(){var dur=probe.duration||0;URL.revokeObjectURL(url);if(dur<=30){if(typeof showToast!=='undefined')showToast('📤 Sending video...');var r=new FileReader();r.onload=function(e){self.sendVideo(self.currentChatUser,e.target.result);};r.readAsDataURL(file);return;}if(typeof showToast!=='undefined')showToast('✂️ Trimming fast... please wait');ChatManager._autoTrimVideo(file,30,function(d){if(!d){if(typeof showToast!=='undefined')showToast('❌ Resize failed - try a shorter video');return;}if(typeof showToast!=='undefined')showToast('📤 Sending video...');self.sendVideo(self.currentChatUser,d);});};probe.onerror=function(){URL.revokeObjectURL(url);if(typeof showToast!=='undefined')showToast('✂️ Trimming fast... please wait');ChatManager._autoTrimVideo(file,30,function(d){if(!d){if(typeof showToast!=='undefined')showToast('❌ Resize failed - try a shorter video');return;}self.sendVideo(self.currentChatUser,d);});};};
+ChatManager._autoTrimVideo=function(file,maxSec,cb){try{var url=URL.createObjectURL(file);var video=document.createElement('video');video.muted=true;video.playsInline=true;video.preload='auto';video.src=url;video.onloadedmetadata=function(){var w=video.videoWidth||480,h=video.videoHeight||480,scale=Math.min(1,288/Math.max(w,h)),cw=Math.round(w*scale/2)*2,ch=Math.round(h*scale/2)*2;var canvas=document.createElement('canvas');canvas.width=cw;canvas.height=ch;var ctx=canvas.getContext('2d');var stream=canvas.captureStream(15);var rec=null;try{rec=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:150000});}catch(e){try{rec=new MediaRecorder(stream,{videoBitsPerSecond:150000});}catch(e2){URL.revokeObjectURL(url);cb(null);return;}}var chunks=[];rec.ondataavailable=function(e){if(e.data.size)chunks.push(e.data);};rec.onstop=function(){URL.revokeObjectURL(url);var blob=new Blob(chunks,{type:'video/webm'});var fr=new FileReader();fr.onload=function(e){cb(e.target.result);};fr.readAsDataURL(blob);};try{video.playbackRate=2.0;}catch(e){}video.play().catch(function(){});rec.start(500);var dt=setInterval(function(){try{ctx.drawImage(video,0,0,cw,ch);}catch(e){}if(video.currentTime>=maxSec||video.ended){clearInterval(dt);try{rec.stop();}catch(e){}try{video.pause();}catch(e){}}},66);setTimeout(function(){if(rec.state==='recording'){clearInterval(dt);try{rec.stop();}catch(e){}}},(Math.ceil(maxSec/2)+3)*1000);};video.onerror=function(){URL.revokeObjectURL(url);cb(null);};}catch(e){cb(null);}};
+ChatManager.sendPhoto=async function(toUser,photoData){if(!myProfile)return false;if(photoData&&photoData.length>900*1024){if(typeof showToast!=='undefined')showToast('❌ Photo too big - pick a smaller photo');return false;}var _fbP=_otherFb(toUser);toUser.id=_fbP;toUser.displayId=_otherId(toUser);toUser._fbKey=_fbP;saveTalkedTo(toUser);var db=getDB();if(!db){if(typeof showToast!=='undefined')showToast('Firebase not loaded');return false;}var cid=_canonicalChatId(toUser);var nm={fromId:_myFb(),fromFbKey:_myFb(),fromDisplayId:_myDisp(),from:myProfile.name,toId:_otherFb(toUser),toFbKey:_otherFb(toUser),to:toUser.name,type:'photo',photo:photoData,text:'📷 Photo',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',cost:0,lockedForMale:true,viewCost:PHOTO_VIEW_COST};this._msgs=(this._msgs||[]).concat([nm]);saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);try{var k=await writeAll(toUser,Object.assign({},nm));nm._key=k;saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);return true;}catch(e){this._msgs=this._msgs.filter(function(m){return m!==nm;});saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);if(typeof showToast!=='undefined')showToast('❌ Photo failed');return false;}};
+ChatManager.sendVideo=async function(toUser,videoData){if(!myProfile)return false;var _fbV=_otherFb(toUser);toUser.id=_fbV;toUser.displayId=_otherId(toUser);toUser._fbKey=_fbV;saveTalkedTo(toUser);var db=getDB();if(!db){if(typeof showToast!=='undefined')showToast('Firebase not loaded');return false;}var cid=_canonicalChatId(toUser);var nm={fromId:_myFb(),fromFbKey:_myFb(),fromDisplayId:_myDisp(),from:myProfile.name,toId:_otherFb(toUser),toFbKey:_otherFb(toUser),to:toUser.name,type:'video',video:videoData,text:'🎬 Video',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',cost:0,lockedForMale:true,viewCost:VIDEO_VIEW_COST};this._msgs=(this._msgs||[]).concat([nm]);saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);try{var k=await writeAll(toUser,Object.assign({},nm));nm._key=k;saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);return true;}catch(e){this._msgs=this._msgs.filter(function(m){return m!==nm;});saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);if(typeof showToast!=='undefined')showToast('❌ Video failed');return false;}};
+ChatManager.mediaRecorder=null;ChatManager.audioChunks=[];ChatManager._recTimer=null;
+ChatManager.startVoiceMessage=function(){if(this.mediaRecorder&&this.mediaRecorder.state==='recording'){this.stopVoiceMessage();return true;}if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){if(typeof showToast!=='undefined')showToast('Voice recording not supported');return false;}var self=this;navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){self.audioChunks=[];try{self.mediaRecorder=new MediaRecorder(stream,{audioBitsPerSecond:32000});}catch(e){self.mediaRecorder=new MediaRecorder(stream);}self.mediaRecorder.ondataavailable=function(e){if(e.data.size>0)self.audioChunks.push(e.data);};self.mediaRecorder.onstop=function(){var b=new Blob(self.audioChunks,{type:self.mediaRecorder.mimeType||'audio/webm'});stream.getTracks().forEach(function(t){t.stop();});var r=new FileReader();r.onload=function(e){self.sendVoiceMessage(self.currentChatUser,e.target.result);};r.readAsDataURL(b);};self.mediaRecorder.start(250);var old=document.getElementById('voiceRecBar');if(old)old.remove();var bar=document.createElement('div');bar.id='voiceRecBar';bar.style.cssText='position:fixed;bottom:110px;left:12px;right:12px;background:#E91E63;color:#fff;padding:14px;border-radius:16px;z-index:999999;display:flex;align-items:center;gap:10px;justify-content:space-between';bar.innerHTML='<span>🔴 <b>Recording...</b> <span id="voiceRecTime">0:00 / 1:00</span></span><button onclick="ChatManager.stopVoiceMessage()" style="background:#fff;color:#000;border:none;padding:10px 16px;border-radius:20px;font-weight:800;cursor:pointer">✅ Send</button><button onclick="ChatManager.cancelVoiceMessage()" style="background:#333;color:#fff;border:none;padding:10px 14px;border-radius:20px;font-weight:700;cursor:pointer">✕ Cancel</button>';document.body.appendChild(bar);var sec=0;self._recTimer=setInterval(function(){sec++;var el=document.getElementById('voiceRecTime');if(el)el.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+' / 1:00';if(sec>=60)self.stopVoiceMessage();},1000);}).catch(function(){if(typeof showToast!=='undefined')showToast('Microphone permission required');});return true;};
+ChatManager.stopVoiceMessage=function(){if(this._recTimer)clearInterval(this._recTimer);this._recTimer=null;var b=document.getElementById('voiceRecBar');if(b)b.remove();if(this.mediaRecorder&&this.mediaRecorder.state==='recording')this.mediaRecorder.stop();};
+ChatManager.cancelVoiceMessage=function(){if(this._recTimer)clearInterval(this._recTimer);this._recTimer=null;var b=document.getElementById('voiceRecBar');if(b)b.remove();this.audioChunks=[];if(this.mediaRecorder&&this.mediaRecorder.state==='recording'){this.mediaRecorder.onstop=null;try{this.mediaRecorder.stop();}catch(e){}}if(typeof showToast!=='undefined')showToast('Voice cancelled');};
+ChatManager.sendVoiceMessage=async function(toUser,audioData){if(typeof myProfile==='undefined'||!myProfile)return false;var _fbA=_otherFb(toUser);toUser.id=_fbA;toUser.displayId=_otherId(toUser);toUser._fbKey=_fbA;saveTalkedTo(toUser);var cid=_canonicalChatId(toUser);var nm={fromId:_myFb(),fromFbKey:_myFb(),fromDisplayId:_myDisp(),from:myProfile.name,toId:_otherFb(toUser),toFbKey:_otherFb(toUser),to:toUser.name,type:'voice',audio:audioData,text:'🎤 Voice',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',cost:0};this._msgs=(this._msgs||[]).concat([nm]);saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);try{var k=await writeAll(toUser,Object.assign({},nm));nm._key=k;saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);return true;}catch(e){this._msgs=this._msgs.filter(function(m){return m!==nm;});saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);if(typeof showToast!=='undefined')showToast('❌ Voice failed');return false;}};
+ChatManager.openGiftPanel=function(user){var gid='giftPanelPopup';if(document.getElementById(gid))document.getElementById(gid).remove();var gifts=[{name:'Rose',coins:20,icon:'🌹'},{name:'Heart',coins:50,icon:'❤️'},{name:'Teddy',coins:80,icon:'🧸'},{name:'Flower',coins:100,icon:'🌸'},{name:'Chocolate',coins:150,icon:'🍫'},{name:'Butterfly',coins:200,icon:'🦋'},{name:'Star',coins:300,icon:'⭐'},{name:'Crown',coins:500,icon:'👑'}];var btns=gifts.map(function(g,i){return '<button onclick="ChatManager.selectGift('+i+',\''+gid+'\')" style="background:#21262D;color:#fff;border:1px solid #30363D;border-radius:18px;min-height:120px;cursor:pointer;padding:8px 5px"><div style="font-size:44px">'+g.icon+'</div><div style="font-size:14px;font-weight:600;color:#F59E0B">'+g.coins+' coins</div><div style="margin-top:5px;font-size:14px">'+g.name+'</div></button>';}).join('');document.body.insertAdjacentHTML('beforeend','<div id="'+gid+'" style="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center"><div style="width:100%;max-width:650px;max-height:90vh;background:#161B22;color:#fff;border-radius:25px 25px 0 0;overflow:hidden;display:flex;flex-direction:column"><div style="padding:18px 20px 12px;display:flex;align-items:center;justify-content:space-between"><div style="font-size:20px;font-weight:800">Send Gift 🎁</div><button onclick="document.getElementById(\''+gid+'\').remove()" style="width:40px;height:40px;border:none;border-radius:50%;background:#21262D;color:#fff;font-size:25px;cursor:pointer">×</button></div><div style="flex:1;overflow-y:auto;padding:0 12px 20px"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">'+btns+'</div></div><div style="padding:12px 20px;border-top:1px solid #30363D;color:#8B949E;font-size:13px;text-align:center">Sending gift to <strong style="color:#fff">'+getDisplayName(user)+'</strong> • Balance: '+(myProfile?myProfile.earnings||0:0)+' coins</div></div></div>');};
+ChatManager.selectGift=function(index,gid){if(_giftBusy){if(typeof showToast!=='undefined')showToast('⏳ Sending gift...');return;}_giftBusy=true;try{var p=document.getElementById(gid||'giftPanelPopup');if(p)p.remove();}catch(e){}var gifts=[{name:'Rose',coins:20,icon:'🌹'},{name:'Heart',coins:50,icon:'❤️'},{name:'Teddy',coins:80,icon:'🧸'},{name:'Flower',coins:100,icon:'🌸'},{name:'Chocolate',coins:150,icon:'🍫'},{name:'Butterfly',coins:200,icon:'🦋'},{name:'Star',coins:300,icon:'⭐'},{name:'Crown',coins:500,icon:'👑'}];var g=gifts[index];if(!g){_giftBusy=false;return;}this.sendGift(g,this.currentChatUser);setTimeout(function(){_giftBusy=false;},3000);};
+ChatManager.sendGift=async function(gift,toUser){if(!myProfile)return false;var _fbG=_otherFb(toUser);toUser.id=_fbG;toUser.displayId=_otherId(toUser);toUser._fbKey=_fbG;var cost=Number(gift.coins||0);if(Number(myProfile.earnings||0)<cost){if(typeof showToast!=='undefined')showToast('⚠️ Not enough earnings for '+gift.name);return false;}var dbG=getDB();if(!dbG){if(typeof showToast!=='undefined')showToast('Firebase not loaded');return false;}var maleFb=_otherFb(toUser);var did=false;try{await dbG.ref('users/'+_safeFbId(_myFb())+'/earnings').transaction(function(c){c=Number(c||0);if(c<cost)return;did=true;return c-cost;});if(!did){if(typeof showToast!=='undefined')showToast('⚠️ Not enough earnings');return false;}await dbG.ref('users/'+_safeFbId(_myFb())+'/coins').transaction(function(c){return Math.max(0,Number(c||0)-cost);});}catch(e){return false;}myProfile.earnings=Math.max(0,Number(myProfile.earnings||0)-cost);myProfile.coins=Math.max(0,Number(myProfile.coins||0)-cost);saveMyProfileFemale();try{await dbG.ref('users/'+_safeFbId(maleFb)+'/coins').transaction(function(c){return Number(c||0)+cost;});}catch(e){}try{await dbG.ref('users/'+_safeFbId(maleFb)+'/earnings').transaction(function(c){return Number(c||0)+cost;});}catch(e){}try{await dbG.ref('users/'+_safeFbId(maleFb)+'/earningsHistory/'+('giftF_'+Date.now())).set({amount:cost,reason:'Gift: '+gift.name,fromName:myProfile.name||'',ts:Date.now(),date:new Date().toLocaleString()});}catch(e){}try{await dbG.ref('users/'+_safeFbId(_myFb())+'/earningsHistory/'+('giftSent_'+Date.now())).set({amount:-cost,reason:'Gift Sent: '+gift.name,fromName:toUser.name||'',ts:Date.now(),date:new Date().toLocaleString()});}catch(e){}var cid=_canonicalChatId(toUser);var nm={fromId:_myFb(),fromFbKey:_myFb(),fromDisplayId:_myDisp(),from:myProfile.name,toId:_otherFb(toUser),toFbKey:_otherFb(toUser),to:toUser.name,text:gift.icon+' Sent '+gift.name+' gift ('+gift.coins+' coins)',type:'text',time:new Date().toLocaleTimeString(),ts:Date.now(),status:'sent',cost:0,giftName:gift.name,giftCoins:gift.coins,giftIcon:gift.icon};this._msgs=(this._msgs||[]).concat([nm]);saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);try{var k=await writeAll(toUser,Object.assign({},nm));nm._key=k;saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);if(typeof showToast!=='undefined')showToast('🎁 Gift sent -'+cost+' coins');return true;}catch(e){this._msgs=this._msgs.filter(function(m){return m!==nm;});saveCachedMsgs(cid,this._msgs);this.renderMessages(this._msgs,true);return false;}};
+window.ChatManager=ChatManager;
+window._forceEndCall=function(){try{if(window.ChatManager)ChatManager.endCall();}catch(e){}document.querySelectorAll('#callScreen').forEach(function(el){el.remove();});};
+(function(){try{history.pushState({patanishaHome:1},'');}catch(e){}window.addEventListener('popstate',function(){try{history.pushState({patanishaHome:1},'');}catch(e){}var cs=document.getElementById('callScreen');if(cs){if(window.ChatManager)ChatManager.endCall();return;}var gp=document.getElementById('giftPanelPopup');if(gp){gp.remove();return;}var cp=document.getElementById('chatPopup');if(cp){if(window.ChatManager)ChatManager.closeChat();return;}var ib=document.getElementById('chatInboxPopup');if(ib){ib.remove();return;}if(typeof goHome==='function')goHome();});})();
+(function(){if(window._liveResyncF)return;window._liveResyncF=true;async function _resync(){try{if(!ChatManager.currentChatUser||!ChatManager.currentChatId)return;if(!document.getElementById('chatPopup'))return;var db=getDB();if(!db)return;var snap=await db.ref('chats/'+ChatManager.currentChatId+'/messages').limitToLast(30).once('value');var msgs=[];snap.forEach(function(c){var v=c.val()||{};v._key=c.key;msgs.push(v);});msgs.sort(function(a,b){return (a.ts||0)-(b.ts||0);});var seen={};(ChatManager._msgs||[]).forEach(function(m){seen[m._key]=1;});var added=false;msgs.forEach(function(m){if(!seen[m._key]){ChatManager._msgs.push(m);added=true;}else{var ex=ChatManager._msgs.find(function(x){return x._key===m._key;});if(ex&&ex.status!==m.status){ex.status=m.status;ex.read=m.read;added=true;}}});if(added){ChatManager._msgs=_window10F(ChatManager._msgs);saveCachedMsgs(ChatManager.currentChatId,ChatManager._msgs);ChatManager._lastRenderKey='';ChatManager.renderMessages(ChatManager._msgs,true);}}catch(e){}}document.addEventListener('visibilitychange',function(){if(!document.hidden)_resync();});window.addEventListener('focus',function(){_resync();});setInterval(function(){_resync();},10000);})();
+setTimeout(function(){try{_listenForIncomingCalls();}catch(e){}},1000);
+setTimeout(function(){try{_listenGlobalNotifs();}catch(e){}},1200);
+setTimeout(function(){try{_autoDeleteOldChats(true);}catch(e){}},1500);
