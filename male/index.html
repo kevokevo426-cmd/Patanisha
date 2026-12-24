@@ -303,11 +303,13 @@ saveMyProfile();
   }catch(e){}
 })();
 function myFbKey(){ return (myProfile && (myProfile._fbKey || myProfile.fbKey)) || (myProfile && myProfile.id) || null; }
-if (!myProfile.following) myProfile.following = [];
-if (!myProfile.followers) myProfile.followers = [];
-if (!myProfile.visitors) myProfile.visitors = [];
-if (!myProfile.recharges) myProfile.recharges = [];
-if (!myProfile.usage) myProfile.usage = [];
+// v1098 FIX: repair corrupted Object -> Array for recharges/usage/following/followers
+function _fixArr(v){ if(Array.isArray(v)) return v; try{ return v ? Object.values(v) : []; }catch(e){ return []; } }
+if (!Array.isArray(myProfile.following)) myProfile.following = _fixArr(myProfile.following);
+if (!Array.isArray(myProfile.followers)) myProfile.followers = _fixArr(myProfile.followers);
+if (!Array.isArray(myProfile.visitors)) myProfile.visitors = _fixArr(myProfile.visitors);
+if (!Array.isArray(myProfile.recharges)) myProfile.recharges = _fixArr(myProfile.recharges);
+if (!Array.isArray(myProfile.usage)) myProfile.usage = _fixArr(myProfile.usage);
 let users = [];
 try {
   ['patanisha_allAccounts', 'patanishaUsers'].forEach(function (k) {
@@ -556,6 +558,8 @@ function itemTime(it) { if (it.createdAt) return Number(it.createdAt); if (it.ts
 function autoDeleteOld() {
   try {
     var now = Date.now(), ch = false;
+    if (!Array.isArray(myProfile.recharges)) myProfile.recharges = _fixArr(myProfile.recharges);
+    if (!Array.isArray(myProfile.usage)) myProfile.usage = _fixArr(myProfile.usage);
     if (Array.isArray(myProfile.recharges)) { var b = myProfile.recharges.length; myProfile.recharges = myProfile.recharges.filter(function (r) { return (now - itemTime(r)) < WEEK_MS; }); if (myProfile.recharges.length !== b) ch = true; }
     if (Array.isArray(myProfile.usage)) { var b2 = myProfile.usage.length; myProfile.usage = myProfile.usage.filter(function (u) { return (now - itemTime(u)) < WEEK_MS; }); if (myProfile.usage.length !== b2) ch = true; }
     if (ch) saveMyProfile();
@@ -584,7 +588,7 @@ function calcCoins() {
   var hint = document.getElementById('amountHint'); if (hint) hint.style.display = (amt && amt < 100) ? 'block' : 'none';
   document.getElementById('rechargeCoins').value = amt ? (amt * 10) + ' Coins' : '';
 }
-// v1097 FIX: button changes to Submitted, saves local FIRST, pushes to Admin in 3 nodes, popup stays open
+// v1098 FIX: repair recharges before .some(), button -> Submitted, save local FIRST, push to Admin in 3 nodes
 async function submitRecharge(){
   var btn=document.getElementById('submitRechargeBtn');
   try{
@@ -595,15 +599,15 @@ async function submitRecharge(){
     if(!code) code=raw.replace(/[^A-Z0-9]/g,'');
     if(!code || code.length<6){ showToast('⚠️ Paste M-Pesa Code (6+ chars)'); return; }
     if(btn){ btn.disabled=true; btn.style.background='#4CAF50'; btn.textContent='⏳ Submitting...'; }
-    if(!myProfile.recharges) myProfile.recharges=[];
-    if(myProfile.recharges.some(function(r){ return String(r.mpesaCode||'').toUpperCase()===code; })){
+    if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges);
+    if(myProfile.recharges.some(function(r){ return r && String(r.mpesaCode||'').toUpperCase()===code; })){
       showToast('⚠️ This code was already submitted'); if(btn){ btn.disabled=false; btn.style.background='#2196F3'; btn.textContent='✅ Submit Recharge'; } return;
     }
     var coins=amt*10;
     var entry={amount:amt,coins:coins,mpesaCode:code,date:new Date().toLocaleString(),status:'pending',createdAt:Date.now(),userId:myProfile.displayId||myProfile.id||'',name:myProfile.name||''};
     myProfile.recharges.unshift(entry);
     saveMyProfile();
-    try{ var pays=JSON.parse(localStorage.getItem('payments')||'[]'); pays.unshift({userId:entry.userId,txCode:code,amount:amt,coins:coins,status:'pending',createdAt:Date.now()}); localStorage.setItem('payments',JSON.stringify(pays)); }catch(e){}
+    try{ var pays=JSON.parse(localStorage.getItem('payments')||'[]'); if(!Array.isArray(pays)) pays=[]; pays.unshift({userId:entry.userId,txCode:code,amount:amt,coins:coins,status:'pending',createdAt:Date.now()}); localStorage.setItem('payments',JSON.stringify(pays)); }catch(e){}
     try{
       var db=getDB();
       if(db){
@@ -643,6 +647,7 @@ async function syncRechargesFromFirebase(){
       }
     });
     var changed = false;
+    if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges);
     (myProfile.recharges||[]).forEach(function(r){
       var s = byCode[String(r.mpesaCode||'').toUpperCase()];
       if(s && r.status!==s){ r.status = s; changed = true; }
@@ -653,18 +658,20 @@ async function syncRechargesFromFirebase(){
 function renderRecharges() {
   autoDeleteOld();
   var box = document.getElementById('rechargeList'); if (!box) return;
+  if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges);
   var list = myProfile.recharges || [];
   if (!list.length) { box.innerHTML = '<p style="color:#8B949E;font-size:13px">No recharges yet. Auto-deletes after 7 days.</p>'; return; }
   box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllRecharges()">🗑️ Delete All</button></div>'
     + list.slice(0, 20).map(function (r, i) { return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES ' + (r.amount || 0) + ' → ' + (r.coins || 0) + ' coins • ' + (r.status || 'pending') + '<div style="font-size:11px;color:#8B949E">' + (r.date || '') + '</div></div><button class="del-btn" onclick="deleteOneRecharge(' + i + ')">🗑️</button></div>'; }).join('');
-  syncRechargesFromFirebase().then(function(){ var b2=document.getElementById('rechargeList'); if(!b2) return; var l2=myProfile.recharges||[]; if(l2.length){ b2.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllRecharges()">🗑️ Delete All</button></div>' + l2.slice(0,20).map(function(r,i){ return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES '+(r.amount||0)+' → '+(r.coins||0)+' coins • '+(r.status||'pending')+'<div style="font-size:11px;color:#8B949E">'+(r.date||'')+'</div></div><button class="del-btn" onclick="deleteOneRecharge('+i+')">🗑️</button></div>'; }).join(''); } });
+  syncRechargesFromFirebase().then(function(){ var b2=document.getElementById('rechargeList'); if(!b2) return; if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges); var l2=myProfile.recharges||[]; if(l2.length){ b2.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllRecharges()">🗑️ Delete All</button></div>' + l2.slice(0,20).map(function(r,i){ return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES '+(r.amount||0)+' → '+(r.coins||0)+' coins • '+(r.status||'pending')+'<div style="font-size:11px;color:#8B949E">'+(r.date||'')+'</div></div><button class="del-btn" onclick="deleteOneRecharge('+i+')">🗑️</button></div>'; }).join(''); } });
 }
-function deleteOneRecharge(i) { if (!confirm('Delete this recharge?')) return; myProfile.recharges.splice(i, 1); saveMyProfile(); renderRecharges(); }
+function deleteOneRecharge(i) { if (!confirm('Delete this recharge?')) return; if(!Array.isArray(myProfile.recharges)) myProfile.recharges=_fixArr(myProfile.recharges); myProfile.recharges.splice(i, 1); saveMyProfile(); renderRecharges(); }
 function deleteAllRecharges() { if (!confirm('Delete ALL recharge history?')) return; myProfile.recharges = []; saveMyProfile(); renderRecharges(); }
 function showUsageHistory() {
   autoDeleteOld();
   var box = document.getElementById('usageList');
   if (box) {
+    if(!Array.isArray(myProfile.usage)) myProfile.usage=_fixArr(myProfile.usage);
     var u = myProfile.usage || [];
     box.innerHTML = !u.length ? '<p style="color:#8B949E">No usage yet. Auto-deletes after 7 days.</p>'
       : '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#8B949E">Auto-deletes after 7 days</span><button class="del-all" onclick="deleteAllUsage()">🗑️ Delete All</button></div>'
@@ -672,7 +679,7 @@ function showUsageHistory() {
   }
   document.getElementById('usagePopup').style.display = 'block';
 }
-function deleteOneUsage(i) { if (!confirm('Delete this usage?')) return; myProfile.usage.splice(i, 1); saveMyProfile(); showUsageHistory(); }
+function deleteOneUsage(i) { if (!confirm('Delete this usage?')) return; if(!Array.isArray(myProfile.usage)) myProfile.usage=_fixArr(myProfile.usage); myProfile.usage.splice(i, 1); saveMyProfile(); showUsageHistory(); }
 function deleteAllUsage() { if (!confirm('Delete ALL usage?')) return; myProfile.usage = []; saveMyProfile(); showUsageHistory(); }
 function _mergeUser(v, docId) {
   if (!v) return false;
@@ -765,7 +772,7 @@ autoDeleteOld();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1096"></script>
+<script src="chat-manager.js?v=1097"></script>
 <script>
 loadUsersFromFirebase();
 if (typeof startPresence === 'function') startPresence();
