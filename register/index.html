@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Patanisha - Login</title>
+<title>Patanisha Nexa and Meet - Login</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
 body{background:linear-gradient(135deg,#FFD600 0%,#FFA000 50%,#FF6F00 100%);min-height:100vh;padding:0}
@@ -56,9 +56,29 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
 .password-wrapper{position:relative}
 .eye-icon{position:absolute;right:14px;top:42px;cursor:pointer;font-size:18px;color:#999;user-select:none}
 #appToast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;z-index:999999;box-shadow:0 4px 12px rgba(0,0,0,0.3);max-width:90%;text-align:center;display:none}
+/* v1018 - Nexa Splash */
+#nexaSplash{position:fixed;inset:0;background:linear-gradient(135deg,#FFD600,#FF8F00);z-index:9999999;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#000;transition:opacity .4s}
+#nexaSplash.hide{opacity:0;pointer-events:none}
+.nexa-keke{font-size:58px;font-weight:900;letter-spacing:1px;line-height:1;background:#FF5C8A;color:#fff;padding:14px 22px;border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.nexa-keke span:nth-child(1){color:#fff}
+.nexa-keke span:nth-child(2){color:#FF3B30}
+.nexa-keke span:nth-child(3){color:#4CAF50}
+.nexa-keke span:nth-child(4){color:#FFD600}
 </style>
 </head>
 <body>
+<!-- v1018 B - NEXA SPLASH: covers load, no female flash -->
+<div id="nexaSplash">
+  <div class="nexa-keke"><span>K</span><span>E</span><span>K</span><span>E</span></div>
+  <div style="font-size:22px;font-weight:900;margin-top:16px;line-height:1.2">Welcome to Patanisha<br><span style="color:#fff">Nexa and Meet</span></div>
+  <div style="font-size:13px;margin-top:10px;color:#333;font-weight:600">Meet. Chat. Connect. ❤️</div>
+</div>
+<script>
+  setTimeout(function(){
+    var s=document.getElementById('nexaSplash');
+    if(s){ s.classList.add('hide'); setTimeout(function(){ s.style.display='none'; },450); }
+  },1800);
+</script>
 <div id="appToast"></div>
 <div id="suspendedOverlay" style="display:none;position:fixed;inset:0;background:#111;z-index:999999;align-items:center;justify-content:center;flex-direction:column;padding:24px;text-align:center;color:#fff">
   <div style="font-size:60px">⛔</div>
@@ -68,7 +88,8 @@ input,textarea{width:100%;padding:14px;border:1px solid #ddd;border-radius:12px;
 </div>
 <div class="top-bg"><div class="float-avatars" id="randomAvatars"></div></div>
 <div class="container">
-  <h1>Welcome to Patanisha</h1>
+  <h1 style="font-size:24px;line-height:1.2">Welcome to Patanisha<br><span style="color:#FF8F00">Nexa and Meet</span></h1>
+  <p style="font-size:13px;color:#999;margin:-4px 0 16px">Meet. Chat. Connect. ❤️</p>
   <div class="tabs-auth">
     <div class="tab-auth active" id="tabSignIn" onclick="switchAuth('signin')">Sign In</div>
     <div class="tab-auth" id="tabSignUp" onclick="switchAuth('signup')">Sign Up</div>
@@ -358,9 +379,6 @@ function safeSetProfile(profile){
     profile.photos=[]; profile.verificationSelfie=''; profile.avatar=p3.avatar; return true;
   }catch(e){ return false; }
 }
-/* v1017 FIX - doSignIn: Firebase ONLY, no 4s timeout race, no localStorage fallback.
-   Sign In NEVER resets coins / earnings / verificationStatus / withdrawalPin / referral.
-   If duplicates exist: pick oldest, female prefers APPROVED. Sets _fbKey. */
 async function doSignIn(){
   const email=document.getElementById('loginEmail').value.trim().toLowerCase();
   const pass=document.getElementById('loginPassword').value;
@@ -388,8 +406,6 @@ async function doSignIn(){
       }
     }catch(e){ console.log('firebase signin',e); }
   }
-  // v1017: NO localStorage fallback. Firebase is source of truth for coins/earnings.
-  // Old fallback loaded stale allAccounts (3712 / 20) and overwrote real Firebase values.
   if(!savedProfile){ showToast('No account for this email. Please Sign Up.'); return; }
   if(savedProfile.password !== pass){ showToast('Wrong password - ask Admin to reset it'); return; }
   if(isSuspendedUser(savedProfile)){ showToast('⛔ Your account is suspended by Admin.'); showSuspended(); return; }
@@ -404,7 +420,6 @@ async function doSignIn(){
       if(db && savedProfile.id) db.ref('users/'+savedProfile.id+'/age').set(newAge).catch(()=>{});
     }
   }
-  // v1017: NEVER reset coins/earnings on Sign In. Only fill if field truly missing.
   if(savedProfile.coins === undefined || savedProfile.coins === null) savedProfile.coins = 0;
   if(savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.withdrawalPin)); }catch(e){} }
   if(savedProfile.pin && !savedProfile.withdrawalPin){ try{ localStorage.setItem('patanisha_pin_'+savedProfile.id, String(savedProfile.pin)); }catch(e){} }
@@ -432,12 +447,10 @@ async function doSignIn(){
       localStorage.setItem('patanisha_allAccounts', JSON.stringify(_all));
     }catch(e){}
   }catch(e){}
-  // v1016/v1017: Sign In NEVER gives welcome bonus.
   if(savedProfile.gender==='Male'){ window.location.replace('../male/index.html'); }
   else { window.location.replace('../index.html'); }
 }
 async function saveProfile(){
-  // v1017: double-tap lock - prevents duplicate account = double bonus + double referral
   if(window._savingProfile) return;
   window._savingProfile = true;
   try{
@@ -454,16 +467,14 @@ async function saveProfile(){
     userData.photos = uploadedPhotos || [];
     userData.id = userData.id || ('PT'+Math.floor(Math.random()*900000+100000));
     userData.displayId = userData.id;
-    userData._fbKey = userData.id; // v1017: Firebase key = PT id, chat-managers read _fbKey
+    userData._fbKey = userData.id;
     userData.referralCode = userData.id;
     if(!userData.referredBy) userData.referredBy = getPendingReferralCode();
     if(userData.referredBy){ userData.referrerCode = userData.referredBy; userData.ref = userData.referredBy; }
     if(userData.referredBy && String(userData.referredBy)===String(userData.id)){ userData.referredBy=''; userData.referrerCode=''; userData.ref=''; }
     userData.level = 1;
-    // v1017 KEPT: Welcome bonus ONLY here, ONLY because Firebase just proved email does NOT exist.
     userData.coins = userData.gender === 'Male' ? 100 : 20;
     userData.welcomeBonusGiven = true;
-    // v1017 KEPT: Referral - first purchase only. referralRewardPaid=false lets 1st purchase pay +100, 2nd cannot.
     userData.referralRewardPaid = false;
     userData.referralRewardPaidAt = 0;
     if(userData.gender==='Female'){
