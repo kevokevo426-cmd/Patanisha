@@ -46,7 +46,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padd
 <div class="stat" onclick="setFilter('online')"><b id="onlineUsers">—</b><span>● Online</span><small>Tap → Online</small></div>
 </div></div>
 <div class="card" id="sendTextBox"><h3>✉️ Send Text to ANY User — by ID</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="sendTextUserId" placeholder="User ID * e.g. PT745536" style="flex:1"><input id="sendTextMsg" placeholder="Type message to user..." style="flex:2"><button class="btn btn-b" onclick="sendTextToUser()">📤 Send Text</button></div><p class="mini">User sees it in Me → Messages from Admin / Contact Admin. Same node adminMessages/{userId}.</p></div>
-<div class="card" id="verifyBox"><h3>📸 Female Verification / Register — <button class="btn btn-b" onclick="loadVerifications(true)">Load</button> <button class="btn btn-r" onclick="deleteAllVerifications()">🗑 Delete All Verifications</button> <button class="btn btn-gr" onclick="clearRejectedVerifications()">🧹 Clear Rejected Only</button></h3><div class="tabs"><button class="tab active" onclick="switchVerifyTab('pending',this)">Pending</button><button class="tab" onclick="switchVerifyTab('approved',this)">Approved</button><button class="tab" onclick="switchVerifyTab('rejected',this)">Rejected</button><button class="tab" onclick="switchVerifyTab('all',this)">All</button></div><div id="verifyList"><p class="mini">Loading...</p></div></div>
+<div class="card" id="verifyBox"><h3>📸 Female Verification / Register — <button class="btn btn-b" onclick="loadVerifications(true)">Load</button> <button class="btn btn-r" onclick="deleteAllVerifications()">🗑 Delete All Verifications</button> <button class="btn btn-gr" onclick="clearRejectedVerifications()">🧹 Clear Rejected Only</button></h3><div class="tabs"><button class="tab active" onclick="switchVerifyTab('pending',this)">Pending</button><button class="tab" onclick="switchVerifyTab('approved',this)">Approved</button><button class="tab" onclick="switchVerifyTab('rejected',this)">Rejected</button><button class="tab" onclick="switchVerifyTab('all',this)">All</button></div><div id="verifyList"><p class="mini">Loading...</p></div><p class="mini">Delete Verification = clears selfie record only. Lady stays ACTIVE in system. Delete Forever in Details = deletes user completely.</p></div>
 <div class="card" id="depositBox"><h3>💳 Deposits — <button class="btn btn-b" onclick="loadDeposits(true)">Load</button> <button class="btn btn-r" onclick="deleteAllTx('deposits')">🗑 Delete All Deposits</button></h3><input placeholder="🔍 Search Name / ID / M-Pesa" onkeyup="document.getElementById('depositSearch').value=this.value;renderDeposits()"><input type="hidden" id="depositSearch"><div class="tabs"><button class="tab" onclick="switchDepositTab('pending',this)">Pending</button><button class="tab" onclick="switchDepositTab('approved',this)">Approved</button><button class="tab" onclick="switchDepositTab('rejected',this)">Rejected</button><button class="tab active" onclick="switchDepositTab('all',this)">All</button></div><div id="depositList"><p class="mini">Loading...</p></div><p class="mini">Total Income (Approved): <b id="totalIncome">—</b></p></div>
 <div class="card" id="referralBox"><h3>🎁 Referrals — <button class="btn btn-b" onclick="loadReferralStats(true)">Load</button> <button class="btn btn-r" onclick="deleteAllReferrals()">🗑 Delete All Referrals</button></h3><div class="tabs"><button class="tab active" onclick="switchRefTab('all',this)">All</button><button class="tab" onclick="switchRefTab('paid',this)">Paid</button><button class="tab" onclick="switchRefTab('unpaid',this)">Unpaid</button><button class="tab" onclick="switchRefTab('leaders',this)">Leaders</button></div><div id="referralList"><p class="mini">Loading...</p></div><p class="mini">Total: <b id="totalReferrals">—</b> • Bonus: <b id="totalBonusPaid">—</b></p></div>
 <div class="card" id="withdrawBox"><h3>💰 Withdrawals — <button class="btn btn-b" onclick="loadWithdrawalsFirebase(true)">Load</button> <button class="btn btn-r" onclick="deleteAllTx('withdrawals')">🗑 Delete All Withdrawals</button></h3><div id="withdrawList"><p class="mini">Loading...</p></div><p class="mini">Pending: <b id="pendingWithdrawalsCount">—</b></p></div>
@@ -62,7 +62,6 @@ table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;padd
 <div class="overlay" id="userDetailOverlay" onclick="if(event.target===this) closeUserDetail()"><div class="dbox">
 <div style="display:flex;justify-content:space-between"><h2 id="detailTitle">User</h2><button onclick="closeUserDetail()" style="border:none;background:#eee;width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer">✕</button></div>
 <div style="text-align:center;margin:12px 0"><img id="detailAvatar" style="width:100px;height:100px;border-radius:50%;object-fit:cover;border:3px solid #FFD700"><div id="detailOnline" style="font-weight:700;margin-top:6px"></div><div id="detailLastSeen" class="mini"></div></div>
-<!-- VERIFICATION SELFIE IN DETAILS - Admin must see before approving -->
 <div id="detailSelfieWrap" style="display:none;margin:12px 0;padding:12px;background:#FFF3E0;border:2px solid #FF8F00;border-radius:12px;text-align:center">
   <div style="font-weight:900;color:#E65100">📸 Verification Selfie — Check BEFORE Approve</div>
   <img id="detailSelfie" style="width:100%;max-width:320px;border-radius:12px;margin:10px auto;border:3px solid #FF8F00;object-fit:cover;display:block" onclick="window.open(this.src)">
@@ -110,417 +109,65 @@ function isOnline(u){let ls=u.lastSeen||u.onlineAt||0;return u.online===true&&(!
 function fmtTime(ts){if(!ts)return'Never';let d=Date.now()-ts;if(d<60000)return'Just now';if(d<3600000)return Math.floor(d/60000)+' min ago';if(d<86400000)return Math.floor(d/3600000)+' hours ago';return new Date(ts).toLocaleString();}
 function csvCell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
 function downloadCSV(name,header,rows){let csv=header.map(csvCell).join(',')+'\r\n'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');let b=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();URL.revokeObjectURL(a.href);}
-function normUser(v, key){
-  if(!v) return null;
-  let id = String(key||'');
-  if(!id) return null;
-  return Object.assign({}, v, {id:id, displayId:String(v.displayId||v.userId||id), gender: v.gender||'Female', _fbKey:id});
-}
-function findUserById(id){
-  if(!id) return null;
-  let s=String(id).trim().toLowerCase();
-  return C.users.find(x=>String(x.id).toLowerCase()===s || String(x.displayId||'').toLowerCase()===s || String(x.userId||'').toLowerCase()===s || String(x._fbKey||'').toLowerCase()===s) || null;
-}
-function resolveUserKey(id){
-  if(!id) return null;
-  let u=findUserById(id);
-  if(u) return String(u.id);
-  return String(id);
-}
-function isApprovedBuyer(referredId, paidMap){
-  if(!referredId || !paidMap) return false;
-  if(paidMap[String(referredId)]) return true;
-  let u=findUserById(referredId);
-  if(u){
-    if(u.displayId && paidMap[String(u.displayId)]) return true;
-    if(u.userId && paidMap[String(u.userId)]) return true;
-    if(u._fbKey && paidMap[String(u._fbKey)]) return true;
-    if(u.id && paidMap[String(u.id)]) return true;
-  }
-  return false;
-}
-async function syncDepositStatusToUser(realKey, uidDisplay, key, status){
-  let db=getDB(); if(!db) return;
-  let targets=[];
-  if(realKey) targets.push(String(realKey));
-  if(uidDisplay && String(uidDisplay)!==String(realKey)) targets.push(String(uidDisplay));
-  for(let t of targets){
-    for(let base of ['deposits','recharges','myRecharges','myDeposits']){
-      try{ await db.ref('users/'+t+'/'+base+'/'+key).update({status:status}); }catch(e){}
-    }
-  }
-}
-async function loadUsers(force){
-  if(!force&&C.users.length&&Date.now()-_cacheAt<30000)return;
-  if(_loading)return _loading;
-  _loading=(async()=>{
-    $('topMeta').innerText='Loading users…';
-    let snap=await fbOnce('users');let map=new Map();
-    if(snap)snap.forEach(c=>{let v=c.val()||{};let n=normUser(v,c.key);if(!n) return;if(map.has(String(n.id)))Object.assign(map.get(String(n.id)),n,{id:String(n.id)});else map.set(String(n.id),n);});
-    C.users=[...map.values()];
-    banned = C.users.filter(u=>u.banned===true||String(u.verificationStatus||'').toLowerCase()==='banned').map(u=>String(u.id));
-    localStorage.setItem('patanishaBanned', JSON.stringify(banned));
-    _cacheAt=Date.now();
-    let f=C.users.filter(u=>!isMale(u)),m=C.users.filter(isMale);
-    $('totalUsers').innerText=C.users.length;$('totalFemale').innerText=f.length;$('totalMale').innerText=m.length;$('bannedUsers').innerText=banned.length;$('onlineUsers').innerText=C.users.filter(isOnline).length;
-    $('userBreakdown').innerText='👩 '+f.length+' • 👨 '+m.length;$('femaleBreakdown').innerText='💰 '+f.reduce((s,u)=>s+coinsOf(u),0).toFixed(0)+' coins';$('maleBreakdown').innerText='🪙 '+m.reduce((s,u)=>s+coinsOf(u),0)+' coins';
-    $('topMeta').innerText=C.users.length+' users • '+f.length+' female • '+m.length+' male • Updated '+new Date().toLocaleTimeString();
-    _loading=null;
-  })();return _loading;
-}
-async function loadAllFast(){
-  try{
-    await loadUsers(true);
-    await Promise.all([loadVerifications(true), loadDeposits(true), loadReferralStats(true), loadWithdrawalsFirebase(true)]);
-  }catch(e){}
-}
+function normUser(v, key){ if(!v) return null; let id = String(key||''); if(!id) return null; return Object.assign({}, v, {id:id, displayId:String(v.displayId||v.userId||id), gender: v.gender||'Female', _fbKey:id}); }
+function findUserById(id){ if(!id) return null; let s=String(id).trim().toLowerCase(); return C.users.find(x=>String(x.id).toLowerCase()===s || String(x.displayId||'').toLowerCase()===s || String(x.userId||'').toLowerCase()===s || String(x._fbKey||'').toLowerCase()===s) || null; }
+function resolveUserKey(id){ if(!id) return null; let u=findUserById(id); if(u) return String(u.id); return String(id); }
+function isApprovedBuyer(referredId, paidMap){ if(!referredId || !paidMap) return false; if(paidMap[String(referredId)]) return true; let u=findUserById(referredId); if(u){ if(u.displayId && paidMap[String(u.displayId)]) return true; if(u.userId && paidMap[String(u.userId)]) return true; if(u._fbKey && paidMap[String(u._fbKey)]) return true; if(u.id && paidMap[String(u.id)]) return true; } return false; }
+async function syncDepositStatusToUser(realKey, uidDisplay, key, status){ let db=getDB(); if(!db) return; let targets=[]; if(realKey) targets.push(String(realKey)); if(uidDisplay && String(uidDisplay)!==String(realKey)) targets.push(String(uidDisplay)); for(let t of targets){ for(let base of ['deposits','recharges','myRecharges','myDeposits']){ try{ await db.ref('users/'+t+'/'+base+'/'+key).update({status:status}); }catch(e){} } } }
+async function loadUsers(force){ if(!force&&C.users.length&&Date.now()-_cacheAt<30000)return; if(_loading)return _loading; _loading=(async()=>{ $('topMeta').innerText='Loading users…'; let snap=await fbOnce('users');let map=new Map(); if(snap)snap.forEach(c=>{let v=c.val()||{};let n=normUser(v,c.key);if(!n) return;if(map.has(String(n.id)))Object.assign(map.get(String(n.id)),n,{id:String(n.id)});else map.set(String(n.id),n);}); C.users=[...map.values()]; banned = C.users.filter(u=>u.banned===true||String(u.verificationStatus||'').toLowerCase()==='banned').map(u=>String(u.id)); localStorage.setItem('patanishaBanned', JSON.stringify(banned)); _cacheAt=Date.now(); let f=C.users.filter(u=>!isMale(u)),m=C.users.filter(isMale); $('totalUsers').innerText=C.users.length;$('totalFemale').innerText=f.length;$('totalMale').innerText=m.length;$('bannedUsers').innerText=banned.length;$('onlineUsers').innerText=C.users.filter(isOnline).length; $('userBreakdown').innerText='👩 '+f.length+' • 👨 '+m.length;$('femaleBreakdown').innerText='💰 '+f.reduce((s,u)=>s+coinsOf(u),0).toFixed(0)+' coins';$('maleBreakdown').innerText='🪙 '+m.reduce((s,u)=>s+coinsOf(u),0)+' coins'; $('topMeta').innerText=C.users.length+' users • '+f.length+' female • '+m.length+' male • Updated '+new Date().toLocaleTimeString(); _loading=null; })();return _loading; }
+async function loadAllFast(){ try{ await loadUsers(true); await Promise.all([loadVerifications(true), loadDeposits(true), loadReferralStats(true), loadWithdrawalsFirebase(true)]); }catch(e){} }
 function refreshAll(force){if(force){_cacheAt=0;_loaded={verify:false,deposit:false,referral:false,withdraw:false};}loadAllFast().then(()=>{if(S.tab)renderAnchors();});showAlert('Refreshed','success');}
-window.addEventListener('load',()=>{
-  buildTabs();
-  $('topMeta').innerText='Loading everything...';
-  loadAllFast();
-  setTimeout(startInboxWatcher, 2000);
-});
+window.addEventListener('load',()=>{ buildTabs(); $('topMeta').innerText='Loading everything...'; loadAllFast(); setTimeout(startInboxWatcher, 2000); });
 function buildTabs(){let tabs=[['all','All Anchors'],['female','Female'],['male','Male'],['pending','Pending Approval'],['banned','Suspended'],['online','● Online Now']];$('anchorTabs').innerHTML=tabs.map(function(t){ var k=t[0], l=t[1]; return '<button class="tab '+(S.tab===k?'active':'')+'" onclick="setFilter(\''+k+'\')">'+l+'</button>'; }).join('');}
 async function setFilter(tab){await loadUsers(false);S.tab=tab;S.page=1;buildTabs();renderAnchors();document.getElementById('anchorBox').scrollIntoView({behavior:'smooth'});}
 function exitAnchors(){S.tab=null;S.page=1;S.search='';$('anchorSearch').value='';buildTabs();$('anchorWrap').innerHTML='<div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.</div>';$('anchorPager').style.display='none';$('exitAnchorBtn').style.display='none';$('listCount').innerText='Hidden';window.scrollTo({top:0,behavior:'smooth'});}
 function onSearch(){if(!S.tab)return;clearTimeout(_searchT);_searchT=setTimeout(()=>{S.search=$('anchorSearch').value.trim().toLowerCase();S.page=1;renderAnchors();},250);}
 function changePage(d){if(!S.tab)return;let total=filteredUsers().length,max=Math.max(1,Math.ceil(total/S.pageSize));S.page=Math.min(max,Math.max(1,S.page+d));renderAnchors();}
-function filteredUsers(){
-  let list=C.users;
-  if(S.tab!=='banned') list=list.filter(u=>!isBannedUser(u));
-  if(S.tab==='female')list=list.filter(u=>!isMale(u));if(S.tab==='male')list=list.filter(isMale);if(S.tab==='pending')list=list.filter(u=>u.verificationStatus==='pending');if(S.tab==='banned')list=list.filter(u=>isBannedUser(u));if(S.tab==='online')list=list.filter(isOnline);if(S.search)list=list.filter(u=>((u.name||'').toLowerCase().includes(S.search)||(String(u.id||'').toLowerCase().includes(S.search))||(u.email||'').toLowerCase().includes(S.search)));let s=$('sortSel').value;if(s==='coinsDesc')list=[...list].sort((a,b)=>coinsOf(b)-coinsOf(a));if(s==='coinsAsc')list=[...list].sort((a,b)=>coinsOf(a)-coinsOf(b));if(s==='name')list=[...list].sort((a,b)=>(a.name||'').localeCompare(b.name||''));if(s==='newest')list=[...list].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));return list;}
-function renderAnchors(){
-  if(!S.tab){$('anchorWrap').innerHTML='<div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.</div>';return;}
-  let list=filteredUsers();let max=Math.max(1,Math.ceil(list.length/S.pageSize));if(S.page>max)S.page=max;let page=list.slice((S.page-1)*S.pageSize,S.page*S.pageSize);
-  $('listCount').innerText=list.length+' users';$('exitAnchorBtn').style.display='inline-block';$('anchorPager').style.display='flex';$('pageInfo').innerText='Page '+S.page+' / '+max+' • '+list.length+' users';
-  if(!page.length){$('anchorWrap').innerHTML='<div class="empty">No users in this filter.</div>';return;}
-  $('anchorWrap').innerHTML='<div style="overflow-x:auto"><table><thead><tr><th></th><th>ID</th><th>Name</th><th>Coins</th><th>Gender</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+page.map(u=>{let ban=isBannedUser(u);let safeId=String(u.id).replace(/'/g,'');return '<tr><td><div style="width:36px;height:36px;border-radius:50%;background:#FFD600;display:flex;align-items:center;justify-content:center;font-weight:700">'+esc((u.name||'?')[0].toUpperCase())+'</div></td><td><b>'+esc(u.id)+'</b></td><td>'+esc(u.name||'User')+' '+(isOnline(u)?'●':'')+'</td><td><b>'+coinsOf(u).toFixed(2)+'</b></td><td>'+(isMale(u)?'Male':'Female')+'</td><td><span class="pill '+(ban?'pill-ban':u.verificationStatus==='pending'?'pill-pen':'pill-ok')+'">'+(ban?'SUSPENDED':(u.verificationStatus||'approved').toUpperCase())+'</span></td><td style="white-space:nowrap;display:flex;gap:6px"><button class="btn btn-y" onclick="openUserDetail(\''+safeId+'\')">details</button><button class="btn '+(ban?'btn-gr':'btn-r')+'" onclick="event.stopPropagation();toggleBan(\''+safeId+'\')">'+(ban?'Un-Suspend':'Suspend')+'</button><button class="btn btn-r" onclick="event.stopPropagation();deleteUserForever(\''+safeId+'\')">🗑</button></td></tr>';}).join('')+'</tbody></table></div>';
-}
+function filteredUsers(){ let list=C.users; if(S.tab!=='banned') list=list.filter(u=>!isBannedUser(u)); if(S.tab==='female')list=list.filter(u=>!isMale(u));if(S.tab==='male')list=list.filter(isMale);if(S.tab==='pending')list=list.filter(u=>u.verificationStatus==='pending');if(S.tab==='banned')list=list.filter(u=>isBannedUser(u));if(S.tab==='online')list=list.filter(isOnline);if(S.search)list=list.filter(u=>((u.name||'').toLowerCase().includes(S.search)||(String(u.id||'').toLowerCase().includes(S.search))||(u.email||'').toLowerCase().includes(S.search)));let s=$('sortSel').value;if(s==='coinsDesc')list=[...list].sort((a,b)=>coinsOf(b)-coinsOf(a));if(s==='coinsAsc')list=[...list].sort((a,b)=>coinsOf(a)-coinsOf(b));if(s==='name')list=[...list].sort((a,b)=>(a.name||'').localeCompare(b.name||''));if(s==='newest')list=[...list].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));return list;}
+function renderAnchors(){ if(!S.tab){$('anchorWrap').innerHTML='<div class="empty">👆 Tap <b>All Anchors</b> / <b>Female</b> / <b>Male</b> to show users.</div>';return;} let list=filteredUsers();let max=Math.max(1,Math.ceil(list.length/S.pageSize));if(S.page>max)S.page=max;let page=list.slice((S.page-1)*S.pageSize,S.page*S.pageSize); $('listCount').innerText=list.length+' users';$('exitAnchorBtn').style.display='inline-block';$('anchorPager').style.display='flex';$('pageInfo').innerText='Page '+S.page+' / '+max+' • '+list.length+' users'; if(!page.length){$('anchorWrap').innerHTML='<div class="empty">No users in this filter.</div>';return;} $('anchorWrap').innerHTML='<div style="overflow-x:auto"><table><thead><tr><th></th><th>ID</th><th>Name</th><th>Coins</th><th>Gender</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+page.map(u=>{let ban=isBannedUser(u);let safeId=String(u.id).replace(/'/g,'');return '<tr><td><div style="width:36px;height:36px;border-radius:50%;background:#FFD600;display:flex;align-items:center;justify-content:center;font-weight:700">'+esc((u.name||'?')[0].toUpperCase())+'</div></td><td><b>'+esc(u.id)+'</b></td><td>'+esc(u.name||'User')+' '+(isOnline(u)?'●':'')+'</td><td><b>'+coinsOf(u).toFixed(2)+'</b></td><td>'+(isMale(u)?'Male':'Female')+'</td><td><span class="pill '+(ban?'pill-ban':u.verificationStatus==='pending'?'pill-pen':'pill-ok')+'">'+(ban?'SUSPENDED':(u.verificationStatus||'approved').toUpperCase())+'</span></td><td style="white-space:nowrap;display:flex;gap:6px"><button class="btn btn-y" onclick="openUserDetail(\''+safeId+'\')">details</button><button class="btn '+(ban?'btn-gr':'btn-r')+'" onclick="event.stopPropagation();toggleBan(\''+safeId+'\')">'+(ban?'Un-Suspend':'Suspend')+'</button><button class="btn btn-r" onclick="event.stopPropagation();deleteUserForever(\''+safeId+'\')">🗑</button></td></tr>';}).join('')+'</tbody></table></div>'; }
 async function downloadFemale(){if(!C.users.length)await loadUsers(false);let list=C.users.filter(u=>!isMale(u)).sort((a,b)=>coinsOf(b)-coinsOf(a));if(!list.length)return showAlert('No female users loaded','error');downloadCSV('Patanisha_Female_ID_Name_Coins.csv',['ID','Name','Coins'],list.map(u=>[u.id||'',u.name||'',coinsOf(u)]));showAlert('✅ Downloaded '+list.length+' female users','success');}
 function downloadCurrent(){if(!S.tab)return showAlert('Tap Female / Male / All first','error');let list=filteredUsers();downloadCSV('Patanisha_Current_List.csv',['ID','Name','Coins'],list.map(u=>[u.id||'',u.name||'',coinsOf(u)]));showAlert('✅ Downloaded '+list.length+' users','success');}
 function downloadOneUserExcel(){if(!_detailUser)return;downloadCSV('Patanisha_'+(_detailUser.id||'user')+'.csv',['ID','Name','Coins'],[[_detailUser.id||'',_detailUser.name||'',coinsOf(_detailUser)]]);}
 async function openUserDetail(id){
   _detailId=String(id);$('detailResetMsg').textContent='';$('userDetailOverlay').style.display='block';$('detailTitle').textContent='Loading…';$('detailRows').innerHTML='';$('detailPhotos').innerHTML='';$('detailWithdrawals').innerHTML='';$('detailDeposits').innerHTML='';$('detailWithdrawalsWrap').style.display='none';$('detailDepositsWrap').style.display='none';$('adminMsgHistory').innerHTML='<p class="mini">Loading messages...</p>';$('adminMsgText').value='';
   let u=C.users.find(x=>String(x.id)===String(id))||null;let snap=await fbOnce('users/'+id);let fb=snap?snap.val()||{}:{};if(Object.keys(fb).length)u=Object.assign({},u||{},normUser(fb,id),{id:String(id)});if(!u){$('detailTitle').textContent='User not found';return;}_detailUser=u;$('detailTitle').textContent=(u.name||'User')+' • '+u.id;$('detailAvatar').src=u.avatar||'https://via.placeholder.com/100/FFD600/000?text=•';$('detailOnline').innerHTML=isOnline(u)?'<span style="color:#00C853">● ONLINE</span>':'<span style="color:#888">○ OFFLINE</span>';$('detailLastSeen').textContent='Last seen: '+fmtTime(u.lastSeen||u.onlineAt);let male=isMale(u);let row=(k,v)=>'<div class="drow"><span>'+k+'</span><b>'+v+'</b></div>';$('detailRows').innerHTML=row('Name',esc(u.name||'-'))+row('ID',esc(u.id||'-'))+row('Email',esc(u.email||'-'))+'<div class="drow"><span>Gender</span><b>'+(male?'Male':'Female')+'</b></div><div style="display:flex;gap:6px;margin:6px 0"><button class="btn btn-b" onclick="fixGender(\''+String(id).replace(/'/g,'')+'\',\'Male\')">♂️ Set Male</button><button class="btn btn-p" onclick="fixGender(\''+String(id).replace(/'/g,'')+'\',\'Female\')">♀️ Set Female</button></div>'+row('City',esc(u.city||'-'))+row('Age',u.age||'-')+row('Coins / Income',coinsOf(u))+row('Verification',(u.verificationStatus||'approved').toUpperCase())+row('Status',isBannedUser(u)?'SUSPENDED':'Active');let photos=Array.isArray(u.photos)?u.photos.filter(Boolean):[];if(!photos.length&&u.avatar)photos=[u.avatar];window._detailPhotos=photos;$('detailPhotos').innerHTML=photos.length?photos.map((p,i)=>'<img src="'+p+'" onclick="openDetailPhoto('+i+')" loading="lazy">').join(''):'<p class="mini">No photos</p>';$('detailBio').textContent='Bio: '+(u.bio||'No bio');$('detailActivity').innerHTML='<div class="drow"><span>Friends</span><b>'+((u.friends||[]).length)+'</b></div><div class="drow"><span>Followers</span><b>'+((u.followers||[]).length)+'</b></div>';$('detailApproveBtn').style.display=(!male)?'inline-block':'none';$('detailBanBtn').textContent=isBannedUser(u)?'Un-Suspend':'Suspend';
-  try{
-    var _sw=$('detailSelfieWrap'), _si=$('detailSelfie'), _ss=$('detailSelfieStatus');
-    if(_sw) _sw.style.display='none';
-    var _db2=getDB();
-    if(_db2 && id){
-      _db2.ref('verifications/'+id).once('value').then(function(s){
-        var v=s.val()||{};
-        var selfie=v.selfie || u.verificationSelfie || u.selfie || '';
-        if(selfie && _si){
-          _si.src=selfie;
-          if(_ss) _ss.textContent='Status: '+(v.status || u.verificationStatus || 'pending')+' • Taken: '+(v.createdAt?new Date(v.createdAt).toLocaleString():'—');
-          if(_sw) _sw.style.display='block';
-        } else if(_sw){
-          _sw.style.display='block';
-          if(_si) _si.src='https://via.placeholder.com/320/FFCDD2/000?text=NO+SELFIE';
-          if(_ss){ _ss.textContent='⚠️ NO SELFIE FOUND — DO NOT APPROVE'; _ss.style.color='#D32F2F'; }
-        }
-      }).catch(function(){});
-    }
-  }catch(e){}
+  try{ var _sw=$('detailSelfieWrap'), _si=$('detailSelfie'), _ss=$('detailSelfieStatus'); if(_sw) _sw.style.display='none'; var _db2=getDB(); if(_db2 && id){ _db2.ref('verifications/'+id).once('value').then(function(s){ var v=s.val()||{}; var selfie=v.selfie || u.verificationSelfie || u.selfie || ''; if(selfie && _si){ _si.src=selfie; if(_ss) _ss.textContent='Status: '+(v.status || u.verificationStatus || 'pending')+' • Taken: '+(v.createdAt?new Date(v.createdAt).toLocaleString():'—'); if(_sw) _sw.style.display='block'; } else if(_sw){ _sw.style.display='block'; if(_si) _si.src='https://via.placeholder.com/320/FFCDD2/000?text=NO+SELFIE'; if(_ss){ _ss.textContent='⚠️ NO SELFIE FOUND — DO NOT APPROVE'; _ss.style.color='#D32F2F'; } } }).catch(function(){}); } }catch(e){}
   loadDetailHistory(id,male); loadAdminMsgHistory(id);
 }
-async function loadAdminMsgHistory(uid){
-  let snap=await fbOnce('adminMessages/'+uid);
-  var list=[];
-  if(snap) snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); });
-  list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
-  var box=$('adminMsgHistory');
-  if(!list.length){ box.innerHTML='<p class="mini">No messages yet</p>'; return; }
-  box.innerHTML=list.slice(-50).map(function(m){
-    var isAdmin = (m.from==='admin' || m.fromId==='admin' || m.from==='Admin');
-    var cls = isAdmin ? 'chat-bubble chat-admin' : 'chat-bubble chat-user';
-    var who = isAdmin ? 'You' : ('User ' + esc(m.from||m.fromName||m.fromId||''));
-    return '<div class="'+cls+'"><b>'+who+':</b> ' + esc(m.text||m.message||'') + '<div style="font-size:11px;color:#888;margin-top:4px">'+new Date(m.ts||Date.now()).toLocaleString()+' <button onclick="deleteAdminMessage(\''+uid+'\',\''+m._key+'\')" style="border:none;background:none;cursor:pointer;font-size:14px" title="Delete for Everyone">🗑</button></div></div>';
-  }).join('');
-  box.scrollTop = box.scrollHeight;
-}
-async function sendAdminMessageToUser(userId, text){
-  text=(text||'').trim();
-  if(!userId) return showAlert('Open a user first','error');
-  if(!text) return showAlert('Type a message','error');
-  let db=getDB();if(!db) return showAlert('No Firebase','error');
-  try{
-    await db.ref('adminMessages/'+userId).push({from:'admin', fromId:'admin', fromName:'Admin', to:String(userId), text:text, message:text, ts:Date.now(), read:false});
-    $('adminMsgText').value='';
-    showAlert('✅ Message sent to user','success');
-    loadAdminMsgHistory(userId);
-    if(_chatUid===String(userId)) loadAdminChatThread(userId);
-  }catch(e){ showAlert(e.message,'error'); }
-}
-async function sendTextToUser(){
-  var uid=($('sendTextUserId').value||'').trim();
-  var txt=($('sendTextMsg').value||'').trim();
-  if(!uid) return showAlert('Enter User ID','error');
-  if(!txt) return showAlert('Type a message','error');
-  await sendAdminMessageToUser(uid, txt);
-  $('sendTextMsg').value='';
-  showAlert('✅ Text sent to '+uid,'success');
-}
-async function deleteAdminMessage(uid, key){
-  if(!confirm('Delete this message for Everyone?\nUser will no longer see it. This is WhatsApp-style Delete for Everyone.')) return;
-  let db=getDB(); if(!db) return;
-  try{ await db.ref('adminMessages/'+uid+'/'+key).remove(); }catch(e){}
-  showAlert('🗑 Message deleted for Everyone','success');
-  loadAdminMsgHistory(uid);
-  if(_chatUid===String(uid)) loadAdminChatThread(uid);
-  loadAdminInbox();
-}
-async function loadAdminInbox(){
-  let box=$('adminInboxList'); box.innerHTML='Loading...';
-  let snap=await fbOnce('adminMessages');
-  if(!snap){ box.innerHTML='No messages'; return; }
-  let byUser={};
-  snap.forEach(function(userSnap){
-    let uid=userSnap.key;
-    userSnap.forEach(function(c){
-      let v=c.val()||{}; v._key=c.key;
-      if(!byUser[uid]) byUser[uid]=[];
-      byUser[uid].push(v);
-    });
-  });
-  let uids=Object.keys(byUser);
-  if(!uids.length){ box.innerHTML='<p class="mini">No messages from users yet.</p>'; return; }
-  uids.sort(function(a,b){ let la=byUser[a][byUser[a].length-1]||{}, lb=byUser[b][byUser[b].length-1]||{}; return (lb.ts||0)-(la.ts||0); });
-  box.innerHTML = uids.slice(0,50).map(function(uid){
-    let msgs=byUser[uid].sort(function(a,b){return (a.ts||0)-(b.ts||0);});
-    let last=msgs[msgs.length-1]||{};
-    let u=findUserById(uid);
-    let name=u?(u.name||uid):(last.from||uid);
-    let safeUid=String(uid).replace(/'/g,'');
-    let unread=msgs.filter(function(m){return m.from!=='admin'&&m.fromId!=='admin';}).length;
-    return '<div class="tx"><div><b>'+esc(name)+' • '+esc(uid)+'</b><br><small>'+esc(last.text||last.message||'')+'<br>'+new Date(last.ts||Date.now()).toLocaleString()+' • '+msgs.length+' msgs • '+unread+' from user</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="openAdminChat(\''+safeUid+'\')">💬 Open Chat</button><button class="btn btn-y" onclick="openUserDetail(\''+safeUid+'\')">details</button><button class="btn btn-r" onclick="deleteAdminChatForEveryone(\''+safeUid+'\')">🗑 Delete Chat</button></div></div>';
-  }).join('');
-}
-async function deleteAdminChatForEveryone(uid){
-  if(!confirm('Delete ALL chat with '+uid+' for Everyone?\nUser will lose all messages in this chat.')) return;
-  let db=getDB(); if(!db) return;
-  await db.ref('adminMessages/'+uid).remove();
-  showAlert('🗑 Chat deleted for Everyone','success');
-  loadAdminInbox();
-  if(_chatUid===String(uid)) closeAdminChat();
-}
-function openAdminChat(uid){
-  _chatUid=String(uid);
-  let u=findUserById(uid);
-  $('adminChatUserTitle').textContent='💬 '+(u?(u.name||uid):uid)+' • '+uid;
-  $('adminChatOverlay').style.display='block';
-  $('adminChatInput').value='';
-  _inboxLastSeen = Date.now();
-  localStorage.setItem('patanishaInboxSeen', String(_inboxLastSeen));
-  loadAdminChatThread(uid);
-}
+async function loadAdminMsgHistory(uid){ let snap=await fbOnce('adminMessages/'+uid); var list=[]; if(snap) snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); }); list.sort(function(a,b){ return (a.ts||0)-(b.ts||0); }); var box=$('adminMsgHistory'); if(!list.length){ box.innerHTML='<p class="mini">No messages yet</p>'; return; } box.innerHTML=list.slice(-50).map(function(m){ var isAdmin = (m.from==='admin' || m.fromId==='admin' || m.from==='Admin'); var cls = isAdmin ? 'chat-bubble chat-admin' : 'chat-bubble chat-user'; var who = isAdmin ? 'You' : ('User ' + esc(m.from||m.fromName||m.fromId||'')); return '<div class="'+cls+'"><b>'+who+':</b> ' + esc(m.text||m.message||'') + '<div style="font-size:11px;color:#888;margin-top:4px">'+new Date(m.ts||Date.now()).toLocaleString()+' <button onclick="deleteAdminMessage(\''+uid+'\',\''+m._key+'\')" style="border:none;background:none;cursor:pointer;font-size:14px" title="Delete for Everyone">🗑</button></div></div>'; }).join(''); box.scrollTop = box.scrollHeight; }
+async function sendAdminMessageToUser(userId, text){ text=(text||'').trim(); if(!userId) return showAlert('Open a user first','error'); if(!text) return showAlert('Type a message','error'); let db=getDB();if(!db) return showAlert('No Firebase','error'); try{ await db.ref('adminMessages/'+userId).push({from:'admin', fromId:'admin', fromName:'Admin', to:String(userId), text:text, message:text, ts:Date.now(), read:false}); $('adminMsgText').value=''; showAlert('✅ Message sent to user','success'); loadAdminMsgHistory(userId); if(_chatUid===String(userId)) loadAdminChatThread(userId); }catch(e){ showAlert(e.message,'error'); } }
+async function sendTextToUser(){ var uid=($('sendTextUserId').value||'').trim(); var txt=($('sendTextMsg').value||'').trim(); if(!uid) return showAlert('Enter User ID','error'); if(!txt) return showAlert('Type a message','error'); await sendAdminMessageToUser(uid, txt); $('sendTextMsg').value=''; showAlert('✅ Text sent to '+uid,'success'); }
+async function deleteAdminMessage(uid, key){ if(!confirm('Delete this message for Everyone?\nUser will no longer see it. This is WhatsApp-style Delete for Everyone.')) return; let db=getDB(); if(!db) return; try{ await db.ref('adminMessages/'+uid+'/'+key).remove(); }catch(e){} showAlert('🗑 Message deleted for Everyone','success'); loadAdminMsgHistory(uid); if(_chatUid===String(uid)) loadAdminChatThread(uid); loadAdminInbox(); }
+async function loadAdminInbox(){ let box=$('adminInboxList'); box.innerHTML='Loading...'; let snap=await fbOnce('adminMessages'); if(!snap){ box.innerHTML='No messages'; return; } let byUser={}; snap.forEach(function(userSnap){ let uid=userSnap.key; userSnap.forEach(function(c){ let v=c.val()||{}; v._key=c.key; if(!byUser[uid]) byUser[uid]=[]; byUser[uid].push(v); }); }); let uids=Object.keys(byUser); if(!uids.length){ box.innerHTML='<p class="mini">No messages from users yet.</p>'; return; } uids.sort(function(a,b){ let la=byUser[a][byUser[a].length-1]||{}, lb=byUser[b][byUser[b].length-1]||{}; return (lb.ts||0)-(la.ts||0); }); box.innerHTML = uids.slice(0,50).map(function(uid){ let msgs=byUser[uid].sort(function(a,b){return (a.ts||0)-(b.ts||0);}); let last=msgs[msgs.length-1]||{}; let u=findUserById(uid); let name=u?(u.name||uid):(last.from||uid); let safeUid=String(uid).replace(/'/g,''); let unread=msgs.filter(function(m){return m.from!=='admin'&&m.fromId!=='admin';}).length; return '<div class="tx"><div><b>'+esc(name)+' • '+esc(uid)+'</b><br><small>'+esc(last.text||last.message||'')+'<br>'+new Date(last.ts||Date.now()).toLocaleString()+' • '+msgs.length+' msgs • '+unread+' from user</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="openAdminChat(\''+safeUid+'\')">💬 Open Chat</button><button class="btn btn-y" onclick="openUserDetail(\''+safeUid+'\')">details</button><button class="btn btn-r" onclick="deleteAdminChatForEveryone(\''+safeUid+'\')">🗑 Delete Chat</button></div></div>'; }).join(''); }
+async function deleteAdminChatForEveryone(uid){ if(!confirm('Delete ALL chat with '+uid+' for Everyone?\nUser will lose all messages in this chat.')) return; let db=getDB(); if(!db) return; await db.ref('adminMessages/'+uid).remove(); showAlert('🗑 Chat deleted for Everyone','success'); loadAdminInbox(); if(_chatUid===String(uid)) closeAdminChat(); }
+function openAdminChat(uid){ _chatUid=String(uid); let u=findUserById(uid); $('adminChatUserTitle').textContent='💬 '+(u?(u.name||uid):uid)+' • '+uid; $('adminChatOverlay').style.display='block'; $('adminChatInput').value=''; _inboxLastSeen = Date.now(); localStorage.setItem('patanishaInboxSeen', String(_inboxLastSeen)); loadAdminChatThread(uid); }
 function closeAdminChat(){ _chatUid=null; $('adminChatOverlay').style.display='none'; }
-async function loadAdminChatThread(uid){
-  let box=$('adminChatThread');
-  let snap=await fbOnce('adminMessages/'+uid);
-  var list=[];
-  if(snap) snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); });
-  list.sort(function(a,b){return (a.ts||0)-(b.ts||0);});
-  if(!list.length){ box.innerHTML='<p class="mini">No messages yet — send the first one below.</p>'; return; }
-  box.innerHTML=list.map(function(m){
-    var isAdmin=(m.from==='admin'||m.fromId==='admin');
-    var cls=isAdmin?'chat-bubble chat-admin':'chat-bubble chat-user';
-    var who=isAdmin?'You':('User '+(m.from||''));
-    return '<div class="'+cls+'"><b>'+esc(who)+':</b> '+esc(m.text||m.message||'')+'<div style="font-size:11px;color:#888;margin-top:4px">'+new Date(m.ts||Date.now()).toLocaleString()+' <button onclick="deleteAdminMessage(\''+uid+'\',\''+m._key+'\')" style="border:none;background:none;cursor:pointer" title="Delete for Everyone">🗑</button></div></div>';
-  }).join('');
-  box.scrollTop=box.scrollHeight;
-}
-async function sendAdminChatMessage(){
-  if(!_chatUid) return;
-  var txt=($('adminChatInput').value||'').trim(); if(!txt) return;
-  await sendAdminMessageToUser(_chatUid, txt);
-  $('adminChatInput').value='';
-  loadAdminChatThread(_chatUid);
-}
-async function loadDetailHistory(uid,isMaleUser){
-  $('detailWithdrawalsWrap').style.display=isMaleUser?'none':'block';
-  $('detailDepositsWrap').style.display=isMaleUser?'block':'none';
-  if(isMaleUser){
-    let snap=await fbOnce('deposits');let list=[];
-    if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid)||String(v.userId||v.uid||v.id)===String(findUserById(uid)?.displayId||''))list.push({key:c.key,...v});});
-    list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-    $('detailDeposits').innerHTML=list.length?list.slice(0,20).map(d=>'<div class="drow"><span>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins<br><small>'+esc(d.mpesaCode||'')+' • '+new Date(d.createdAt||Date.now()).toLocaleDateString()+'</small></span><b>'+(d.status||'pending').toUpperCase()+'</b></div>').join(''):'<p class="mini">No deposits</p>';
-  }else{
-    let snap=await fbOnce('withdrawals');let list=[];
-    if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid))list.push({key:c.key,...v});});
-    list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-    let approved=list.filter(w=>w.status==='approved');let pending=list.filter(w=>!w.status||w.status==='pending');
-    let totalPaid=approved.reduce((s,w)=>s+Number(w.netKES||0),0);let totalCoins=approved.reduce((s,w)=>s+Number(w.coins||0),0);
-    $('detailWithdrawalsTotal').innerHTML='✅ Paid: <b>'+approved.length+' withdrawals • '+totalCoins+' coins • KES '+totalPaid.toFixed(2)+'</b> &nbsp;|&nbsp; ⏳ Pending: <b>'+pending.length+'</b> &nbsp;|&nbsp; Total: <b>'+list.length+'</b>';
-    $('detailWithdrawals').innerHTML=list.length?list.slice(0,20).map(w=>'<div class="drow"><span>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+'<br><small>'+esc(w.phone||'')+' • '+new Date(w.createdAt||Date.now()).toLocaleDateString()+'</small></span><b>'+(w.status||'pending').toUpperCase()+'</b></div>').join(''):'<p class="mini">No withdrawals yet — she has never withdrawn.</p>';
-  }
-}
+async function loadAdminChatThread(uid){ let box=$('adminChatThread'); let snap=await fbOnce('adminMessages/'+uid); var list=[]; if(snap) snap.forEach(function(c){ var v=c.val()||{}; v._key=c.key; list.push(v); }); list.sort(function(a,b){return (a.ts||0)-(b.ts||0);}); if(!list.length){ box.innerHTML='<p class="mini">No messages yet — send the first one below.</p>'; return; } box.innerHTML=list.map(function(m){ var isAdmin=(m.from==='admin'||m.fromId==='admin'); var cls=isAdmin?'chat-bubble chat-admin':'chat-bubble chat-user'; var who=isAdmin?'You':('User '+(m.from||'')); return '<div class="'+cls+'"><b>'+esc(who)+':</b> '+esc(m.text||m.message||'')+'<div style="font-size:11px;color:#888;margin-top:4px">'+new Date(m.ts||Date.now()).toLocaleString()+' <button onclick="deleteAdminMessage(\''+uid+'\',\''+m._key+'\')" style="border:none;background:none;cursor:pointer" title="Delete for Everyone">🗑</button></div></div>'; }).join(''); box.scrollTop=box.scrollHeight; }
+async function sendAdminChatMessage(){ if(!_chatUid) return; var txt=($('adminChatInput').value||'').trim(); if(!txt) return; await sendAdminMessageToUser(_chatUid, txt); $('adminChatInput').value=''; loadAdminChatThread(_chatUid); }
+async function loadDetailHistory(uid,isMaleUser){ $('detailWithdrawalsWrap').style.display=isMaleUser?'none':'block'; $('detailDepositsWrap').style.display=isMaleUser?'block':'none'; if(isMaleUser){ let snap=await fbOnce('deposits');let list=[]; if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid)||String(v.userId||v.uid||v.id)===String(findUserById(uid)?.displayId||''))list.push({key:c.key,...v});}); list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); $('detailDeposits').innerHTML=list.length?list.slice(0,20).map(d=>'<div class="drow"><span>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins<br><small>'+esc(d.mpesaCode||'')+' • '+new Date(d.createdAt||Date.now()).toLocaleDateString()+'</small></span><b>'+(d.status||'pending').toUpperCase()+'</b></div>').join(''):'<p class="mini">No deposits</p>'; }else{ let snap=await fbOnce('withdrawals');let list=[]; if(snap)snap.forEach(c=>{let v=c.val();if(String(v.userId||v.uid||v.id)===String(uid))list.push({key:c.key,...v});}); list.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); let approved=list.filter(w=>w.status==='approved');let pending=list.filter(w=>!w.status||w.status==='pending'); let totalPaid=approved.reduce((s,w)=>s+Number(w.netKES||0),0);let totalCoins=approved.reduce((s,w)=>s+Number(w.coins||0),0); $('detailWithdrawalsTotal').innerHTML='✅ Paid: <b>'+approved.length+' withdrawals • '+totalCoins+' coins • KES '+totalPaid.toFixed(2)+'</b> &nbsp;|&nbsp; ⏳ Pending: <b>'+pending.length+'</b> &nbsp;|&nbsp; Total: <b>'+list.length+'</b>'; $('detailWithdrawals').innerHTML=list.length?list.slice(0,20).map(w=>'<div class="drow"><span>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+'<br><small>'+esc(w.phone||'')+' • '+new Date(w.createdAt||Date.now()).toLocaleDateString()+'</small></span><b>'+(w.status||'pending').toUpperCase()+'</b></div>').join(''):'<p class="mini">No withdrawals yet — she has never withdrawn.</p>'; } }
 function closeUserDetail(){ $('userDetailOverlay').style.display='none';}
 function openDetailPhoto(i){let p=window._detailPhotos||[];if(!p[i])return;let d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:999999;display:flex;align-items:center;justify-content:center;padding:12px';d.innerHTML='<img src="'+p[i]+'" style="max-width:100%;max-height:90vh;border-radius:12px">';d.onclick=()=>d.remove();document.body.appendChild(d);}
 async function fixGender(id,g){if(!confirm('Set '+id+' to '+g+'?'))return;let db=getDB();if(!db) return showAlert('No Firebase','error'); try{await db.ref('users/'+id+'/gender').set(g);}catch(e){showAlert(e.message,'error');return;}let u=C.users.find(x=>String(x.id)===String(id));if(u)u.gender=g;_cacheAt=0;showAlert('✅ Gender set to '+g,'success');if(S.tab)renderAnchors();openUserDetail(id);}
-async function adjustCoinsDetail(){
-  let amt=parseInt($('detailCoinsAdjust').value||'0');if(!amt||!_detailId)return showAlert('Enter coins','error');
-  let db=getDB();if(!db)return showAlert('No Firebase','error');
-  let u=_detailUser||C.users.find(x=>String(x.id)===String(_detailId))||{};
-  let male=isMale(u);
-  try{
-    if(male){ await db.ref('users/'+_detailId+'/coins').transaction(function(cur){ return (Number(cur)||0)+amt; }); }
-    else { await db.ref('users/'+_detailId).transaction(function(cur){ if(!cur) return; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=base+amt; cur.earnings=next; cur.coins=next; return cur; }); }
-  }catch(e){ return showAlert(e.message,'error'); }
-  $('detailResetMsg').textContent='✅ Adjusted by '+amt;
-  _cacheAt=0;await loadUsers(true);if(S.tab)renderAnchors();openUserDetail(_detailId);
-}
-async function resetLoginPassword(){
-  let np=$('detailNewPassword').value.trim();
-  if(!np||np.length<6)return showAlert('Password min 6 chars','error');
-  if(!_detailId) return showAlert('Open a user first','error');
-  if(!confirm('Reset password for '+_detailId+' to '+np+'?'))return;
-  let db=getDB();if(!db) return showAlert('No Firebase','error');
-  try{ await db.ref('users/'+_detailId+'/password').set(np); }catch(e){ return showAlert(e.message,'error'); }
-  $('detailResetMsg').textContent='✅ Password reset to: '+np;showAlert('Password reset','success');
-}
-async function resetWithdrawalPin(){
-  let pin=$('detailNewPin').value.trim();
-  if(!/^\d{4,6}$/.test(pin))return showAlert('PIN 4-6 digits','error');
-  if(!_detailId) return showAlert('Open a user first','error');
-  if(!confirm('Reset PIN for '+_detailId+' to '+pin+'?'))return;
-  let db=getDB();if(!db) return showAlert('No Firebase','error');
-  try{ await db.ref('users/'+_detailId+'/withdrawalPin').set(pin); await db.ref('users/'+_detailId+'/pin').set(pin); }catch(e){ return showAlert(e.message,'error'); }
-  $('detailResetMsg').textContent='✅ PIN reset to: '+pin;showAlert('PIN reset','success');
-}
-async function toggleBan(id){
-  id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error');
-  let curU = C.users.find(x=>String(x.id)===id);
-  let isBanned = isBannedUser(curU);
-  if(!isBanned){
-    if(!confirm('SUSPEND this user?\n'+id+'\nThey will be blocked in the app and moved to Suspended list.'))return;
-    try{ await db.ref('users/'+id+'/banned').set(true); await db.ref('users/'+id+'/verificationStatus').set('banned'); }catch(e){ return showAlert(e.message,'error'); }
-    showAlert('⛔ Suspended + Moved to Suspended list','success');
-  }else{
-    if(!confirm('UN-SUSPEND this user?\n'+id+'\nThey will be able to use the app again.'))return;
-    try{ await db.ref('users/'+id+'/banned').set(false); await db.ref('users/'+id+'/verificationStatus').set('approved'); }catch(e){ return showAlert(e.message,'error'); }
-    showAlert('✅ Un-Suspended','success');
-  }
-  _cacheAt=0;await loadUsers(true);
-  $('bannedUsers').innerText=banned.length;
-  if(S.tab)renderAnchors();
-}
-async function deleteUserForever(id){
-  id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error');
-  let u=C.users.find(x=>String(x.id)===String(id));let name=u?(u.name||'User'):id;
-  if(!confirm('DELETE FOREVER?\n'+name+' • '+id+'\n\nThis will delete:\n- users/'+id+'\n- verifications/'+id+'\n\nCannot be undone!'))return;
-  if(!confirm('Are you SURE? Tap OK again to delete '+name))return;
-  try{
-    await db.ref('users/'+id).remove();
-    await db.ref('verifications/'+id).remove();
-    banned=banned.filter(x=>x!==id);localStorage.setItem('patanishaBanned',JSON.stringify(banned));
-    C.users=C.users.filter(x=>String(x.id)!==id);_cacheAt=0;
-    $('bannedUsers').innerText=banned.length;
-    showAlert('🗑 Deleted Forever: '+name,'success');
-    closeUserDetail();
-    if(S.tab)renderAnchors();
-  }catch(e){showAlert(e.message,'error');}
-}
-async function deleteTxByBtn(btn){
-  let path=btn.getAttribute('data-path');
-  let key=btn.getAttribute('data-key');
-  if(!path||!key) return showAlert('Missing key - refresh page','error');
-  if(!confirm('Delete this transaction?\n'+path+' / '+key+'\nCannot be undone.'))return;
-  let db=getDB();if(!db)return showAlert('No Firebase','error');
-  try{
-    await db.ref(path+'/'+key).remove();
-    showAlert('🗑 Deleted','success');
-    if(path==='deposits'){ C.deposits=C.deposits.filter(d=>String(d.key)!==String(key)); renderDeposits(); }
-    if(path==='withdrawals'){ C.withdrawals=C.withdrawals.filter(w=>String(w.key)!==String(key)); renderWithdrawals(); }
-  }catch(e){showAlert(e.message,'error');}
-}
+async function adjustCoinsDetail(){ let amt=parseInt($('detailCoinsAdjust').value||'0');if(!amt||!_detailId)return showAlert('Enter coins','error'); let db=getDB();if(!db)return showAlert('No Firebase','error'); let u=_detailUser||C.users.find(x=>String(x.id)===String(_detailId))||{}; let male=isMale(u); try{ if(male){ await db.ref('users/'+_detailId+'/coins').transaction(function(cur){ return (Number(cur)||0)+amt; }); } else { await db.ref('users/'+_detailId).transaction(function(cur){ if(!cur) return; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=base+amt; cur.earnings=next; cur.coins=next; return cur; }); } }catch(e){ return showAlert(e.message,'error'); } $('detailResetMsg').textContent='✅ Adjusted by '+amt; _cacheAt=0;await loadUsers(true);if(S.tab)renderAnchors();openUserDetail(_detailId); }
+async function resetLoginPassword(){ let np=$('detailNewPassword').value.trim(); if(!np||np.length<6)return showAlert('Password min 6 chars','error'); if(!_detailId) return showAlert('Open a user first','error'); if(!confirm('Reset password for '+_detailId+' to '+np+'?'))return; let db=getDB();if(!db) return showAlert('No Firebase','error'); try{ await db.ref('users/'+_detailId+'/password').set(np); }catch(e){ return showAlert(e.message,'error'); } $('detailResetMsg').textContent='✅ Password reset to: '+np;showAlert('Password reset','success'); }
+async function resetWithdrawalPin(){ let pin=$('detailNewPin').value.trim(); if(!/^\d{4,6}$/.test(pin))return showAlert('PIN 4-6 digits','error'); if(!_detailId) return showAlert('Open a user first','error'); if(!confirm('Reset PIN for '+_detailId+' to '+pin+'?'))return; let db=getDB();if(!db) return showAlert('No Firebase','error'); try{ await db.ref('users/'+_detailId+'/withdrawalPin').set(pin); await db.ref('users/'+_detailId+'/pin').set(pin); }catch(e){ return showAlert(e.message,'error'); } $('detailResetMsg').textContent='✅ PIN reset to: '+pin;showAlert('PIN reset','success'); }
+async function toggleBan(id){ id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error'); let curU = C.users.find(x=>String(x.id)===id); let isBanned = isBannedUser(curU); if(!isBanned){ if(!confirm('SUSPEND this user?\n'+id+'\nThey will be blocked in the app and moved to Suspended list.'))return; try{ await db.ref('users/'+id+'/banned').set(true); await db.ref('users/'+id+'/verificationStatus').set('banned'); }catch(e){ return showAlert(e.message,'error'); } showAlert('⛔ Suspended + Moved to Suspended list','success'); }else{ if(!confirm('UN-SUSPEND this user?\n'+id+'\nThey will be able to use the app again.'))return; try{ await db.ref('users/'+id+'/banned').set(false); await db.ref('users/'+id+'/verificationStatus').set('approved'); }catch(e){ return showAlert(e.message,'error'); } showAlert('✅ Un-Suspended','success'); } _cacheAt=0;await loadUsers(true); $('bannedUsers').innerText=banned.length; if(S.tab)renderAnchors(); }
+async function deleteUserForever(id){ id=String(id);let db=getDB();if(!db)return showAlert('No Firebase','error'); let u=C.users.find(x=>String(x.id)===String(id));let name=u?(u.name||'User'):id; if(!confirm('DELETE FOREVER?\n'+name+' • '+id+'\n\nThis will delete:\n- users/'+id+'\n- verifications/'+id+'\n\nCannot be undone!'))return; if(!confirm('Are you SURE? Tap OK again to delete '+name))return; try{ await db.ref('users/'+id).remove(); await db.ref('verifications/'+id).remove(); banned=banned.filter(x=>x!==id);localStorage.setItem('patanishaBanned',JSON.stringify(banned)); C.users=C.users.filter(x=>String(x.id)!==id);_cacheAt=0; $('bannedUsers').innerText=banned.length; showAlert('🗑 Deleted Forever: '+name,'success'); closeUserDetail(); if(S.tab)renderAnchors(); }catch(e){showAlert(e.message,'error');} }
+async function deleteTxByBtn(btn){ let path=btn.getAttribute('data-path'); let key=btn.getAttribute('data-key'); if(!path||!key) return showAlert('Missing key - refresh page','error'); if(!confirm('Delete this transaction?\n'+path+' / '+key+'\nCannot be undone.'))return; let db=getDB();if(!db)return showAlert('No Firebase','error'); try{ await db.ref(path+'/'+key).remove(); showAlert('🗑 Deleted','success'); if(path==='deposits'){ C.deposits=C.deposits.filter(d=>String(d.key)!==String(key)); renderDeposits(); } if(path==='withdrawals'){ C.withdrawals=C.withdrawals.filter(w=>String(w.key)!==String(key)); renderWithdrawals(); } }catch(e){showAlert(e.message,'error');} }
 async function deleteAllTx(path){if(!confirm('Delete ALL '+path+'? Cannot be undone.'))return;let db=getDB();if(!db)return;await db.ref(path).remove();showAlert('🗑 All '+path+' deleted','success');if(path==='deposits')loadDeposits(true);if(path==='withdrawals')loadWithdrawalsFirebase(true);}
-async function loadDeposits(force){
-  if(_loaded.deposit&&!force){renderDeposits();return;}
-  let box=$('depositList');box.innerHTML='Loading…';C.deposits=[];
-  let snap=await fbOnce('deposits');
-  if(!snap){box.innerHTML='Timeout - tap Load again';return;}
-  snap.forEach(c=>{let v=c.val()||{}; C.deposits.push({key:c.key, userId:v.userId||v.uid||v.id||'', name:v.name||'', amountKES:v.amountKES||v.amount||0, amount:v.amount||v.amountKES||0, coins:v.coins||0, mpesaCode:v.mpesaCode||v.code||v.mpesa||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0, raw:v});});
-  C.deposits.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-  $('totalIncome').innerText='KES '+C.deposits.filter(d=>d.status==='approved').reduce((s,d)=>s+Number(d.amountKES||d.amount||0),0).toLocaleString();
-  _loaded.deposit=true;renderDeposits();
-}
+async function loadDeposits(force){ if(_loaded.deposit&&!force){renderDeposits();return;} let box=$('depositList');box.innerHTML='Loading…';C.deposits=[]; let snap=await fbOnce('deposits'); if(!snap){box.innerHTML='Timeout - tap Load again';return;} snap.forEach(c=>{let v=c.val()||{}; C.deposits.push({key:c.key, userId:v.userId||v.uid||v.id||'', name:v.name||'', amountKES:v.amountKES||v.amount||0, amount:v.amount||v.amountKES||0, coins:v.coins||0, mpesaCode:v.mpesaCode||v.code||v.mpesa||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0, raw:v});}); C.deposits.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)); $('totalIncome').innerText='KES '+C.deposits.filter(d=>d.status==='approved').reduce((s,d)=>s+Number(d.amountKES||d.amount||0),0).toLocaleString(); _loaded.deposit=true;renderDeposits(); }
 function switchDepositTab(t,btn){S.deposit=t;document.querySelectorAll('#depositBox .tab').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(!_loaded.deposit)loadDeposits();else renderDeposits();}
-function renderDeposits(){
-  let list=C.deposits;
-  if(S.deposit!=='all')list=list.filter(d=>(d.status||'pending')===S.deposit);
-  let q=($('depositSearch').value||'').toLowerCase().trim();
-  if(q)list=list.filter(d=>((d.name||'')+' '+(d.userId||'')+' '+(d.mpesaCode||'')).toLowerCase().includes(q));
-  if(!list.length){$('depositList').innerHTML='<p class="mini">No deposits in '+S.deposit+' — try All tab. Total loaded: '+C.deposits.length+'</p>';return;}
-  $('depositList').innerHTML=list.slice(0,50).map(d=>'<div class="tx"><div><b>'+esc(d.name||'Unknown')+' • '+esc(d.userId||'')+'</b><br><small>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins • '+esc(d.mpesaCode||'')+' • '+(d.status||'pending').toUpperCase()+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+((!d.status||d.status==='pending')?'<button class="btn btn-g" onclick="approveDeposit(this)" data-key="'+d.key+'" data-uid="'+(d.userId||'')+'" data-coins="'+(d.coins||0)+'">Approve</button><button class="btn btn-r" onclick="rejectDeposit(this)" data-key="'+d.key+'">Reject</button>':'')+'<button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="deposits" data-key="'+d.key+'">🗑 Delete</button></div></div>').join('');
-}
-async function approveDeposit(btnOrKey,uid,coins){
-  let key=null;
-  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); coins=Number(btnOrKey.getAttribute('data-coins')||0); }
-  else key=btnOrKey;
-  if(!key) return showAlert('Missing deposit key - refresh page','error');
-  if(!uid||!coins) return showAlert('Missing user / coins - refresh','error');
-  if(!confirm('Approve +'+coins+' to '+uid+'?'))return;
-  let db=getDB();if(!db)return showAlert('No Firebase','error');
-  try{
-    await loadUsers(false);
-    let realKey = resolveUserKey(uid);
-    let snap = await fbOnce('deposits/'+key);
-    let cur = snap ? snap.val() : null;
-    if(!cur) return showAlert('Deposit not found in Firebase: '+key,'error');
-    if(String(cur.status||'').toLowerCase()!=='pending') return showAlert('Already '+cur.status+' - not credited again','error');
-    let claimed=false;
-    await db.ref('deposits/'+key+'/status').transaction(function(c){ if(String(c||'pending').toLowerCase()!=='pending') return c; claimed=true; return 'approved'; });
-    if(!claimed) return showAlert('Already handled','error');
-    await db.ref('users/'+realKey+'/coins').transaction(function(c){ return (Number(c)||0)+coins; });
-    let ts=Date.now();
-    let hist={type:'deposit',kind:'deposit',amount:coins,coins:coins,kes:cur.amountKES||cur.amount||0,amountKES:cur.amountKES||cur.amount||0,status:'approved',depositId:key,ts:ts,time:new Date().toLocaleString()};
-    await db.ref('users/'+realKey+'/earningsHistory/'+key).set(hist);
-    await db.ref('users/'+realKey+'/incomeHistory/'+key).set(hist);
-    await db.ref('users/'+realKey+'/transactions/'+key).set(hist);
-    await db.ref('deposits/'+key).update({status:'approved', approvedBy:'admin', approvedAt:ts, creditedCoins:coins, creditedTo:realKey});
-    await syncDepositStatusToUser(realKey, uid, key, 'approved');
-    showAlert('✅ Deposit approved +'+coins+' credited to '+realKey,'success');
-  }catch(e){ showAlert('APPROVE FAILED: '+e.message,'error'); return; }
-  _cacheAt=0;loadDeposits(true); _loaded.referral=false; loadReferralStats(true);
-}
-async function rejectDeposit(btnOrKey){
-  let key=null;
-  let uid='';
-  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); }
-  else key=btnOrKey;
-  if(!key)return;
-  if(!confirm('Reject deposit?'))return;
-  let db=getDB();if(!db) return showAlert('No Firebase','error');
-  try{
-    await loadUsers(false);
-    let snap = await fbOnce('deposits/'+key);
-    let cur = snap ? snap.val() : null;
-    if(!cur) return showAlert('Deposit not found','error');
-    if(String(cur.status||'').toLowerCase()!=='pending') return showAlert('Already '+cur.status+' - cannot reject','error');
-    uid = cur.userId||cur.uid||cur.id||'';
-    let realKey = resolveUserKey(uid);
-    await db.ref('deposits/'+key).update({status:'rejected', rejectedAt:Date.now()});
-    await syncDepositStatusToUser(realKey, uid, key, 'rejected');
-  }catch(e){ return showAlert(e.message,'error'); }
-  showAlert('Rejected','success');
-  loadDeposits(true);
-}
+function renderDeposits(){ let list=C.deposits; if(S.deposit!=='all')list=list.filter(d=>(d.status||'pending')===S.deposit); let q=($('depositSearch').value||'').toLowerCase().trim(); if(q)list=list.filter(d=>((d.name||'')+' '+(d.userId||'')+' '+(d.mpesaCode||'')).toLowerCase().includes(q)); if(!list.length){$('depositList').innerHTML='<p class="mini">No deposits in '+S.deposit+' — try All tab. Total loaded: '+C.deposits.length+'</p>';return;} $('depositList').innerHTML=list.slice(0,50).map(d=>'<div class="tx"><div><b>'+esc(d.name||'Unknown')+' • '+esc(d.userId||'')+'</b><br><small>KES '+(d.amountKES||d.amount||0)+' = '+(d.coins||0)+' coins • '+esc(d.mpesaCode||'')+' • '+(d.status||'pending').toUpperCase()+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+((!d.status||d.status==='pending')?'<button class="btn btn-g" onclick="approveDeposit(this)" data-key="'+d.key+'" data-uid="'+(d.userId||'')+'" data-coins="'+(d.coins||0)+'">Approve</button><button class="btn btn-r" onclick="rejectDeposit(this)" data-key="'+d.key+'">Reject</button>':'')+'<button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="deposits" data-key="'+d.key+'">🗑 Delete</button></div></div>').join(''); }
+async function approveDeposit(btnOrKey,uid,coins){ let key=null; if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); coins=Number(btnOrKey.getAttribute('data-coins')||0); } else key=btnOrKey; if(!key) return showAlert('Missing deposit key - refresh page','error'); if(!uid||!coins) return showAlert('Missing user / coins - refresh','error'); if(!confirm('Approve +'+coins+' to '+uid+'?'))return; let db=getDB();if(!db)return showAlert('No Firebase','error'); try{ await loadUsers(false); let realKey = resolveUserKey(uid); let snap = await fbOnce('deposits/'+key); let cur = snap ? snap.val() : null; if(!cur) return showAlert('Deposit not found in Firebase: '+key,'error'); if(String(cur.status||'').toLowerCase()!=='pending') return showAlert('Already '+cur.status+' - not credited again','error'); let claimed=false; await db.ref('deposits/'+key+'/status').transaction(function(c){ if(String(c||'pending').toLowerCase()!=='pending') return c; claimed=true; return 'approved'; }); if(!claimed) return showAlert('Already handled','error'); await db.ref('users/'+realKey+'/coins').transaction(function(c){ return (Number(c)||0)+coins; }); let ts=Date.now(); let hist={type:'deposit',kind:'deposit',amount:coins,coins:coins,kes:cur.amountKES||cur.amount||0,amountKES:cur.amountKES||cur.amount||0,status:'approved',depositId:key,ts:ts,time:new Date().toLocaleString()}; await db.ref('users/'+realKey+'/earningsHistory/'+key).set(hist); await db.ref('users/'+realKey+'/incomeHistory/'+key).set(hist); await db.ref('users/'+realKey+'/transactions/'+key).set(hist); await db.ref('deposits/'+key).update({status:'approved', approvedBy:'admin', approvedAt:ts, creditedCoins:coins, creditedTo:realKey}); await syncDepositStatusToUser(realKey, uid, key, 'approved'); showAlert('✅ Deposit approved +'+coins+' credited to '+realKey,'success'); }catch(e){ showAlert('APPROVE FAILED: '+e.message,'error'); return; } _cacheAt=0;loadDeposits(true); _loaded.referral=false; loadReferralStats(true); }
+async function rejectDeposit(btnOrKey){ let key=null; let uid=''; if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); } else key=btnOrKey; if(!key)return; if(!confirm('Reject deposit?'))return; let db=getDB();if(!db) return showAlert('No Firebase','error'); try{ await loadUsers(false); let snap = await fbOnce('deposits/'+key); let cur = snap ? snap.val() : null; if(!cur) return showAlert('Deposit not found','error'); if(String(cur.status||'').toLowerCase()!=='pending') return showAlert('Already '+cur.status+' - cannot reject','error'); uid = cur.userId||cur.uid||cur.id||''; let realKey = resolveUserKey(uid); await db.ref('deposits/'+key).update({status:'rejected', rejectedAt:Date.now()}); await syncDepositStatusToUser(realKey, uid, key, 'rejected'); }catch(e){ return showAlert(e.message,'error'); } showAlert('Rejected','success'); loadDeposits(true); }
+// ===== VERIFICATIONS - JUST LIKE DEPOSITS: only verifications/ node, no auto-add from users/ =====
 async function loadVerifications(force){
   if(_loaded.verify&&!force){renderVerifications();return;}
   C.verifs=[];
   let snap=await fbOnce('verifications');
-  if(snap)snap.forEach(c=>{let v=c.val()||{};C.verifs.push({userId:v.userId||c.key, name:v.name||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0, raw:v});});
-  if(!C.users.length) await loadUsers(false);
-  C.users.forEach(u=>{
-    if(isMale(u)) return;
-    if(C.verifs.find(x=>String(x.userId)===String(u.id))) return;
-    let st=(u.verificationStatus||'').toLowerCase();
-    if(st==='banned') return;
-    C.verifs.push({userId:String(u.id), name:u.name||'User', status:st||'pending', createdAt:u.createdAt||0});
-  });
-  C.verifs.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));_loaded.verify=true;renderVerifications();
+  if(snap) snap.forEach(c=>{ let v=c.val()||{}; C.verifs.push({userId:v.userId||c.key, name:v.name||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0, raw:v}); });
+  C.verifs.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  _loaded.verify=true;renderVerifications();
 }
 function switchVerifyTab(t,btn){S.verify=t;document.querySelectorAll('#verifyBox .tab').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(!_loaded.verify)loadVerifications();else renderVerifications();}
 function renderVerifications(){
@@ -529,343 +176,34 @@ function renderVerifications(){
   if(!list.length){$('verifyList').innerHTML='<p class="mini">No ladies in '+S.verify+' — try All tab. Total: '+C.verifs.length+'</p>';return;}
   $('verifyList').innerHTML=list.slice(0,30).map(function(v){
     var selfie=(v.raw&&v.raw.selfie)||'';
-    var thumb=selfie
-      ? '<img src="'+selfie+'" style="width:64px;height:64px;border-radius:10px;object-fit:cover;border:2px solid #FF8F00;cursor:pointer" onclick="openUserDetail(\''+v.userId+'\')">'
-      : '<div style="width:64px;height:64px;border-radius:10px;background:#FFCDD2;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#B71C1C;text-align:center">NO<br>SELFIE</div>';
+    var thumb=selfie ? '<img src="'+selfie+'" style="width:64px;height:64px;border-radius:10px;object-fit:cover;border:2px solid #FF8F00;cursor:pointer" onclick="openUserDetail(\''+v.userId+'\')">' : '<div style="width:64px;height:64px;border-radius:10px;background:#FFCDD2;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#B71C1C;text-align:center">NO<br>SELFIE</div>';
     return '<div class="tx"><div style="display:flex;gap:10px;align-items:center">'+thumb+'<div><b>'+esc(v.name||'Unknown')+' • '+esc(v.userId||'')+'</b><br><small>'+(v.status||'pending').toUpperCase()+' • Tap selfie / Details to see full face BEFORE Approve</small></div></div><div style="display:flex;gap:6px"><button class="btn btn-y" onclick="openUserDetail(\''+v.userId+'\')">👁️ See Selfie + Details</button><button class="btn btn-r" onclick="rejectLadyAdmin(\''+v.userId+'\')">❌ Reject</button><button class="btn btn-gr" onclick="deleteOneVerification(\''+v.userId+'\')">🗑 Delete</button></div></div>';
   }).join('');
 }
-async function approveLadyAdmin(id){
-  let db=getDB();if(!db) return showAlert('No Firebase','error');
-  try{ await db.ref('verifications/'+id+'/status').set('approved'); await db.ref('users/'+id+'/verificationStatus').set('approved'); }
-  catch(e){ return showAlert('Approve failed: '+e.message,'error'); }
-  showAlert('✅ Approved','success');_loaded.verify=false;loadVerifications(true);loadUsers(true);
-}
-async function rejectLadyAdmin(id){
-  if(!confirm('Reject '+id+'?'))return;
-  let db=getDB();if(!db) return showAlert('No Firebase','error');
-  try{ await db.ref('verifications/'+id+'/status').set('rejected'); await db.ref('users/'+id+'/verificationStatus').set('rejected'); }
-  catch(e){ return showAlert('Reject failed: '+e.message,'error'); }
-  showAlert('❌ Rejected','success');_loaded.verify=false;loadVerifications(true);
-}
-async function deleteAllVerifications(){
-  if(!confirm('Delete ALL verifications for Everyone?\n\nThis will delete:\n- verifications/ (ALL selfies + statuses)\n- It will NOT delete users, only their verification records\n\nCannot be undone!'))return;
-  if(!confirm('Are you SURE? Tap OK again to delete ALL verifications'))return;
-  let db=getDB(); if(!db) return showAlert('No Firebase','error');
-  try{ await db.ref('verifications').remove(); }catch(e){ return showAlert(e.message,'error'); }
-  C.verifs=[]; _loaded.verify=false;
-  showAlert('🗑 All verifications deleted','success');
-  loadVerifications(true);
-}
-async function clearRejectedVerifications(){
-  if(!confirm('Clear REJECTED verifications only?\nApproved + Pending will stay.'))return;
-  let db=getDB(); if(!db) return showAlert('No Firebase','error');
-  try{
-    let snap=await fbOnce('verifications');
-    if(snap) snap.forEach(function(c){
-      let v=c.val()||{};
-      if(String(v.status||'').toLowerCase()==='rejected'){ db.ref('verifications/'+c.key).remove(); }
-    });
-  }catch(e){ return showAlert(e.message,'error'); }
-  showAlert('🧹 Rejected verifications cleared','success');
-  _loaded.verify=false; loadVerifications(true);
-}
-async function deleteOneVerification(id){
-  if(!confirm('Delete verification for '+id+'?\nSelfie + status will be deleted. User stays, but goes back to Pending.'))return;
-  let db=getDB(); if(!db) return showAlert('No Firebase','error');
-  try{
-    await db.ref('verifications/'+id).remove();
-    await db.ref('users/'+id+'/verificationStatus').set('pending');
-  }catch(e){ return showAlert(e.message,'error'); }
-  showAlert('🗑 Verification deleted for '+id,'success');
-  _loaded.verify=false; loadVerifications(true);
-}
-async function loadReferralStats(force){
-  if(_loaded.referral&&!force){renderReferralList();return;}
-  $('referralList').innerHTML='<p class="mini">Loading...</p>';
-  C.refs=[];C.bonus={};let total=0;
-  let _deleted = {};
-  try{ let _ds = await fbOnce('deletedReferrals'); if(_ds) _ds.forEach(function(c){ _deleted[c.key]=true; }); }catch(e){}
-  let _paidBuyers = {};
-  try{ let _dep = await fbOnce('deposits'); if(_dep) _dep.forEach(function(c){ let v=c.val()||{}; let uid=v.userId||v.uid||v.id||''; if(String(v.status||'').toLowerCase()==='approved' && uid) _paidBuyers[String(uid)]=true; }); }catch(e){}
-  function addRef(referrerId, referredId, v, source){
-    if(!referrerId||!referredId) return;
-    if(String(referrerId)===String(referredId)) return;
-    if(_deleted[String(referrerId)+'_'+String(referredId)]) return;
-    v=v||{}; if(typeof v!=='object') v={};
-    let paid=!!(v.rewardPaid||v.paid||v.status==='paid'||v.status==='approved'||v.bonusPaid);
-    let name=v.name||v.referredName||v.username||'';
-    let u=findUserById(referredId); if(!name&&u) name=u.name||'';
-    if(!name) name='User '+String(referredId).slice(0,6);
-    let ts=v.ts||v.createdAt||v.time||0;
-    if(C.refs.find(r=>String(r.referrerId)===String(referrerId)&&String(r.referredId)===String(referredId))) return;
-    if(paid)total+=100;
-    let _waiting = !paid && !isApprovedBuyer(referredId, _paidBuyers);
-    C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts,source:source||'',_waiting:_waiting,_key: String(referrerId)+'_'+String(referredId)});
-    if(!C.bonus[referrerId])C.bonus[referrerId]={count:0,coins:0};
-    C.bonus[referrerId].count++;if(paid)C.bonus[referrerId].coins+=100;
-  }
-  try{
-    let snapB=await fbOnce('referralByBuyer');
-    if(snapB) snapB.forEach(function(c){ let v=c.val()||{}; addRef(v.referrerId||'', c.key, v, 'referralByBuyer'); });
-  }catch(e){}
-  try{
-    let snap=await fbOnce('referrals');
-    if(snap)snap.forEach(rs=>{
-      let rid=rs.key;let v=rs.val()||{};
-      if(v && typeof v==='object' && (v.referredId||v.name||v.rewardPaid!==undefined||v.paid!==undefined||v.referrerId)){
-        addRef(v.referrerId||rid, v.referredId||rs.key, v, 'referrals');
-      } else if(v && typeof v==='object'){
-        Object.keys(v).forEach(k=>{ let ch=v[k]||{}; if(typeof ch==='object') addRef(rid,k,ch,'referrals'); else addRef(rid,k,{name:String(ch)},'referrals'); });
-      }
-    });
-  }catch(e){}
-  try{
-    let snap2=await fbOnce('referralBonuses');
-    if(snap2)snap2.forEach(c=>{let v=c.val()||{}; if(v.referrerId||v.referredId) addRef(v.referrerId||c.key, v.referredId||c.key, v, 'referralBonuses'); else if(typeof v==='object'){ Object.keys(v).forEach(k=>{ addRef(c.key,k,v[k]||{},'referralBonuses'); }); }});
-  }catch(e){}
-  try{
-    if(!C.users.length) await loadUsers(false);
-    C.users.forEach(u=>{
-      let ref=u.referredBy||u.referrerId||u.referralBy||u.invitedBy||u.refBy||u.referrer||'';
-      if(ref) addRef(ref, u.id, {name:u.name, ts:u.createdAt||0, rewardPaid:!!(u.referralPaid||u.referralRewardPaid)}, 'users.referredBy');
-      if(u.referrals && typeof u.referrals==='object'){
-        Object.keys(u.referrals).forEach(k=>{ addRef(u.id, k, u.referrals[k]||{}, 'users.referrals'); });
-      }
-    });
-  }catch(e){}
-  $('totalReferrals').innerText=C.refs.length;$('totalBonusPaid').innerText=total;_loaded.referral=true;renderReferralList();
-}
+async function approveLadyAdmin(id){ let db=getDB();if(!db) return showAlert('No Firebase','error'); try{ await db.ref('verifications/'+id+'/status').set('approved'); await db.ref('users/'+id+'/verificationStatus').set('approved'); } catch(e){ return showAlert('Approve failed: '+e.message,'error'); } showAlert('✅ Approved','success');_loaded.verify=false;loadVerifications(true);loadUsers(true); }
+async function rejectLadyAdmin(id){ if(!confirm('Reject '+id+'?'))return; let db=getDB();if(!db) return showAlert('No Firebase','error'); try{ await db.ref('verifications/'+id+'/status').set('rejected'); await db.ref('users/'+id+'/verificationStatus').set('rejected'); } catch(e){ return showAlert('Reject failed: '+e.message,'error'); } showAlert('❌ Rejected','success');_loaded.verify=false;loadVerifications(true); }
+// Delete Verification = ONLY deletes verifications/<id>. Lady stays ACTIVE in users/. Different from Delete Forever.
+async function deleteAllVerifications(){ if(!confirm('Delete ALL verifications for Everyone?\n\nThis will delete:\n- verifications/ (ALL selfies + statuses)\n- It will NOT delete users, ladies stay ACTIVE\n\nCannot be undone!'))return; if(!confirm('Are you SURE? Tap OK again to delete ALL verifications'))return; let db=getDB(); if(!db) return showAlert('No Firebase','error'); try{ await db.ref('verifications').remove(); }catch(e){ return showAlert(e.message,'error'); } C.verifs=[]; _loaded.verify=false; showAlert('🗑 All verifications deleted - ladies stay active','success'); loadVerifications(true); }
+async function clearRejectedVerifications(){ if(!confirm('Clear REJECTED verifications only?\nApproved + Pending will stay. Ladies stay ACTIVE.'))return; let db=getDB(); if(!db) return showAlert('No Firebase','error'); try{ let snap=await fbOnce('verifications'); if(snap) snap.forEach(function(c){ let v=c.val()||{}; if(String(v.status||'').toLowerCase()==='rejected'){ db.ref('verifications/'+c.key).remove(); } }); }catch(e){ return showAlert(e.message,'error'); } showAlert('🧹 Rejected verifications cleared - ladies stay active','success'); _loaded.verify=false; loadVerifications(true); }
+async function deleteOneVerification(id){ if(!confirm('Delete verification for '+id+'?\n\nDeletes ONLY verifications/'+id+' (selfie + status).\nLady stays ACTIVE in system, she is NOT deleted.\nThis is different from Delete Forever.'))return; let db=getDB(); if(!db) return showAlert('No Firebase','error'); try{ await db.ref('verifications/'+id).remove(); }catch(e){ return showAlert(e.message,'error'); } showAlert('🗑 Verification deleted for '+id+' - lady stays active','success'); _loaded.verify=false; loadVerifications(true); }
+async function loadReferralStats(force){ if(_loaded.referral&&!force){renderReferralList();return;} $('referralList').innerHTML='<p class="mini">Loading...</p>'; C.refs=[];C.bonus={};let total=0; let _deleted = {}; try{ let _ds = await fbOnce('deletedReferrals'); if(_ds) _ds.forEach(function(c){ _deleted[c.key]=true; }); }catch(e){} let _paidBuyers = {}; try{ let _dep = await fbOnce('deposits'); if(_dep) _dep.forEach(function(c){ let v=c.val()||{}; let uid=v.userId||v.uid||v.id||''; if(String(v.status||'').toLowerCase()==='approved' && uid) _paidBuyers[String(uid)]=true; }); }catch(e){} function addRef(referrerId, referredId, v, source){ if(!referrerId||!referredId) return; if(String(referrerId)===String(referredId)) return; if(_deleted[String(referrerId)+'_'+String(referredId)]) return; v=v||{}; if(typeof v!=='object') v={}; let paid=!!(v.rewardPaid||v.paid||v.status==='paid'||v.status==='approved'||v.bonusPaid); let name=v.name||v.referredName||v.username||''; let u=findUserById(referredId); if(!name&&u) name=u.name||''; if(!name) name='User '+String(referredId).slice(0,6); let ts=v.ts||v.createdAt||v.time||0; if(C.refs.find(r=>String(r.referrerId)===String(referrerId)&&String(r.referredId)===String(referredId))) return; if(paid)total+=100; let _waiting = !paid && !isApprovedBuyer(referredId, _paidBuyers); C.refs.push({referrerId:String(referrerId),referredId:String(referredId),name:name,paid:paid,ts:ts,source:source||'',_waiting:_waiting,_key: String(referrerId)+'_'+String(referredId)}); if(!C.bonus[referrerId])C.bonus[referrerId]={count:0,coins:0}; C.bonus[referrerId].count++;if(paid)C.bonus[referrerId].coins+=100; } try{ let snapB=await fbOnce('referralByBuyer'); if(snapB) snapB.forEach(function(c){ let v=c.val()||{}; addRef(v.referrerId||'', c.key, v, 'referralByBuyer'); }); }catch(e){} try{ let snap=await fbOnce('referrals'); if(snap)snap.forEach(rs=>{ let rid=rs.key;let v=rs.val()||{}; if(v && typeof v==='object' && (v.referredId||v.name||v.rewardPaid!==undefined||v.paid!==undefined||v.referrerId)){ addRef(v.referrerId||rid, v.referredId||rs.key, v, 'referrals'); } else if(v && typeof v==='object'){ Object.keys(v).forEach(k=>{ let ch=v[k]||{}; if(typeof ch==='object') addRef(rid,k,ch,'referrals'); else addRef(rid,k,{name:String(ch)},'referrals'); }); } }); }catch(e){} try{ let snap2=await fbOnce('referralBonuses'); if(snap2)snap2.forEach(c=>{let v=c.val()||{}; if(v.referrerId||v.referredId) addRef(v.referrerId||c.key, v.referredId||c.key, v, 'referralBonuses'); else if(typeof v==='object'){ Object.keys(v).forEach(k=>{ addRef(c.key,k,v[k]||{},'referralBonuses'); }); }}); }catch(e){} try{ if(!C.users.length) await loadUsers(false); C.users.forEach(u=>{ let ref=u.referredBy||u.referrerId||u.referralBy||u.invitedBy||u.refBy||u.referrer||''; if(ref) addRef(ref, u.id, {name:u.name, ts:u.createdAt||0, rewardPaid:!!(u.referralPaid||u.referralRewardPaid)}, 'users.referredBy'); if(u.referrals && typeof u.referrals==='object'){ Object.keys(u.referrals).forEach(k=>{ addRef(u.id, k, u.referrals[k]||{}, 'users.referrals'); }); } }); }catch(e){} $('totalReferrals').innerText=C.refs.length;$('totalBonusPaid').innerText=total;_loaded.referral=true;renderReferralList(); }
 function switchRefTab(t,btn){S.ref=t;document.querySelectorAll('#referralBox .tab').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');if(!_loaded.referral)loadReferralStats();else renderReferralList();}
-function renderReferralList(){
-  let box=$('referralList');
-  if(S.ref==='leaders'){let l=Object.entries(C.bonus).sort((a,b)=>b[1].coins-a[1].coins).slice(0,20);box.innerHTML=l.length?l.map(function(entry,i){ var id=entry[0], v=entry[1]; return '<div class="tx"><b>'+(i+1)+'. '+esc(id)+' • '+v.count+' joined</b><b>+'+v.coins+'</b></div>'; }).join(''):'<p class="mini">No referrals — nobody used a link yet. Check: does your app save referredBy on signup?</p>';return;}
-  let list=[...C.refs].sort((a,b)=>b.ts-a.ts);
-  if(S.ref==='paid')list=list.filter(x=>x.paid);if(S.ref==='unpaid')list=list.filter(x=>!x.paid);
-  if(!list.length){ box.innerHTML='<p class="mini">No referrals in '+S.ref+' — total found: '+C.refs.length+'. If you tested a link, check that signup saves referredBy.</p>'; return; }
-  box.innerHTML=list.slice(0,50).map(function(r,idx){
-    let payBtn = r.paid ? '<span>✅ +100 paid</span>' : (r._waiting ? '<span>⏳ Waiting for first purchase — Do NOT pay yet</span>' : '<button class="btn btn-g" onclick="payReferralBonus(this)" data-referrer="'+r.referrerId+'" data-referred="'+r.referredId+'">💰 Pay +100</button>');
-    return '<div class="tx"><b>👤 '+esc(r.name)+' • '+esc(r.referredId)+'</b><span>Referrer: '+esc(r.referrerId)+' • '+(r.paid?'✅ +100':(r._waiting?'⏳ Waiting for purchase':'⏳ NOT YET'))+'</span><div style="display:flex;gap:6px">'+payBtn+'<button class="btn btn-r" onclick="deleteReferral(\''+r.referrerId+'\',\''+r.referredId+'\')">🗑 Delete for Everyone</button></div></div>';
-  }).join('');
-}
-async function payReferralBonus(btn){
-  let referrerId=btn.getAttribute('data-referrer');
-  let referredId=btn.getAttribute('data-referred');
-  if(!referrerId||!referredId) return;
-  if(!confirm('Pay +100 coins to link owner?\nReferrer: '+referrerId+'\nReferred: '+referredId)) return;
-  let db=getDB();if(!db)return showAlert('No Firebase','error');
-  try{
-    let lock = await db.ref('referralPaid/'+referredId).transaction(function(cur){ if(cur) return; return {inviterId:referrerId, ts:Date.now(), by:'admin'}; });
-    if(!lock || !lock.committed) return showAlert('Already paid - lock exists','error');
-    await loadUsers(false);
-    let referrerKey = resolveUserKey(referrerId);
-    let u=findUserById(referrerKey);
-    if(!u){ let s=await fbOnce('users/'+referrerKey); if(s&&s.val()) u=normUser(s.val(),referrerKey); }
-    if(!u){ try{ await db.ref('referralPaid/'+referredId).remove(); }catch(e){} return showAlert('Referrer not found: '+referrerId,'error'); }
-    let male=isMale(u);
-    let balanceDone=false;
-    try{
-      if(male){
-        await db.ref('users/'+u.id+'/coins').transaction(function(cur){ return (Number(cur)||0)+100; });
-      } else {
-        await db.ref('users/'+u.id).transaction(function(cur){
-          if(!cur) return;
-          let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0));
-          let next=base+100; cur.earnings=next; cur.coins=next; return cur;
-        });
-      }
-      balanceDone=true;
-      await db.ref('users/'+u.id+'/referralEarned').transaction(function(c){ return (Number(c)||0)+100; });
-      await db.ref('users/'+u.id+'/referralCount').transaction(function(c){ return (Number(c)||0)+1; });
-      let entry={referrerId:referrerId,referredId:referredId,amount:100,paid:true,rewardPaid:true,status:'paid',ts:Date.now(),paidAt:Date.now()};
-      await db.ref('referralByBuyer/'+referredId).update({paid:true,rewardPaid:true,status:'paid',paidAt:Date.now()});
-      await db.ref('referrals/'+referrerId+'/'+referredId).set(entry);
-      await db.ref('referralBonuses/'+referrerId+'/'+referredId).set(entry);
-      await db.ref('users/'+referredId+'/referralPaid').set(true);
-    }catch(e){
-      if(!balanceDone){ try{ await db.ref('referralPaid/'+referredId).remove(); }catch(_){} }
-      else { try{ await db.ref('referralByBuyer/'+referredId).update({paid:true,rewardPaid:true,status:'paid',paidAt:Date.now()}); }catch(_){} }
-      throw e;
-    }
-    showAlert('✅ +100 paid to '+ (u.name||referrerId),'success');
-    _loaded.referral=false; _cacheAt=0; await loadReferralStats(true); await loadUsers(true);
-  }catch(e){ showAlert(e.message,'error'); }
-}
-async function deleteReferral(referrerId, referredId){
-  if(!confirm('Delete this referral for Everyone?\nReferrer: '+referrerId+'\nReferred: '+referredId+'\nIt will NOT come back after refresh. This does NOT take back +100 already paid.')) return;
-  let db=getDB(); if(!db) return;
-  try{
-    await db.ref('referralByBuyer/'+referredId).remove();
-    await db.ref('referralPaid/'+referredId).remove();
-    await db.ref('referrals/'+referrerId+'/'+referredId).remove();
-    await db.ref('referralBonuses/'+referrerId+'/'+referredId).remove();
-    await db.ref('users/'+referrerId+'/referrals/'+referredId).remove();
-    await db.ref('users/'+referrerId+'/referralList/'+referredId).remove();
-    await db.ref('users/'+referrerId+'/referred/'+referredId).remove();
-    await db.ref('users/'+referredId+'/referredBy').remove();
-    await db.ref('deletedReferrals/'+referrerId+'_'+referredId).set({referrerId:referrerId,referredId:referredId,deletedAt:Date.now()});
-  }catch(e){ showAlert(e.message,'error'); return; }
-  C.refs = C.refs.filter(r=> !(String(r.referrerId)===String(referrerId) && String(r.referredId)===String(referredId)));
-  if(C.bonus[referrerId]){ C.bonus[referrerId].count=Math.max(0,C.bonus[referrerId].count-1); }
-  _cacheAt=0;
-  showAlert('🗑 Referral deleted for Everyone — will NOT come back','success');
-  renderReferralList();
-}
-async function deleteAllReferrals(){
-  if(!confirm('Delete ALL referrals for Everyone? Cannot be undone. Bonuses already paid will NOT be taken back.')) return;
-  let db=getDB(); if(!db) return;
-  try{
-    await db.ref('referrals').remove();
-    await db.ref('referralBonuses').remove();
-    await db.ref('referralByBuyer').remove();
-    await db.ref('referralPaid').remove();
-    if(!C.users.length) await loadUsers(true);
-    let fields=['referredBy','referrerId','referralBy','invitedBy','refBy','referrer','referralPaid','referralRewardPaid','referralBonusPaid'];
-    for(let u of C.users){
-      for(let f of fields){ try{ await db.ref('users/'+u.id+'/'+f).remove(); }catch(e){} }
-      try{ await db.ref('users/'+u.id+'/referrals').remove(); }catch(e){}
-      try{ await db.ref('users/'+u.id+'/referralList').remove(); }catch(e){}
-    }
-  }catch(e){ showAlert(e.message,'error'); return; }
-  C.refs=[]; C.bonus={};
-  _cacheAt=0; _loaded.referral=false;
-  showAlert('🗑 All referrals deleted for Everyone','success');
-  renderReferralList();
-}
+function renderReferralList(){ let box=$('referralList'); if(S.ref==='leaders'){let l=Object.entries(C.bonus).sort((a,b)=>b[1].coins-a[1].coins).slice(0,20);box.innerHTML=l.length?l.map(function(entry,i){ var id=entry[0], v=entry[1]; return '<div class="tx"><b>'+(i+1)+'. '+esc(id)+' • '+v.count+' joined</b><b>+'+v.coins+'</b></div>'; }).join(''):'<p class="mini">No referrals — nobody used a link yet. Check: does your app save referredBy on signup?</p>';return;} let list=[...C.refs].sort((a,b)=>b.ts-a.ts); if(S.ref==='paid')list=list.filter(x=>x.paid);if(S.ref==='unpaid')list=list.filter(x=>!x.paid); if(!list.length){ box.innerHTML='<p class="mini">No referrals in '+S.ref+' — total found: '+C.refs.length+'. If you tested a link, check that signup saves referredBy.</p>'; return; } box.innerHTML=list.slice(0,50).map(function(r,idx){ let payBtn = r.paid ? '<span>✅ +100 paid</span>' : (r._waiting ? '<span>⏳ Waiting for first purchase — Do NOT pay yet</span>' : '<button class="btn btn-g" onclick="payReferralBonus(this)" data-referrer="'+r.referrerId+'" data-referred="'+r.referredId+'">💰 Pay +100</button>'); return '<div class="tx"><b>👤 '+esc(r.name)+' • '+esc(r.referredId)+'</b><span>Referrer: '+esc(r.referrerId)+' • '+(r.paid?'✅ +100':(r._waiting?'⏳ Waiting for purchase':'⏳ NOT YET'))+'</span><div style="display:flex;gap:6px">'+payBtn+'<button class="btn btn-r" onclick="deleteReferral(\''+r.referrerId+'\',\''+r.referredId+'\')">🗑 Delete for Everyone</button></div></div>'; }).join(''); }
+async function payReferralBonus(btn){ let referrerId=btn.getAttribute('data-referrer'); let referredId=btn.getAttribute('data-referred'); if(!referrerId||!referredId) return; if(!confirm('Pay +100 coins to link owner?\nReferrer: '+referrerId+'\nReferred: '+referredId)) return; let db=getDB();if(!db)return showAlert('No Firebase','error'); try{ let lock = await db.ref('referralPaid/'+referredId).transaction(function(cur){ if(cur) return; return {inviterId:referrerId, ts:Date.now(), by:'admin'}; }); if(!lock || !lock.committed) return showAlert('Already paid - lock exists','error'); await loadUsers(false); let referrerKey = resolveUserKey(referrerId); let u=findUserById(referrerKey); if(!u){ let s=await fbOnce('users/'+referrerKey); if(s&&s.val()) u=normUser(s.val(),referrerKey); } if(!u){ try{ await db.ref('referralPaid/'+referredId).remove(); }catch(e){} return showAlert('Referrer not found: '+referrerId,'error'); } let male=isMale(u); let balanceDone=false; try{ if(male){ await db.ref('users/'+u.id+'/coins').transaction(function(cur){ return (Number(cur)||0)+100; }); } else { await db.ref('users/'+u.id).transaction(function(cur){ if(!cur) return; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=base+100; cur.earnings=next; cur.coins=next; return cur; }); } balanceDone=true; await db.ref('users/'+u.id+'/referralEarned').transaction(function(c){ return (Number(c)||0)+100; }); await db.ref('users/'+u.id+'/referralCount').transaction(function(c){ return (Number(c)||0)+1; }); let entry={referrerId:referrerId,referredId:referredId,amount:100,paid:true,rewardPaid:true,status:'paid',ts:Date.now(),paidAt:Date.now()}; await db.ref('referralByBuyer/'+referredId).update({paid:true,rewardPaid:true,status:'paid',paidAt:Date.now()}); await db.ref('referrals/'+referrerId+'/'+referredId).set(entry); await db.ref('referralBonuses/'+referrerId+'/'+referredId).set(entry); await db.ref('users/'+referredId+'/referralPaid').set(true); }catch(e){ if(!balanceDone){ try{ await db.ref('referralPaid/'+referredId).remove(); }catch(_){} } else { try{ await db.ref('referralByBuyer/'+referredId).update({paid:true,rewardPaid:true,status:'paid',paidAt:Date.now()}); }catch(_){} } throw e; } showAlert('✅ +100 paid to '+ (u.name||referrerId),'success'); _loaded.referral=false; _cacheAt=0; await loadReferralStats(true); await loadUsers(true); }catch(e){ showAlert(e.message,'error'); } }
+async function deleteReferral(referrerId, referredId){ if(!confirm('Delete this referral for Everyone?\nReferrer: '+referrerId+'\nReferred: '+referredId+'\nIt will NOT come back after refresh. This does NOT take back +100 already paid.')) return; let db=getDB(); if(!db) return; try{ await db.ref('referralByBuyer/'+referredId).remove(); await db.ref('referralPaid/'+referredId).remove(); await db.ref('referrals/'+referrerId+'/'+referredId).remove(); await db.ref('referralBonuses/'+referrerId+'/'+referredId).remove(); await db.ref('users/'+referrerId+'/referrals/'+referredId).remove(); await db.ref('users/'+referrerId+'/referralList/'+referredId).remove(); await db.ref('users/'+referrerId+'/referred/'+referredId).remove(); await db.ref('users/'+referredId+'/referredBy').remove(); await db.ref('deletedReferrals/'+referrerId+'_'+referredId).set({referrerId:referrerId,referredId:referredId,deletedAt:Date.now()}); }catch(e){ showAlert(e.message,'error'); return; } C.refs = C.refs.filter(r=> !(String(r.referrerId)===String(referrerId) && String(r.referredId)===String(referredId))); if(C.bonus[referrerId]){ C.bonus[referrerId].count=Math.max(0,C.bonus[referrerId].count-1); } _cacheAt=0; showAlert('🗑 Referral deleted for Everyone — will NOT come back','success'); renderReferralList(); }
+async function deleteAllReferrals(){ if(!confirm('Delete ALL referrals for Everyone? Cannot be undone. Bonuses already paid will NOT be taken back.')) return; let db=getDB(); if(!db) return; try{ await db.ref('referrals').remove(); await db.ref('referralBonuses').remove(); await db.ref('referralByBuyer').remove(); await db.ref('referralPaid').remove(); if(!C.users.length) await loadUsers(true); let fields=['referredBy','referrerId','referralBy','invitedBy','refBy','referrer','referralPaid','referralRewardPaid','referralBonusPaid']; for(let u of C.users){ for(let f of fields){ try{ await db.ref('users/'+u.id+'/'+f).remove(); }catch(e){} } try{ await db.ref('users/'+u.id+'/referrals').remove(); }catch(e){} try{ await db.ref('users/'+u.id+'/referralList').remove(); }catch(e){} } }catch(e){ showAlert(e.message,'error'); return; } C.refs=[]; C.bonus={}; _cacheAt=0; _loaded.referral=false; showAlert('🗑 All referrals deleted for Everyone','success'); renderReferralList(); }
 async function loadWithdrawalsFirebase(force){if(_loaded.withdraw&&!force){renderWithdrawals();return;}C.withdrawals=[];let snap=await fbOnce('withdrawals');if(snap)snap.forEach(c=>{let v=c.val()||{}; C.withdrawals.push({key:c.key, userId:v.userId||v.uid||v.id||'', name:v.name||'', coins:v.coins||0, netKES:v.netKES||0, phone:v.phone||'', status:(v.status||'pending').toLowerCase(), createdAt:v.createdAt||v.ts||0});});C.withdrawals.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));_loaded.withdraw=true;renderWithdrawals();}
-function renderWithdrawals(){
-  let list=C.withdrawals.filter(w=>!w.status||w.status==='pending');
-  $('pendingWithdrawalsCount').innerText=list.length;
-  if(!list.length){$('withdrawList').innerHTML='<p class="mini">No pending withdrawals — total loaded: '+C.withdrawals.length+'</p>';return;}
-  $('withdrawList').innerHTML=list.slice(0,30).map(w=>'<div class="tx"><div><b>'+esc(w.name||'Unknown')+' • '+esc(w.userId||'')+'</b><br><small>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+' • '+esc(w.phone||'')+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="approveWithdrawalFirebase(\''+w.key+'\')">✅ Approve</button><button class="btn btn-r" onclick="rejectWithdrawalFirebase(this)" data-key="'+w.key+'" data-coins="'+(w.coins||0)+'" data-uid="'+(w.userId||'')+'">❌ Reject</button><button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="withdrawals" data-key="'+w.key+'">🗑 Delete</button></div></div>').join('');
-}
-async function approveWithdrawalFirebase(key){
-  let db=getDB();if(!db)return showAlert('No Firebase','error');
-  let snap=await fbOnce('withdrawals/'+key); let wd=snap?snap.val():null;
-  if(!wd) return showAlert('Withdrawal not found','error');
-  if(String(wd.status||'').toLowerCase()!=='pending') return showAlert('Already '+wd.status+' - not deducted again','error');
-  let coins=Number(wd.coins||0); if(!coins) return showAlert('No coins in withdrawal','error');
-  let uid=wd.userId||wd.uid||wd.id||'';
-  await loadUsers(false); let realKey=resolveUserKey(uid);
-  if(!realKey) return showAlert('User not found: '+uid,'error');
-  if(!confirm('Approve? This will DEDUCT '+coins+' coins from '+realKey)) return;
-  let claimed=false;
-  await db.ref('withdrawals/'+key+'/status').transaction(function(c){ if(String(c||'pending').toLowerCase()!=='pending') return c; claimed=true; return 'approved'; });
-  if(!claimed) return showAlert('Already handled','error');
-  await db.ref('users/'+realKey).transaction(function(cur){
-    if(!cur) return cur;
-    let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0));
-    let next=Math.max(0,base-coins); cur.earnings=next; cur.coins=next; return cur;
-  });
-  let ts=Date.now(); let hist={type:'withdrawal',kind:'withdrawal',amount:-coins,coins:-coins,kes:wd.netKES||0,amountKES:wd.netKES||0,phone:wd.phone||'',status:'approved',withdrawalId:key,ts:ts,time:new Date().toLocaleString()};
-  await db.ref('users/'+realKey+'/earningsHistory/'+key).set(hist);
-  await db.ref('users/'+realKey+'/incomeHistory/'+key).set(hist);
-  await db.ref('users/'+realKey+'/transactions/'+key).set(hist);
-  await db.ref('users/'+realKey+'/withdrawalHistory/'+key).set(hist);
-  await db.ref('withdrawals/'+key).update({approvedAt:ts,deducted:true,deductedCoins:coins});
-  showAlert('Approved. Deducted '+coins+' coins','success'); loadWithdrawalsFirebase(true);
-}
-async function rejectWithdrawalFirebase(btnOrKey,coins,uid){
-  let key=null;
-  if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); } else key=btnOrKey;
-  if(!key)return;
-  let db=getDB();if(!db)return showAlert('No Firebase','error');
-  if(!confirm('Reject? No coins will be deducted.')) return;
-  try{
-    let res = await db.ref('withdrawals/'+key).transaction(function(cur){
-      if(!cur) return;
-      if(String(cur.status||'pending').toLowerCase()!=='pending') return;
-      cur.status='rejected'; cur.rejectedAt=Date.now(); return cur;
-    });
-    if(!res || !res.committed) return showAlert('Already handled','error');
-  }catch(e){ return showAlert(e.message,'error'); }
-  showAlert('Rejected - no coins deducted','success');loadWithdrawalsFirebase(true);
-}
-async function sendCoinsToMale(){
-  let id=($('creditMaleId').value||'').trim();
-  let coinsStr=($('creditMaleCoins').value||'').trim();
-  let name=($('creditMaleName').value||'').trim();
-  if(!id||!coinsStr)return showAlert('Enter ID + Coins only','error');
-  let coins=parseInt(coinsStr,10);
-  if(!coins||coins<=0)return showAlert('Enter valid coins','error');
-  if(!C.users.length) await loadUsers(false);
-  let u=findUserById(id);
-  if(!u){let s=await fbOnce('users/'+id);if(s&&s.val()){u=normUser(s.val(),id); C.users.push(u);}}
-  if(!u)return showAlert('User not found for ID: '+id,'error');
-  let db=getDB();if(!db)return showAlert('No Firebase','error');
-  let male=isMale(u);
-  try{
-    if(male){ await db.ref('users/'+u.id+'/coins').transaction(function(cur){ return (Number(cur)||0)+coins; }); }
-    else { await db.ref('users/'+u.id).transaction(function(cur){ if(!cur) return; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=base+coins; cur.earnings=next; cur.coins=next; return cur; }); }
-    let ts=Date.now(); let hist={type:'admin_credit',kind:'admin_credit',amount:coins,coins:coins,status:'approved',ts:ts,time:new Date().toLocaleString()};
-    await db.ref('users/'+u.id+'/earningsHistory/admin_'+ts).set(hist);
-    await db.ref('users/'+u.id+'/transactions/admin_'+ts).set(hist);
-  }catch(e){ return showAlert(e.message,'error'); }
-  _cacheAt=0;showAlert('✅ '+coins+' coins sent to '+(u.name||name||u.id)+' (ID '+u.id+')','success');
-  $('creditMaleName').value='';$('creditMaleId').value='';$('creditMaleCoins').value='';
-  await loadUsers(true);
-}
+function renderWithdrawals(){ let list=C.withdrawals.filter(w=>!w.status||w.status==='pending'); $('pendingWithdrawalsCount').innerText=list.length; if(!list.length){$('withdrawList').innerHTML='<p class="mini">No pending withdrawals — total loaded: '+C.withdrawals.length+'</p>';return;} $('withdrawList').innerHTML=list.slice(0,30).map(w=>'<div class="tx"><div><b>'+esc(w.name||'Unknown')+' • '+esc(w.userId||'')+'</b><br><small>'+(w.coins||0)+' coins = KES '+((w.netKES||0).toFixed(2))+' • '+esc(w.phone||'')+'</small></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-g" onclick="approveWithdrawalFirebase(\''+w.key+'\')">✅ Approve</button><button class="btn btn-r" onclick="rejectWithdrawalFirebase(this)" data-key="'+w.key+'" data-coins="'+(w.coins||0)+'" data-uid="'+(w.userId||'')+'">❌ Reject</button><button class="btn btn-gr" onclick="deleteTxByBtn(this)" data-path="withdrawals" data-key="'+w.key+'">🗑 Delete</button></div></div>').join(''); }
+async function approveWithdrawalFirebase(key){ let db=getDB();if(!db)return showAlert('No Firebase','error'); let snap=await fbOnce('withdrawals/'+key); let wd=snap?snap.val():null; if(!wd) return showAlert('Withdrawal not found','error'); if(String(wd.status||'').toLowerCase()!=='pending') return showAlert('Already '+wd.status+' - not deducted again','error'); let coins=Number(wd.coins||0); if(!coins) return showAlert('No coins in withdrawal','error'); let uid=wd.userId||wd.uid||wd.id||''; await loadUsers(false); let realKey=resolveUserKey(uid); if(!realKey) return showAlert('User not found: '+uid,'error'); if(!confirm('Approve? This will DEDUCT '+coins+' coins from '+realKey)) return; let claimed=false; await db.ref('withdrawals/'+key+'/status').transaction(function(c){ if(String(c||'pending').toLowerCase()!=='pending') return c; claimed=true; return 'approved'; }); if(!claimed) return showAlert('Already handled','error'); await db.ref('users/'+realKey).transaction(function(cur){ if(!cur) return cur; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=Math.max(0,base-coins); cur.earnings=next; cur.coins=next; return cur; }); let ts=Date.now(); let hist={type:'withdrawal',kind:'withdrawal',amount:-coins,coins:-coins,kes:wd.netKES||0,amountKES:wd.netKES||0,phone:wd.phone||'',status:'approved',withdrawalId:key,ts:ts,time:new Date().toLocaleString()}; await db.ref('users/'+realKey+'/earningsHistory/'+key).set(hist); await db.ref('users/'+realKey+'/incomeHistory/'+key).set(hist); await db.ref('users/'+realKey+'/transactions/'+key).set(hist); await db.ref('users/'+realKey+'/withdrawalHistory/'+key).set(hist); await db.ref('withdrawals/'+key).update({approvedAt:ts,deducted:true,deductedCoins:coins}); showAlert('Approved. Deducted '+coins+' coins','success'); loadWithdrawalsFirebase(true); }
+async function rejectWithdrawalFirebase(btnOrKey,coins,uid){ let key=null; if(btnOrKey && typeof btnOrKey==='object' && btnOrKey.getAttribute){ key=btnOrKey.getAttribute('data-key'); uid=btnOrKey.getAttribute('data-uid'); } else key=btnOrKey; if(!key)return; let db=getDB();if(!db)return showAlert('No Firebase','error'); if(!confirm('Reject? No coins will be deducted.')) return; try{ let res = await db.ref('withdrawals/'+key).transaction(function(cur){ if(!cur) return; if(String(cur.status||'pending').toLowerCase()!=='pending') return; cur.status='rejected'; cur.rejectedAt=Date.now(); return cur; }); if(!res || !res.committed) return showAlert('Already handled','error'); }catch(e){ return showAlert(e.message,'error'); } showAlert('Rejected - no coins deducted','success');loadWithdrawalsFirebase(true); }
+async function sendCoinsToMale(){ let id=($('creditMaleId').value||'').trim(); let coinsStr=($('creditMaleCoins').value||'').trim(); let name=($('creditMaleName').value||'').trim(); if(!id||!coinsStr)return showAlert('Enter ID + Coins only','error'); let coins=parseInt(coinsStr,10); if(!coins||coins<=0)return showAlert('Enter valid coins','error'); if(!C.users.length) await loadUsers(false); let u=findUserById(id); if(!u){let s=await fbOnce('users/'+id);if(s&&s.val()){u=normUser(s.val(),id); C.users.push(u);}} if(!u)return showAlert('User not found for ID: '+id,'error'); let db=getDB();if(!db)return showAlert('No Firebase','error'); let male=isMale(u); try{ if(male){ await db.ref('users/'+u.id+'/coins').transaction(function(cur){ return (Number(cur)||0)+coins; }); } else { await db.ref('users/'+u.id).transaction(function(cur){ if(!cur) return; let base=Number(cur.earnings!=null?cur.earnings:(cur.coins||0)); let next=base+coins; cur.earnings=next; cur.coins=next; return cur; }); } let ts=Date.now(); let hist={type:'admin_credit',kind:'admin_credit',amount:coins,coins:coins,status:'approved',ts:ts,time:new Date().toLocaleString()}; await db.ref('users/'+u.id+'/earningsHistory/admin_'+ts).set(hist); await db.ref('users/'+u.id+'/transactions/admin_'+ts).set(hist); }catch(e){ return showAlert(e.message,'error'); } _cacheAt=0;showAlert('✅ '+coins+' coins sent to '+(u.name||name||u.id)+' (ID '+u.id+')','success'); $('creditMaleName').value='';$('creditMaleId').value='';$('creditMaleCoins').value=''; await loadUsers(true); }
 let _inboxLastSeen = Number(localStorage.getItem('patanishaInboxSeen')||0);
 let _inboxWatchStarted = false;
 let _inboxAudio = null;
-function playInboxBeep(){
-  try{
-    if(!_inboxAudio) _inboxAudio = new Audio('data:audio/wav;base64,[STRIPPED]');
-    _inboxAudio.play().catch(()=>{});
-  }catch(e){}
-}
-async function checkInboxNotify(silent){
-  let snap = await fbOnce('adminMessages');
-  if(!snap) return;
-  let newest = 0, unread = 0, lastFrom = '', lastText = '';
-  snap.forEach(function(userSnap){
-    userSnap.forEach(function(c){
-      let v = c.val()||{};
-      let isUser = (v.from!=='admin' && v.fromId!=='admin');
-      if(isUser){
-        if((v.ts||0) > newest){ newest = v.ts||0; lastFrom = userSnap.key; lastText = v.text||v.message||''; }
-        if((v.ts||0) > _inboxLastSeen) unread++;
-      }
-    });
-  });
-  let badge = $('adminInboxBadge');
-  let st = $('inboxNotifyStatus');
-  if(unread > 0){
-    if(badge){ badge.style.display='inline-block'; badge.textContent = unread + ' new'; }
-    document.title = '('+unread+') 🔔 New Message - Admin';
-    if(st) st.textContent = '🔔 '+unread+' new message(s) - last from '+lastFrom+': '+lastText.slice(0,60);
-    if(!silent && newest > _inboxLastSeen && newest > 0){
-      playInboxBeep();
-      if('Notification' in window && Notification.permission==='granted'){
-        try{ new Notification('New message from '+lastFrom, {body: lastText.slice(0,100)}); }catch(e){}
-      }
-      showAlert('🔔 New message from '+lastFrom+': '+lastText.slice(0,60),'success');
-    }
-  } else {
-    if(badge) badge.style.display='none';
-    document.title = 'Admin - Patanisha';
-    if(st) st.textContent = '🔔 Watching for new messages… No new messages.';
-  }
-}
-function markInboxRead(){
-  _inboxLastSeen = Date.now();
-  localStorage.setItem('patanishaInboxSeen', String(_inboxLastSeen));
-  let badge = $('adminInboxBadge');
-  if(badge) badge.style.display='none';
-  document.title = 'Admin - Patanisha';
-  showAlert('✓ Inbox marked read','success');
-  loadAdminInbox();
-}
-function startInboxWatcher(){
-  if(_inboxWatchStarted) return;
-  _inboxWatchStarted = true;
-  if('Notification' in window && Notification.permission==='default'){
-    try{ Notification.requestPermission().catch(()=>{}); }catch(e){}
-  }
-  checkInboxNotify(true);
-  setInterval(()=>{ checkInboxNotify(false); }, 10000);
-  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkInboxNotify(false); });
-}
+function playInboxBeep(){ try{ if(!_inboxAudio) _inboxAudio = new Audio('data:audio/wav;base64,[STRIPPED]'); _inboxAudio.play().catch(()=>{}); }catch(e){} }
+async function checkInboxNotify(silent){ let snap = await fbOnce('adminMessages'); if(!snap) return; let newest = 0, unread = 0, lastFrom = '', lastText = ''; snap.forEach(function(userSnap){ userSnap.forEach(function(c){ let v = c.val()||{}; let isUser = (v.from!=='admin' && v.fromId!=='admin'); if(isUser){ if((v.ts||0) > newest){ newest = v.ts||0; lastFrom = userSnap.key; lastText = v.text||v.message||''; } if((v.ts||0) > _inboxLastSeen) unread++; } }); }); let badge = $('adminInboxBadge'); let st = $('inboxNotifyStatus'); if(unread > 0){ if(badge){ badge.style.display='inline-block'; badge.textContent = unread + ' new'; } document.title = '('+unread+') 🔔 New Message - Admin'; if(st) st.textContent = '🔔 '+unread+' new message(s) - last from '+lastFrom+': '+lastText.slice(0,60); if(!silent && newest > _inboxLastSeen && newest > 0){ playInboxBeep(); if('Notification' in window && Notification.permission==='granted'){ try{ new Notification('New message from '+lastFrom, {body: lastText.slice(0,100)}); }catch(e){} } showAlert('🔔 New message from '+lastFrom+': '+lastText.slice(0,60),'success'); } } else { if(badge) badge.style.display='none'; document.title = 'Admin - Patanisha'; if(st) st.textContent = '🔔 Watching for new messages… No new messages.'; } }
+function markInboxRead(){ _inboxLastSeen = Date.now(); localStorage.setItem('patanishaInboxSeen', String(_inboxLastSeen)); let badge = $('adminInboxBadge'); if(badge) badge.style.display='none'; document.title = 'Admin - Patanisha'; showAlert('✓ Inbox marked read','success'); loadAdminInbox(); }
+function startInboxWatcher(){ if(_inboxWatchStarted) return; _inboxWatchStarted = true; if('Notification' in window && Notification.permission==='default'){ try{ Notification.requestPermission().catch(()=>{}); }catch(e){} } checkInboxNotify(true); setInterval(()=>{ checkInboxNotify(false); }, 10000); document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkInboxNotify(false); }); }
 </script>
 </body>
 </html>
