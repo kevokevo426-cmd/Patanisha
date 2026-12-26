@@ -382,7 +382,7 @@ function renderList() {
 function switchTab(t, el) { currentHomeTab = t; document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('active'); }); if (el) el.classList.add('active'); renderUsers(); }
 function goHome() { switchTab('recommend', document.querySelector('.tab')); window.scrollTo(0, 0); }
 function openProfile(idx) {
-  var u = filteredUsers[idx] || users[idx] || _socialList[idx];
+  var u = filteredUsers[idx] || users[idx] || _socialList[idx] || (typeof window._lastSocialList !== 'undefined' ? window._lastSocialList[idx] : null);
   if (!u) return;
   currentProfile = u;
   var pop = document.getElementById('profilePopup');
@@ -518,51 +518,9 @@ function closePopup(id) { document.getElementById(id).style.display = 'none'; }
 function openInfoRates() { document.getElementById('infoPopup').style.display = 'block'; }
 function openRecharge() { document.getElementById('rechargePopup').style.display = 'block'; calcCoins(); renderRecharges(); }
 function openCoinsPage() { openRecharge(); }
-function openSocialList(t){
-  var db = getDB(); if(!db || !myProfile) return;
-  var path = t==='following' ? 'follows/'+myFbKey() : t==='followers' ? 'followers/'+myFbKey() : 'profileViews/'+myFbKey();
-  var title = t==='following' ? 'Following' : t==='followers' ? 'Followers' : 'Visitors';
-  var sub = t==='following' ? 'You follow them' : t==='followers' ? 'They follow you' : 'Viewed your profile';
-  db.ref(path).once('value').then(function(snap){
-    var ids = []; snap.forEach(function(c){ ids.push(c.key); });
-    if(!ids.length){ showToast('No '+t+' yet'); return; }
-    var jobs = ids.map(function(id){
-      var found = users.find(function(u){ return String(u.displayId||u.id)===String(id) || String(u._fbKey||'')===String(id); });
-      if(found) return Promise.resolve(found);
-      return getDB().ref('users/'+id).once('value').then(function(s){
-        if(s.exists()){ var nu = normalizeUser(s.val()||{}, s.key); if(nu) return nu; }
-        return getDB().ref('users').orderByChild('displayId').equalTo(String(id)).once('value').then(function(s2){
-          var nu2 = null; s2.forEach(function(c){ if(!nu2) nu2 = normalizeUser(c.val()||{}, c.key); });
-          return nu2 || {id:id, displayId:id, _fbKey:id, name:id, city:'', avatar:'https://via.placeholder.com/80', gender:'Female'};
-        });
-      }).catch(function(){ return {id:id, displayId:id, _fbKey:id, name:id, city:'', avatar:'https://via.placeholder.com/80', gender:'Female'}; });
-    });
-    Promise.all(jobs).then(function(list){
-      _socialList = list;
-      var old = document.getElementById('socialListPopup'); if(old) old.remove();
-      var html = '<div id="socialListPopup" style="position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;overflow-y:auto"><div style="background:#161B22;margin:8% auto;border-radius:15px;max-width:500px;width:92%;padding:16px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fff;font-size:18px">👥 '+title+' ('+list.length+')</b><button onclick="document.getElementById(\'socialListPopup\').remove()" style="background:none;border:none;color:#888;font-size:28px;cursor:pointer">×</button></div>'
-        + '<p style="color:#8B949E;font-size:13px;margin:6px 0 12px">Tap any person to open their profile</p>'
-        + list.map(function(u,i){
-          var av = getRealAvatar(u) || u.avatar || 'https://via.placeholder.com/80';
-          var on = isOnlineNow(u);
-          return '<div onclick="openSocialProfile('+i+')" style="display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #30363D;cursor:pointer"><div style="position:relative;flex-shrink:0"><img src="'+av+'" onerror="this.src=\'https://via.placeholder.com/80\'" style="width:56px;height:56px;border-radius:50%;object-fit:cover"><div style="width:12px;height:12px;background:'+(on?'#4CAF50':'#666')+';border-radius:50%;position:absolute;bottom:2px;right:2px;border:2px solid #161B22"></div></div>'
-          + '<div style="flex:1;min-width:0"><b style="color:#fff;font-size:16px">'+String(fullName(u)).replace(/</g,'&lt;')+' ♀</b><div style="font-size:13px;color:#8B949E">📍 '+(u.city||'Ruiru')+' • 👥 '+getFollowerCount(u)+' followers</div><div style="font-size:12px;color:#8B949E">'+sub+' • Tap to view</div></div>'
-          + '<button onclick="event.stopPropagation();openSocialProfile('+i+')" style="background:#2196F3;color:#fff;border:none;padding:10px 16px;border-radius:20px;font-weight:800;cursor:pointer">View →</button></div>';
-        }).join('')
-        + '</div></div>';
-      document.body.insertAdjacentHTML('beforeend', html);
-    });
-  });
-}
-function openSocialProfile(i){
-  var u = _socialList[i]; if(!u) return;
-  var old = document.getElementById('socialListPopup'); if(old) old.remove();
-  var ex = users.find(function(x){ return String(x.displayId||x.id)===String(u.displayId||u.id); });
-  if(!ex) users.push(u); else Object.assign(ex, u);
-  var fx = filteredUsers.findIndex(function(x){ return String(x.displayId||x.id)===String(u.displayId||u.id); });
-  if(fx < 0){ filteredUsers.push(u); fx = filteredUsers.length - 1; } else filteredUsers[fx] = u;
-  openProfile(fx);
-}
+/* v1107 + social.js v1108: NO openSocialList() / openSocialProfile() in this file on purpose.
+   social.js owns them (loads after index.html). Its openSocialProfile() calls openProfile() on Male
+   for the FULL Home profile. Do NOT re-add those 2 functions here or they will fight. */
 function logoutMale() { if (confirm('Log out?')) { localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_male'); location.href = '../register/index.html'; } }
 function saveMaleProfile() {
   myProfile.name = document.getElementById('editNameM').value.trim() || myProfile.name;
@@ -808,7 +766,7 @@ if (typeof listenAdminMessages === 'function') listenAdminMessages();
 setTimeout(function () { if (typeof checkMissedCalls === 'function') checkMissedCalls(); }, 2000);
 setTimeout(function () { loadUsersFromFirebase(); }, 500);
 </script>
-<!-- v1107: NO popstate block here on purpose. Back = Direct Home is trapped ONCE inside chat-manager.js v1107 (goHomeDirect - hides static popups, never removes them). Do NOT add another popstate handler. -->
-<!-- v1107: If social.js overrides openSocialList, this file's version runs first - keep social.js from redefining it, or delete openSocialList from social.js -->
+<!-- v1107 + social.js v1108: NO popstate block here. Back = Direct Home trapped ONCE inside chat-manager.js v1107 (goHomeDirect - hides static popups, never removes them). -->
+<!-- v1107 + social.js v1108: openSocialList / openSocialProfile live ONLY in social.js. Do NOT re-add them to index.html. -->
 </body>
 </html>
