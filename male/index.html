@@ -306,6 +306,7 @@ if (!Array.isArray(myProfile.visitors)) myProfile.visitors = _fixArr(myProfile.v
 if (!Array.isArray(myProfile.recharges)) myProfile.recharges = _fixArr(myProfile.recharges);
 if (!Array.isArray(myProfile.usage)) myProfile.usage = _fixArr(myProfile.usage);
 let users = [];
+var _socialList = [];
 try {
   ['patanisha_allAccounts', 'patanishaUsers'].forEach(function (k) {
     var arr = JSON.parse(localStorage.getItem(k) || '[]');
@@ -340,17 +341,27 @@ function getFilteredUsers() {
 }
 async function loadFollowerCounts(list) {
   if (!window.PatanishaDB) return;
+  var jobs = [];
   for (var i = 0; i < list.length; i++) {
-    var uid = list[i]._fbKey || list[i].displayId || list[i].id;
-    if (followerCounts[uid] != null) continue;
-    try { var s = await window.PatanishaDB.ref('followers/' + uid).once('value'); followerCounts[uid] = s.numChildren(); } catch (e) { followerCounts[uid] = Array.isArray(list[i].followers) ? list[i].followers.length : 0; }
+    (function(u){
+      var uid = u._fbKey || u.displayId || u.id;
+      if (followerCounts[uid] != null) return;
+      jobs.push(window.PatanishaDB.ref('followers/' + uid).once('value').then(function(s){ followerCounts[uid] = s.numChildren(); }).catch(function(){ followerCounts[uid] = Array.isArray(u.followers) ? u.followers.length : 0; }));
+    })(list[i]);
+  }
+  await Promise.all(jobs);
+  if (currentHomeTab === 'recommend') {
+    filteredUsers.sort(function(a,b){ return getFollowerCount(b) - getFollowerCount(a); });
+    renderList();
   }
 }
 function getFollowerCount(u) { var uid = u._fbKey || u.displayId || u.id; if (followerCounts[uid] != null) return followerCounts[uid]; return Array.isArray(u.followers) ? u.followers.length : 0; }
 function renderUsers() {
   filteredUsers = getFilteredUsers();
-  if (currentHomeTab === 'recommend') { filteredUsers.sort(function (a, b) { return getFollowerCount(b) - getFollowerCount(a); }); loadFollowerCounts(filteredUsers); }
   renderList();
+  if (currentHomeTab === 'recommend') {
+    loadFollowerCounts(filteredUsers.slice(0, 20));
+  }
 }
 function renderList() {
   var list = document.getElementById('userList');
@@ -381,11 +392,13 @@ function renderList() {
 function switchTab(t, el) { currentHomeTab = t; document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('active'); }); if (el) el.classList.add('active'); renderUsers(); }
 function goHome() { switchTab('recommend', document.querySelector('.tab')); window.scrollTo(0, 0); }
 function openProfile(idx) {
-  var u = filteredUsers[idx] || users[idx];
+  var u = filteredUsers[idx] || users[idx] || _socialList[idx] || (typeof window._lastSocialList !== 'undefined' ? window._lastSocialList[idx] : null);
   if (!u) return;
   currentProfile = u;
   var pop = document.getElementById('profilePopup');
   if (!pop) return;
+  var _mePop2 = document.getElementById('mePopup'); if(_mePop2) _mePop2.style.display = 'none';
+  pop.style.zIndex = '100000';
   pop.style.display = 'block';
   document.getElementById('profileName').textContent = fullName(u) + ' ♀';
   document.getElementById('profileCity').textContent = '📍 ' + (u.city || 'Ruiru') + ' • ID: ' + (u.displayId || u.id);
@@ -440,7 +453,7 @@ async function startCall(t) {
   if (!window.ChatManager) { showToast('Chat loading... tap again'); return; }
   if (t === 'voice') window.ChatManager.startVoiceCall(target); else window.ChatManager.startVideoCall(target);
 }
-function openChatList() { if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
+function openChatList() { setChatBadge(0); if (window.ChatManager) window.ChatManager.openInbox(); else showToast('Chats loading... tap again'); }
 function openSearchById() { document.getElementById('searchByIdBar').style.display = 'block'; }
 function closeSearchById() { document.getElementById('searchByIdBar').style.display = 'none'; renderUsers(); }
 function searchUserById() {
@@ -517,20 +530,6 @@ function closePopup(id) { document.getElementById(id).style.display = 'none'; }
 function openInfoRates() { document.getElementById('infoPopup').style.display = 'block'; }
 function openRecharge() { document.getElementById('rechargePopup').style.display = 'block'; calcCoins(); renderRecharges(); }
 function openCoinsPage() { openRecharge(); }
-function openSocialList(t){
-  var db = getDB(); if(!db || !myProfile) return;
-  var path = t==='following' ? 'follows/'+myFbKey() : t==='followers' ? 'followers/'+myFbKey() : 'profileViews/'+myFbKey();
-  db.ref(path).once('value').then(function(snap){
-    var ids = []; snap.forEach(function(c){ ids.push(c.key); });
-    if(!ids.length){ showToast('No '+t+' yet'); return; }
-    var list = ids.map(function(id){ return users.find(function(u){ return (u.displayId||u.id)===id; }) || {id:id, displayId:id, name:id, city:'', avatar:'https://via.placeholder.com/80'}; });
-    var old = document.getElementById('socialListPopup'); if(old) old.remove();
-    var html = '<div id="socialListPopup" style="position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;overflow-y:auto"><div style="background:#161B22;margin:10% auto;border-radius:15px;max-width:500px;width:90%;padding:16px"><div style="display:flex;justify-content:space-between"><b style="color:#fff;font-size:18px">'+t+'</b><button onclick="document.getElementById(\'socialListPopup\').remove()" style="background:none;border:none;color:#888;font-size:28px;cursor:pointer">×</button></div>'
-      + list.map(function(u){ return '<div onclick="document.getElementById(\'socialListPopup\').remove();var _idx=users.findIndex(function(x){return (x.displayId||x.id)===\''+(u.displayId||u.id)+'\';});if(_idx>=0){filteredUsers=users.filter(function(z){return !(String(z.gender||\'\').toLowerCase()===\'male\');});var _f=filteredUsers.findIndex(function(x){return (x.displayId||x.id)===\''+(u.displayId||u.id)+'\';});if(_f>=0)openProfile(_f);}" style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #30363D;cursor:pointer"><img src="'+(u.avatar||'https://via.placeholder.com/80')+'" style="width:50px;height:50px;border-radius:50%;object-fit:cover"><div style="flex:1"><b style="color:#fff">'+(u.name||u.id)+'</b><div style="font-size:12px;color:#8B949E">ID: '+(u.displayId||u.id)+'</div></div><span style="color:#2196F3;font-weight:800">View →</span></div>'; }).join('')
-      + '</div></div>';
-    document.body.insertAdjacentHTML('beforeend', html);
-  });
-}
 function logoutMale() { if (confirm('Log out?')) { localStorage.removeItem('patanisha_myProfile'); localStorage.removeItem('patanisha_myProfile_male'); location.href = '../register/index.html'; } }
 function saveMaleProfile() {
   myProfile.name = document.getElementById('editNameM').value.trim() || myProfile.name;
@@ -709,16 +708,14 @@ function setChatBadge(n){
 }
 function listenChatNotifications(){
   if(!myProfile || !window.PatanishaDB) return;
-  function check(){
-    try{
-      if(window.ChatManager && typeof window.ChatManager.refreshUnreadBadge==='function'){
-        window.ChatManager.refreshUnreadBadge();
-        return;
-      }
-    }catch(e){}
-  }
-  check();
-  setInterval(check, 5000);
+  if(window._maleInboxOn) return; window._maleInboxOn = true;
+  var myKey = myFbKey();
+  var _refresh = function(){
+    try{ if(window.ChatManager && typeof ChatManager.refreshUnreadBadge === 'function') ChatManager.refreshUnreadBadge(); }catch(e){}
+  };
+  window.PatanishaDB.ref('userInbox/' + myKey).on('child_changed', _refresh);
+  window.PatanishaDB.ref('userInbox/' + myKey).on('child_added', _refresh);
+  _refresh();
 }
 function listenAdminMessages() {
   if (!myProfile || !window.PatanishaDB) return;
@@ -766,29 +763,46 @@ autoDeleteOld();
 </script>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1102"></script>
+<script src="chat-manager.js?v=1107"></script>
 <script>
 loadUsersFromFirebase();
 if (typeof startPresence === 'function') startPresence();
 if (typeof listenAdminMessages === 'function') listenAdminMessages();
 setTimeout(function () { if (typeof checkMissedCalls === 'function') checkMissedCalls(); }, 2000);
-setTimeout(function () { loadUsersFromFirebase(); }, 500);
 </script>
 <script>
-(function () {
-  function closeAllPopups(){
-    var ids = ['photoViewer','profilePopup','mePopup','rechargePopup','infoPopup','usagePopup','adminChatPopupMale','socialListPopup','chatPopup','chatInboxPopup','chatWindow','chatScreen','callScreen'];
-    ids.forEach(function(id){ var el=document.getElementById(id); if(el){ if(id==='photoViewer') el.remove(); else el.style.display='none'; } });
-    try{ document.querySelectorAll('#callScreen').forEach(function(el){ el.style.display='none'; }); }catch(e){}
-    try{ if(window.ChatManager && window.ChatManager.closeChat) window.ChatManager.closeChat(); }catch(e){}
-    try{ if(typeof closeProfile==='function') closeProfile(); }catch(e){}
-  }
-  try { history.pushState({patanishaHome:1},''); } catch(e){}
-  window.addEventListener('popstate', function () {
-    try { history.pushState({patanishaHome:1},''); } catch(e){}
-    closeAllPopups();
-    try{ if(typeof goHome==='function') goHome(); }catch(e){}
-    window.scrollTo(0,0);
+(function(){
+  if(window._maleBackHomeOn) return; window._maleBackHomeOn = true;
+  try{ history.pushState({patanishaMaleHome:1}, ''); }catch(e){}
+  window.addEventListener('popstate', function(){
+    try{ history.pushState({patanishaMaleHome:1}, ''); }catch(e){}
+    try{
+      var pv = document.getElementById('photoViewer');
+      if(pv){ pv.remove(); return; }
+      var cs = document.getElementById('callScreen');
+      if(cs){ try{ if(window.ChatManager) ChatManager.endCall(); }catch(e){} return; }
+      var gp = document.getElementById('giftPanelPopup');
+      if(gp){ gp.remove(); return; }
+      var cp = document.getElementById('chatPopup');
+      if(cp){ try{ if(window.ChatManager) ChatManager.closeChat(); }catch(e){} return; }
+      var ib = document.getElementById('chatInboxPopup');
+      if(ib){ try{ if(window.ChatManager) ChatManager.closeInbox(); }catch(e){} ib.remove(); return; }
+      var sl = document.getElementById('socialListPopup');
+      if(sl){ sl.remove(); return; }
+      var op = document.getElementById('otherProfileOverlay');
+      if(op){ op.remove(); return; }
+      var ids = ['profilePopup','mePopup','rechargePopup','infoPopup','usagePopup','adminChatPopupMale'];
+      for(var i=0;i<ids.length;i++){
+        var el = document.getElementById(ids[i]);
+        if(el && el.style.display === 'block'){ el.style.display = 'none'; return; }
+      }
+      var sb = document.getElementById('searchByIdBar');
+      if(sb && sb.style.display === 'block'){ sb.style.display = 'none'; return; }
+      if(typeof goHome === 'function') goHome();
+      window.scrollTo(0,0);
+    }catch(e){
+      try{ if(typeof goHome === 'function') goHome(); }catch(e2){}
+    }
   });
 })();
 </script>
