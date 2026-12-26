@@ -1,6 +1,7 @@
 // ============================================
-// male/chat-manager.js v1110 - MALE ONLY - FINAL - NOTIFICATION FIXED - NO MORE PATCHES
-// v1110 = v1109 + notification fixed inside: preview never blank, badge from userInbox lastTs > seen, badge-only NO popup NO vibrate, prune DEAD
+// male/chat-manager.js v1111 - MALE ONLY - FULL FILE - HOME BADGE LIKE FEMALE
+// v1111 = v1110 + HOME BADGE: top chat icon + bottom Chats show real unread count on Home, without opening Chats. Like female 4.
+// v1111 = Chats list female-style: count real unread messages + real preview. Badge-only NO popup NO vibrate. Prune DEAD.
 // Back owned ONLY by male/index.html v1110. No popstate here.
 // ============================================
 function getDB(){return window.PatanishaDB||null;}
@@ -42,6 +43,20 @@ function _isMine(m){
   return false;
 }
 var _pendingCache={},_badgeTimer=null;
+function _pendingForMsgs(msgs,other){
+  var seen=_getSeenFor(other);
+  var n=0;(msgs||[]).forEach(function(m){
+    if(Number(m.ts||0)<=seen) return;
+    if(_isMine(m)) return;
+    if(m.fromId==='system' && m.callStatus!=='missed') return;
+    if(m.type==='call-event' && m.callStatus!=='missed') return;
+    if(m.type==='missed' && m.callStatus!=='missed') return;
+    n++;
+  });
+  var real=(msgs||[]).filter(function(x){ return x.type!=='call-event' && x.type!=='missed'; });
+  if(real.length){ real.sort(function(a,b){ return (a.ts||0)-(b.ts||0); }); if(_isMine(real[real.length-1])) return 0; }
+  return n;
+}
 function _refreshBadgeFromCache(){ var t=0; Object.keys(_pendingCache).forEach(function(k){ t+=Number(_pendingCache[k]||0); }); try{ if(typeof setChatBadge==='function') setChatBadge(t); }catch(e){} return t; }
 function _debounceBadge(){ if(_badgeTimer) return; _badgeTimer=setTimeout(function(){ _badgeTimer=null; _refreshBadgeFromCache(); },300); }
 function _clearUnreadFor(other){
@@ -91,6 +106,7 @@ function _notifyReceived(v){
     var seenTs=_getSeenFor(v);
     if(Number(v.lastTs||0) > Number(seenTs||0)){ _pendingCache[id]=1; _debounceBadge(); }
     try{ if(window.ChatManager) ChatManager._mergeInboxList([{id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',avatar:v.avatar||'',lastMsg:v.lastMsg||'',lastTs:v.lastTs||0,lastFromMe:false,unread:1}],ChatManager.getChatUsers(),_inboxGen); }catch(e){}
+    try{ _refreshHomeBadge(); }catch(e){}
   }catch(e){}
 }
 function _listenForNewMessages(){try{var db=getDB();if(!db||!myProfile||!_myFb())return;if(window._newMsgListening)return;window._newMsgListening=true;_inboxLiveFor=_myFb();var h=function(s){_notifyReceived(s.val()||{});};db.ref('userInbox/'+_safeFbId(_myFb())).on('child_added',h);db.ref('userInbox/'+_safeFbId(_myFb())).on('child_changed',h);}catch(e){}}
@@ -118,18 +134,23 @@ async function buildMaleInboxFromFirebase(gen){
   try{
     var snap=await db.ref('userInbox/'+_safeFbId(_myFb())).once('value');
     if(gen!=null&&gen!==_inboxGen) return null;
-    var out=[];
-    snap.forEach(function(c){
-      var v=c.val()||{}; if(!v.id||String(v.id)===String(_myFb())) return;
-      var id=_seenId(v);
-      var seenTs=_getSeenFor(v);
-      var un=0;
-      if(!v.lastFromMe && Number(v.lastTs||0) > Number(seenTs||0)){ un=1; _pendingCache[id]=1; } else { _pendingCache[id]=0; }
-      out.push({id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',avatar:v.avatar||'',lastMsg:_isCallText(v.lastMsg)?'':(v.lastMsg||''),lastTs:v.lastTs||0,unread:un,lastFromMe:!!v.lastFromMe});
-      try{ saveTalkedTo({id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',lastMsg:v.lastMsg||''}); }catch(e){}
-    });
-    _refreshBadgeFromCache();
-    return out;
+    var out=[]; var jobs=[]; snap.forEach(function(c){ jobs.push(c.val()||{}); });
+    for(var i=0;i<jobs.length;i++){
+      var v=jobs[i]; if(!v.id||String(v.id)===String(_myFb())) continue;
+      var other={id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',avatar:v.avatar||''};
+      var un=0, lastMsg=v.lastMsg||'', lastTs=v.lastTs||0;
+      try{
+        var cid=_canonical(other);
+        var msnap=await db.ref('chats/'+cid+'/messages').limitToLast(30).once('value');
+        var msgs=[]; msnap.forEach(function(mc){ var mv=mc.val()||{}; mv._key=mc.key; msgs.push(mv); });
+        msgs.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+        if(msgs.length){ un=_pendingForMsgs(msgs, other); var real=msgs.filter(function(m){ return m.type!=='call-event'&&m.type!=='missed'; }); if(real.length){ lastMsg=real[real.length-1].text||lastMsg; lastTs=real[real.length-1].ts||lastTs; } }
+      }catch(e){}
+      var id=_seenId(v); _pendingCache[id]=un;
+      out.push({id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',avatar:v.avatar||'',lastMsg:_isCallText(lastMsg)?'':(lastMsg||''),lastTs:lastTs||0,unread:un,lastFromMe:!!v.lastFromMe});
+      try{ saveTalkedTo({id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',lastMsg:lastMsg}); }catch(e){}
+    }
+    _refreshBadgeFromCache(); return out;
   }catch(e){ return []; }
 }
 var _peerConn=null,_localStream=null,_currentCallId=null,_currentCallType='voice',_isMuted=false,_callTimer=null,_callSeconds=0,_callConnected=false,_callAnswered=false,_billingStarted=false,_callBilledCoins=0,_currentCallOther=null,_callStatusListener=null;
@@ -158,7 +179,7 @@ refreshUnreadBadge:function(){_debounceBadge();return _refreshBadgeFromCache();}
 goHomeDirect:function(){ try{ if(typeof goHomeDirect==='function') goHomeDirect(); }catch(e){} },
 _renderInboxList:function(list,gen){if(gen!=null&&gen!==_inboxGen)return;var c=document.getElementById('inboxContent');if(!c)return;list=(list||[]);this._inboxList=list;if(!list.length){c.innerHTML='<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Ladies will message you here</span></div>';return;}list.sort(function(a,b){var ua=Number(a.unread||0);var ub=Number(b.unread||0);if(ub!==ua)return ub-ua;return (b.lastTs||0)-(a.lastTs||0);});c.innerHTML=list.map(function(u){var un=Number(u.unread||0);if(u.lastFromMe) un=0;var time=u.lastTs?new Date(u.lastTs).toLocaleDateString([],{month:'numeric',day:'numeric'})+' '+new Date(u.lastTs).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';var badge=(un>0 && !u.lastFromMe)?'<span style="display:flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;background:#F44336;color:#fff;border-radius:50%;font-size:13px;font-weight:800;flex-shrink:0">'+(un>99?'99+':un)+'</span>':'';var prev=ChatManager._preview(u);return '<div onclick="ChatManager.openInboxChatById(\''+String(_otherFb(u)).replace(/\'/g,'')+'\')" style="display:flex;align-items:center;gap:12px;background:#fff;padding:12px 10px;border-bottom:1px solid #eee;cursor:pointer"><img src="'+_safeUrl(getAvatarUrl(u))+'" style="width:56px;height:56px;border-radius:50%;object-fit:cover;flex-shrink:0"><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:8px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#111;font-size:16px">'+_esc(getDisplayName(u))+'</b><span style="margin-left:auto;font-size:12px;color:#999;white-space:nowrap">'+time+'</span></div><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="font-size:14px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1">'+_esc(prev||'')+'</span>'+badge+'</div></div></div>';}).join('');},
 openInbox:function(){var old=document.getElementById('chatInboxPopup');if(old)old.remove();document.body.insertAdjacentHTML('beforeend','<div id="chatInboxPopup" style="position:fixed;inset:0;background:#fff;z-index:99999;overflow-y:auto;color:#111"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#2196F3;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:0"></div></div>');_inboxGen++;var gen=_inboxGen;var talked=getTalkedTo();var all=this.getChatUsers();var instant=talked.map(function(t){var u=all.find(function(x){return String(_otherFb(x))===String(_otherFb(t));})||{};return{id:_otherFb(t),_fbKey:t._fbKey||_otherFb(t),displayId:_otherId(t),name:t.name||u.name||'User',avatar:u.avatar||t.avatar||'https://via.placeholder.com/80',lastMsg:t.lastMsg||'',lastTs:t.lastTs||0,lastFromMe:!!t.lastFromMe,replied:!!t.replied,unread:0};});if(!instant.length&&all.length)instant=all.slice(0,20).map(function(u){return{id:_otherFb(u),_fbKey:_otherFb(u),displayId:_otherId(u),name:u.name||'Lady',avatar:u.avatar||'',lastMsg:'',lastTs:0,unread:0};});this._renderInboxList(instant,gen);_refreshBadgeFromCache();buildMaleInboxFromFirebase(gen).then(function(f){if(!f||gen!==_inboxGen)return;if(f.length)ChatManager._mergeInboxList(f,all,gen);}).catch(function(){});var dbLive=getDB();if(dbLive&&!window._inboxLiveOn){window._inboxLiveOn=true;_inboxLiveFor=_myFb();var _m=function(s){var v=s.val()||{};if(v.id)ChatManager._mergeInboxList([{id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',avatar:v.avatar||'',lastMsg:_isCallText(v.lastMsg)?'':(v.lastMsg||''),lastTs:v.lastTs||0,lastFromMe:!!v.lastFromMe,unread:v.lastFromMe?0:Number(_pendingCache[_seenId(v)]||0)}],ChatManager.getChatUsers(),_inboxGen);};dbLive.ref('userInbox/'+_safeFbId(_myFb())).on('child_added',_m);dbLive.ref('userInbox/'+_safeFbId(_myFb())).on('child_changed',_m);}},
-_mergeInboxList:function(from,all,gen){if(gen!=null&&gen!==_inboxGen)return;try{var list=ChatManager._inboxList||[];from.forEach(function(f){var u=(all||[]).find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(u){f.avatar=u.avatar||f.avatar;f.name=u.name||f.name;}var ex=list.find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(!ex)list.push(f);else{if(f.lastMsg&&!_isCallText(f.lastMsg))ex.lastMsg=f.lastMsg;ex.lastTs=Math.max(ex.lastTs||0,f.lastTs||0);if(f.lastFromMe!==undefined)ex.lastFromMe=f.lastFromMe;if(f.lastFromMe) ex.unread=0; else if(f.unread!=null) ex.unread=f.unread; if(!f.lastFromMe && Number(f.lastTs||0) > Number(_getSeenFor(f)||0)) ex.unread=1;}});ChatManager._renderInboxList(list,gen);_refreshBadgeFromCache();}catch(e){}},
+_mergeInboxList:function(from,all,gen){if(gen!=null&&gen!==_inboxGen)return;try{var list=ChatManager._inboxList||[];from.forEach(function(f){var u=(all||[]).find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(u){f.avatar=u.avatar||f.avatar;f.name=u.name||f.name;}var ex=list.find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(!ex)list.push(f);else{if(f.lastMsg&&!_isCallText(f.lastMsg))ex.lastMsg=f.lastMsg;ex.lastTs=Math.max(ex.lastTs||0,f.lastTs||0);if(f.lastFromMe!==undefined)ex.lastFromMe=f.lastFromMe;if(f.lastFromMe) ex.unread=0; else if(f.unread!=null) ex.unread=f.unread;}});ChatManager._renderInboxList(list,gen);_refreshBadgeFromCache();}catch(e){}},
 openInboxChatById:function(id){var u=(this._inboxList||[]).find(function(x){return String(_otherFb(x))===String(id);})||this.getChatUsers().find(function(x){return String(_otherFb(x))===String(id);});if(u){ _clearUnreadFor(u); this.openChat(u); }else if(typeof showToast!=='undefined')showToast('❌ User not found - reload');},
 openChatById:function(id){this.openInboxChatById(id);},
 closeInbox:function(){var e=document.getElementById('chatInboxPopup');if(e)e.remove();},
@@ -242,3 +263,28 @@ function goHomeDirect(){
 window.goHomeDirect = goHomeDirect;
 try{ _listenForNewMessages(); }catch(e){}
 try{ _listenIncoming(); }catch(e){}
+// ===== HOME BADGE - like female: show count on Home top + bottom Chats, without opening Chats =====
+async function _refreshHomeBadge(){
+  try{
+    var db=getDB(); if(!db||!myProfile||!_myFb()) return;
+    var snap=await db.ref('userInbox/'+_safeFbId(_myFb())).once('value');
+    var jobs=[]; snap.forEach(function(c){ jobs.push(c.val()||{}); });
+    var total=0;
+    for(var i=0;i<jobs.length;i++){
+      var v=jobs[i];
+      if(!v.id||String(v.id)===String(_myFb())||v.lastFromMe) continue;
+      var other={id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v)};
+      try{
+        var msnap=await db.ref('chats/'+_canonical(other)+'/messages').limitToLast(30).once('value');
+        var msgs=[]; msnap.forEach(function(mc){ var mv=mc.val()||{}; mv._key=mc.key; msgs.push(mv); });
+        var n=_pendingForMsgs(msgs, other);
+        _pendingCache[_seenId(v)]=n; total+=n;
+      }catch(e){}
+    }
+    try{ if(typeof setChatBadge==='function') setChatBadge(total); }catch(e){}
+  }catch(e){}
+}
+window._refreshHomeBadge=_refreshHomeBadge;
+try{ _refreshHomeBadge(); }catch(e){}
+try{ setInterval(function(){ _refreshHomeBadge(); }, 15000); }catch(e){}
+try{ var _dbH=getDB(); if(_dbH) _dbH.ref('userInbox/'+_safeFbId(_myFb())).on('child_changed', function(){ _refreshHomeBadge(); }); }catch(e){}
