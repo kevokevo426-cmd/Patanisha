@@ -1,6 +1,6 @@
 // ============================================
-// male/chat-manager.js v1106 - MALE ONLY - FINAL CLEAN - FAST + CORRECT BADGE + BACK=HOME
-// v1105 + v1106: phone Back key = DIRECT HOME (built-in, no index.html patch needed)
+// male/chat-manager.js v1107 - MALE ONLY - FINAL CLEAN - FAST + CORRECT BADGE + BACK=HOME
+// v1106 + v1107: goHomeDirect + openChatFromProfile HIDE static popups, never .remove() them
 // 1. Own never counts: _isMine checks IDs + from/fromName == my name. Last-msg-mine => 0.
 // 2. Tap = clear: openChat / openInboxChatById call _clearUnreadFor(lady) instantly, per-lady stable id.
 // 3. FAST: NO db.ref('chats').once('value') ever. NO per-lady messages fetch in inbox.
@@ -30,15 +30,15 @@ function _safeUrl(u){var s=String(u||'');if(!s)return 'https://via.placeholder.c
 function _isCallText(s){s=String(s||'');if(!s)return false;if(/call/i.test(s)&&/(ended|cancelled|declined|missed|before|no answer)/i.test(s))return true;if(/Call ended|Call cancelled|Call declined|Missed call/i.test(s))return true;return false;}
 function _callPillTextM(m){var st=m.callStatus||m.status||'missed';var kind=(m.callType==='video')?'Video':'Voice';var icon=(kind==='Video')?'📹':'📞';var word='ended';var bg='#25D366';if(st==='rejected'){word='declined';bg='#D32F2F';icon='📵';}else if(st==='cancelled'){word='cancelled';bg='#FF9800';}else if(st==='missed'){word='missed';bg='#333';}else if(st==='ended'){word='ended';bg='#25D366';if(kind==='Video')icon='✅ 📹';else icon='✅ 📞';}var t=m.time||'';try{if(!t&&m.ts)t=new Date(Number(m.ts)).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}catch(e){}return{text:icon+' '+kind+' call '+word+(t?' • '+t:''),bg:bg};}
 try{localStorage.removeItem('patanisha_hiddenChats_'+_myFb());Object.keys(localStorage).forEach(function(k){if(k.indexOf('patanisha_hiddenMsgs_')===0)localStorage.removeItem(k);});}catch(e){}
-// ===== v1106: SEEN + PENDING (fast, correct, own never counts) =====
+// ===== v1107: SEEN + PENDING (fast, correct, own never counts) =====
 function _seenId(other){ try{ if(typeof other==='string') return String(other).replace(/[.$#\[\]\/]/g,'_'); return String(_otherFb(other)||_otherId(other)||other||'').replace(/[.$#\[\]\/]/g,'_'); }catch(e){ return String(other||''); } }
-function _seenKeyFor(other){ return 'patanisha_seen_v1106_'+_myFb()+'_'+_seenId(other); }
+function _seenKeyFor(other){ return 'patanisha_seen_v1107_'+_myFb()+'_'+_seenId(other); }
 function _getSeenFor(other){ try{ return Number(localStorage.getItem(_seenKeyFor(other))||0); }catch(e){ return 0; } }
 function _setSeenFor(other,ts){ try{ localStorage.setItem(_seenKeyFor(other), String(ts||Date.now())); }catch(e){} }
 function _seenKey(cid){ return _seenKeyFor(cid); }
 function _getSeen(cid){ return _getSeenFor(cid); }
 function _setSeen(cid,ts){ _setSeenFor(cid,ts); }
-try{ Object.keys(localStorage).forEach(function(k){ if(k.indexOf('patanisha_seen_')===0 && k.indexOf('patanisha_seen_v1106_')!==0) localStorage.removeItem(k); }); }catch(e){}
+try{ Object.keys(localStorage).forEach(function(k){ if(k.indexOf('patanisha_seen_')===0 && k.indexOf('patanisha_seen_v1107_')!==0) localStorage.removeItem(k); }); }catch(e){}
 function _isMine(m){
   if(!m) return false;
   var meFb=String(_myFb()||''), meDisp=String(_myDisp()||'');
@@ -153,7 +153,8 @@ async function _startRealCall(user,type){if(!user||!_otherFb(user)){if(typeof sh
 function _handleIncoming(snap){var call=snap.val();if(!call||call.status!=='ringing')return;var old=document.getElementById('callScreen');if(old&&!_currentCallId)old.remove();else if(old)return;var my=[_myFb(),_myDisp(),myProfile.displayId].filter(Boolean);var fr=[call.from,call.fromDisplayId,call.fromRawId].concat(call.fromIds||[]).filter(Boolean);if(fr.some(function(x){return my.indexOf(x)>=0;}))return;var to=[call.to,call.toDisplayId,call.toRawId].concat(call.toIds||[]).filter(Boolean);if(!to.some(function(x){return my.indexOf(x)>=0;}))return;if((myProfile.coins||0)<50){getDB().ref('calls/'+snap.key+'/status').set('ended').catch(function(){});if(typeof showToast!=='undefined')showToast('⚠️ Missed call - <50 coins, top up');return;}_currentCallId=snap.key;window._activeCallIdForEvent=snap.key;_currentCallType=call.type;_callConnected=false;_callAnswered=false;_selfEndedCall=false;_currentCallOther={id:call.fromDisplayId||call.from,_fbKey:call.from||call.fromRawId,displayId:call.fromDisplayId||call.from,name:call.fromName||'Someone',avatar:call.fromAvatar||''};_showCallUI({name:call.fromName||'Someone',avatar:call.fromAvatar||''},call.type==='video'?'📹 Incoming Video Call...':'📞 Incoming Voice Call...',true);_attachStatus(_currentCallOther,call.type);}
 window._handleIncomingCall=_handleIncoming;
 function _listenIncoming(){try{var db=_callDB();if(!db||!myProfile||!_myFb()){setTimeout(_listenIncoming,2000);return;}if(window._callListeningOn)return;window._callListeningOn=true;db.ref('calls').on('child_added',function(snap){_handleIncoming(snap);});db.ref('calls').orderByChild('status').equalTo('ringing').once('value').then(function(s){s.forEach(function(c){_handleIncoming(c);});}).catch(function(){});var _uc=function(s){var v=s.val()||{};if(!v.callId)return;db.ref('calls/'+v.callId).once('value').then(function(cs){if(cs.val())_handleIncoming(cs);});};db.ref('userCalls/'+_safeFbId(_myFb())).on('child_added',_uc);if(_myDisp()!==_myFb())db.ref('userCalls/'+_safeFbId(_myDisp())).on('child_added',_uc);}catch(e){}}
-window.openChatFromProfile=function(id){try{['profilePopup','userProfilePopup','viewProfilePopup'].forEach(function(p){var e=document.getElementById(p);if(e)e.remove();});}catch(e){}if(window.ChatManager&&ChatManager.openChatById)ChatManager.openChatById(id);else if(typeof showToast!=='undefined')showToast('❌ Chat not loaded - reload page');};
+// v1107 FIX: hide static profilePopup, never .remove() it - removing it killed Home profiles
+window.openChatFromProfile=function(id){try{['profilePopup','userProfilePopup','viewProfilePopup'].forEach(function(p){var e=document.getElementById(p);if(e)e.style.display='none';});}catch(e){}if(window.ChatManager&&ChatManager.openChatById)ChatManager.openChatById(id);else if(typeof showToast!=='undefined')showToast('❌ Chat not loaded - reload page');};
 var ChatManager={
 getChatUsers:function(){return getMaleChatUsers();},
 _inboxList:[],
@@ -227,7 +228,7 @@ sendVoiceMessage:async function(audioData){
   try{ var k=await writeAll(to,Object.assign({},nm)); nm._key=k; saveCachedMsgs(cid,this._msgs); this.renderMessages(this._msgs); _clearUnreadFor(to); return true; }catch(e){ this._msgs=this._msgs.filter(function(m){return m!==nm;}); saveCachedMsgs(cid,this._msgs); this.renderMessages(this._msgs); await _refundFirebase(VOICE_MSG_COST); await _syncCoinsFromFirebase(); if(typeof showToast!=='undefined') showToast('❌ Voice failed'); return false; }
 }
 };
-// ===== v1106: BACK KEY = DIRECT HOME (built-in) =====
+// ===== v1107: BACK KEY = DIRECT HOME (built-in) - HIDE static, REMOVE dynamic only =====
 function goHomeDirect(){
   try{ if(document.getElementById('callScreen') && window.ChatManager) ChatManager.endCall(); }catch(e){}
   try{ if(window.ChatManager && ChatManager.mediaRecorder && ChatManager.mediaRecorder.state==='recording') ChatManager.stopVoiceMessage(); }catch(e){}
@@ -241,14 +242,15 @@ function goHomeDirect(){
       ChatManager.currentChatUser = null; ChatManager.currentChatId = null; ChatManager._msgs = [];
     }
   }catch(e){}
-  ['photoViewer','profilePopup','mePopup','rechargePopup','infoPopup','usagePopup','adminChatPopupMale','socialListPopup','chatPopup','chatInboxPopup','callScreen','giftPanelPopup','voiceRecBar','globalTopPopup'].forEach(function(id){ var el=document.getElementById(id); if(el) el.remove(); });
+  ['profilePopup','mePopup','rechargePopup','infoPopup','usagePopup','adminChatPopupMale'].forEach(function(id){ var el=document.getElementById(id); if(el) el.style.display='none'; });
+  ['photoViewer','socialListPopup','chatPopup','chatInboxPopup','callScreen','giftPanelPopup','voiceRecBar','globalTopPopup'].forEach(function(id){ var el=document.getElementById(id); if(el) el.remove(); });
   try{ if(typeof goHome==='function') goHome(); }catch(e){}
   try{ window.scrollTo(0,0); }catch(e){}
 }
 window.goHomeDirect = goHomeDirect;
 try{
-  if(!window._patanishaBackV1106){
-    window._patanishaBackV1106 = true;
+  if(!window._patanishaBackV1107){
+    window._patanishaBackV1107 = true;
     try{ history.pushState({patanishaHome:1},''); }catch(e){}
     window.addEventListener('popstate', function(){
       try{ history.pushState({patanishaHome:1},''); }catch(e){}
