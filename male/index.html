@@ -6,6 +6,8 @@
 <title>Patanisha - Male</title>
 <link rel="icon" href="../logo-192.png">
 <meta name="theme-color" content="#2196F3">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://patanisha-49561-default-rtdb.firebaseio.com">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -101,7 +103,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div id="appToast"></div>
 <div class="wrapper">
 <div class="topbar">
-<img id="topAvatar" src="https://via.placeholder.com/80" onclick="openMe()">
+<img id="topAvatar" src="https://via.placeholder.com/80" onclick="openMe()" loading="eager">
 <div style="min-width:0;flex:1"><div class="t-name" id="topName">Hi 👋</div><div class="t-id" id="topID">ID: -</div></div>
 <button onclick="showUsageHistory()" style="background:#333;color:#fff;border:none;padding:8px 12px;border-radius:20px;font-weight:800;font-size:12px;cursor:pointer">📋 Usage</button>
 <div class="t-coins" onclick="openCoinsPage()">🪙 <span id="topCoins">0</span></div>
@@ -129,7 +131,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 </div>
 <div id="profilePopup" class="popup"><div class="popup-content">
 <span class="close-btn" onclick="closeProfile()">×</span>
-<div class="profile-cover"><img id="profileCoverImg" src="https://via.placeholder.com/600x250"><img id="profileAvatarBig" class="profile-avatar-big" src="https://via.placeholder.com/80"></div>
+<div class="profile-cover"><img id="profileCoverImg" src="https://via.placeholder.com/600x250" loading="lazy"><img id="profileAvatarBig" class="profile-avatar-big" src="https://via.placeholder.com/80" loading="lazy"></div>
 <div class="profile-info">
 <div class="profile-name" id="profileName">Lady</div>
 <div class="profile-city" id="profileCity">Ruiru</div>
@@ -294,7 +296,7 @@ saveMyProfile();
     var known = myProfile._fbKey || myProfile.fbKey || null;
     if(known && String(known)!==String(disp)){ myProfile._fbKey = String(known); saveMyProfile(); return; }
     resolveFbKeyForDisplay(disp).then(function(k){
-      if(k){ myProfile._fbKey = String(k); saveMyProfile(); if(typeof listenCoins==='function') listenCoins(); }
+      if(k){ myProfile._fbKey = String(k); saveMyProfile(); if(typeof listenCoins==='function') listenCoins(); if(typeof listenChatNotifications==='function') listenChatNotifications(); }
     });
   }catch(e){}
 })();
@@ -367,14 +369,14 @@ function renderList() {
   var list = document.getElementById('userList');
   if (!list) return;
   if (!filteredUsers.length) {
-    if (_homeLoadTries < 3) { _homeLoadTries++; list.innerHTML = '<div class="empty">⏳ Loading ladies...</div>'; setTimeout(loadUsersFromFirebase, 800); return; }
+    if (_homeLoadTries < 2) { _homeLoadTries++; list.innerHTML = '<div class="empty">⏳ Loading ladies...</div>'; setTimeout(loadUsersFromFirebase, 600); return; }
     list.innerHTML = '<div class="empty">No ladies found yet<br><button onclick="_homeLoadTries=0;loadUsersFromFirebase();renderUsers();" style="background:#2196F3;color:#fff;border:none;padding:10px 20px;border-radius:20px;font-weight:700;cursor:pointer;margin-top:10px">↻ Retry</button></div>';
     return;
   }
   list.innerHTML = filteredUsers.map(function (u, i) {
     var on = isOnlineNow(u);
     var av = getRealAvatar(u) || u.avatar || 'https://via.placeholder.com/80';
-    return '<div class="card" data-idx="' + i + '"><div class="avatar"><img src="' + av + '" onerror="this.src=\'https://via.placeholder.com/80\'"><div class="' + (on ? 'online' : 'offline') + '"></div></div>'
+    return '<div class="card" data-idx="' + i + '"><div class="avatar"><img src="' + av + '" loading="lazy" onerror="this.src=\'https://via.placeholder.com/80\'"><div class="' + (on ? 'online' : 'offline') + '"></div></div>'
       + '<div class="card-info"><h3>' + String(fullName(u)).replace(/</g, '&lt;') + ' ♀</h3><div style="font-size:13px;color:#8B949E">📍 ' + (u.city || 'Ruiru') + ' • 👥 ' + getFollowerCount(u) + ' followers</div>'
       + '<div style="font-size:13px;color:' + (on ? '#4CAF50' : '#8B949E') + '">' + (on ? '● Online' : '● ' + formatLastSeen(u.lastSeen)) + '</div></div>'
       + '<button class="hi-btn" data-chat="' + i + '">💬 Chat</button></div>';
@@ -413,7 +415,7 @@ function openProfile(idx) {
   var pe = document.getElementById('profilePhotos');
   if (pe) {
     if (!ph.length) pe.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:#888;font-size:13px">No photos yet</p>';
-    else pe.innerHTML = ph.map(function (p, i) { return '<img src="' + p + '" data-pi="' + i + '">'; }).join('');
+    else pe.innerHTML = ph.map(function (p, i) { return '<img src="' + p + '" loading="lazy" data-pi="' + i + '">'; }).join('');
     pe.querySelectorAll('img').forEach(function (img) { img.addEventListener('click', function () { if (typeof openPhotoViewer === 'function') openPhotoViewer(ph, Number(img.getAttribute('data-pi'))); }); });
   }
   var btn = document.getElementById('profileFollowBtn');
@@ -504,7 +506,7 @@ function showMeView(){
   var vw = document.getElementById('meView'); if(vw) vw.style.display='block';
   var bio = document.getElementById('meViewBio'); if(bio) bio.textContent = myProfile.bio || 'Say Hi 👋';
   var box = document.getElementById('meViewPhotos');
-  if(box){ var ph=(myProfile.photos||[]).filter(Boolean); box.innerHTML = ph.length ? ph.map(function(p){ return '<img src="'+p+'" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">'; }).join('') : '<p style="color:#888;font-size:13px">No photos yet — tap Edit to add</p>'; }
+  if(box){ var ph=(myProfile.photos||[]).filter(Boolean); box.innerHTML = ph.length ? ph.map(function(p){ return '<img src="'+p+'" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">'; }).join('') : '<p style="color:#888;font-size:13px">No photos yet — tap Edit to add</p>'; }
 }
 function showMeEdit(){
   var vw = document.getElementById('meView'); if(vw) vw.style.display='none';
@@ -706,16 +708,28 @@ function setChatBadge(n){
   if(_chatUnread > 0){ b.style.display='block'; b.textContent = _chatUnread > 99 ? '99+' : _chatUnread; }
   else b.style.display='none';
 }
+// ===== v1115 RED BADGE: listen BOTH inbox IDs, refresh on return =====
 function listenChatNotifications(){
   if(!myProfile || !window.PatanishaDB) return;
   if(window._maleInboxOn) return; window._maleInboxOn = true;
-  var myKey = myFbKey();
   var _refresh = function(){
+    try{ if(typeof _refreshHomeBadge==='function') _refreshHomeBadge(); }catch(e){}
     try{ if(window.ChatManager && typeof ChatManager.refreshUnreadBadge === 'function') ChatManager.refreshUnreadBadge(); }catch(e){}
   };
-  window.PatanishaDB.ref('userInbox/' + myKey).on('child_changed', _refresh);
-  window.PatanishaDB.ref('userInbox/' + myKey).on('child_added', _refresh);
+  var ids = [];
+  try{ if(myFbKey()) ids.push(String(myFbKey())); }catch(e){}
+  try{ if(myProfile.displayId) ids.push(String(myProfile.displayId)); }catch(e){}
+  try{ if(myProfile.id) ids.push(String(myProfile.id)); }catch(e){}
+  ids = ids.filter(function(x,i,a){ return x && a.indexOf(x)===i; });
+  ids.forEach(function(id){
+    try{
+      window.PatanishaDB.ref('userInbox/' + id).on('child_changed', _refresh);
+      window.PatanishaDB.ref('userInbox/' + id).on('child_added', _refresh);
+    }catch(e){}
+  });
   _refresh();
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) _refresh(); });
+  window.addEventListener('focus', function(){ _refresh(); });
 }
 function listenAdminMessages() {
   if (!myProfile || !window.PatanishaDB) return;
@@ -753,7 +767,7 @@ function openPhotoViewer(photos, idx) {
 function startPresence() {
   if (!myProfile || !window.PatanishaDB) return;
   function mark() { try { window.PatanishaDB.ref('users/' + myFbKey()).update({ online: true, lastSeen: Date.now(), name: myProfile.name || '', gender: 'Male', city: myProfile.city || '', avatar: getRealAvatar(myProfile) || myProfile.avatar || '', displayId: myProfile.displayId || myProfile.id }); } catch (e) {} }
-  mark(); setInterval(mark, 15000);
+  mark(); setInterval(mark, 30000);
 }
 renderUsers();
 refreshTopHeader();
@@ -761,9 +775,9 @@ listenCoins();
 listenChatNotifications();
 autoDeleteOld();
 </script>
-<script src="../referral.js"></script>
-<script src="../social.js"></script>
-<script src="chat-manager.js?v=1113"></script>
+<script defer src="../referral.js"></script>
+<script defer src="../social.js"></script>
+<script defer src="chat-manager.js?v=1114"></script>
 <script>
 loadUsersFromFirebase();
 if (typeof startPresence === 'function') startPresence();
