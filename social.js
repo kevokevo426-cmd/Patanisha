@@ -1,7 +1,7 @@
-// ===== social.js - TikTok style: Visitors / Followers / Following / Friends - FIXED v2 + v1109 =====
+// ===== social.js - TikTok style: Visitors / Followers / Following / Friends - FIXED v2 + v1108 MALE PROFILE FIX =====
 // Place in ROOT: patanisha/social.js  + copy to female/social.js if you have 2 copies
 // Male: <script src="../social.js"></script>  Female: <script src="social.js"></script>
-// v1109: ONLY change vs v1108 = male branch hides mePopup BEFORE openProfile(), so profile is never covered by Me.
+// v1108: ONLY change = openSocialProfile() now uses openProfile() on Male page for FULL Home profile.
 //        Everything else untouched. Do NOT define openSocialList/openSocialProfile in index.html - this file owns them.
 
 function _sdb(){ return window.PatanishaDB || null; }
@@ -303,11 +303,11 @@ async function openSocialProfile(idOrUser){
   };
   try{ if(typeof recordProfileVisit==='function') recordProfileVisit(u); }catch(e){}
   var isFemalePage = (typeof openBoyProfile === 'function') && !!document.getElementById('page-home');
-  // ===== v1109 MALE FIX - hide Me BEFORE openProfile, so profile is never covered =====
+  // ===== v1108 MALE FIX - ONLY ADDITION IN THIS FILE =====
+  // Male page has openProfile() + #profilePopup (full Home profile). Use it, don't fall through to tiny overlay.
   var isMalePage = (typeof openProfile === 'function') && !!document.getElementById('profilePopup') && !isFemalePage;
   if(isMalePage){
     try{
-      var _mePop = document.getElementById('mePopup'); if(_mePop) _mePop.style.display = 'none';
       if(typeof users !== 'undefined' && Array.isArray(users)){
         var exM = users.find(function(x){ return String(_keyOf(x))===String(u.id) || String(x.displayId||x.id)===String(u.displayId); });
         if(exM) Object.assign(exM, u); else users.push(u);
@@ -319,7 +319,7 @@ async function openSocialProfile(idOrUser){
       }
     }catch(e){}
   }
-  // ===== END v1109 MALE FIX - everything below is original =====
+  // ===== END v1108 MALE FIX - everything below is original =====
   if(isFemalePage){
     try{
       if(typeof users !== 'undefined' && Array.isArray(users)){
