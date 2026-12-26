@@ -1,10 +1,11 @@
 // ============================================
-// male/chat-manager.js v1105 - MALE ONLY - FINAL CLEAN - FAST + CORRECT BADGE
-// v1102 base + v1103 tap-clear + v1104 own-msg-never-counts + v1105 fast inbox
+// male/chat-manager.js v1106 - MALE ONLY - FINAL CLEAN - FAST + CORRECT BADGE + BACK=HOME
+// v1105 + v1106: phone Back key = DIRECT HOME (built-in, no index.html patch needed)
 // 1. Own never counts: _isMine checks IDs + from/fromName == my name. Last-msg-mine => 0.
 // 2. Tap = clear: openChat / openInboxChatById call _clearUnreadFor(lady) instantly, per-lady stable id.
 // 3. FAST: NO db.ref('chats').once('value') ever. NO per-lady messages fetch in inbox.
 //    Badge = sum(_pendingCache). Inbox = 1x userInbox fetch. Refresh debounced 300ms.
+// 4. BACK: any Back press -> goHomeDirect() -> close all popups/calls/chats -> Home. Home Back = stay.
 // Usage 10, Deposit 10, Dedup, Video 15s trim, FbKey canonical, Firebase coins only truth.
 // NEVER chats/<cid>.remove(). Per lady: 10 real + 1 call pill. 1st msg FREE, then 10.
 // ============================================
@@ -29,18 +30,15 @@ function _safeUrl(u){var s=String(u||'');if(!s)return 'https://via.placeholder.c
 function _isCallText(s){s=String(s||'');if(!s)return false;if(/call/i.test(s)&&/(ended|cancelled|declined|missed|before|no answer)/i.test(s))return true;if(/Call ended|Call cancelled|Call declined|Missed call/i.test(s))return true;return false;}
 function _callPillTextM(m){var st=m.callStatus||m.status||'missed';var kind=(m.callType==='video')?'Video':'Voice';var icon=(kind==='Video')?'📹':'📞';var word='ended';var bg='#25D366';if(st==='rejected'){word='declined';bg='#D32F2F';icon='📵';}else if(st==='cancelled'){word='cancelled';bg='#FF9800';}else if(st==='missed'){word='missed';bg='#333';}else if(st==='ended'){word='ended';bg='#25D366';if(kind==='Video')icon='✅ 📹';else icon='✅ 📞';}var t=m.time||'';try{if(!t&&m.ts)t=new Date(Number(m.ts)).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});}catch(e){}return{text:icon+' '+kind+' call '+word+(t?' • '+t:''),bg:bg};}
 try{localStorage.removeItem('patanisha_hiddenChats_'+_myFb());Object.keys(localStorage).forEach(function(k){if(k.indexOf('patanisha_hiddenMsgs_')===0)localStorage.removeItem(k);});}catch(e){}
-// ===== v1105: SEEN + PENDING (fast, correct, own never counts) =====
-// v1104 Ivy fix: own msgs saved as fromId=fbKey OR displayId OR from=YourName. Check ALL.
-// v1103 fix: seen per LADY stable id, not per cid. Tap clears THAT lady only.
+// ===== v1106: SEEN + PENDING (fast, correct, own never counts) =====
 function _seenId(other){ try{ if(typeof other==='string') return String(other).replace(/[.$#\[\]\/]/g,'_'); return String(_otherFb(other)||_otherId(other)||other||'').replace(/[.$#\[\]\/]/g,'_'); }catch(e){ return String(other||''); } }
-function _seenKeyFor(other){ return 'patanisha_seen_v1105_'+_myFb()+'_'+_seenId(other); }
+function _seenKeyFor(other){ return 'patanisha_seen_v1106_'+_myFb()+'_'+_seenId(other); }
 function _getSeenFor(other){ try{ return Number(localStorage.getItem(_seenKeyFor(other))||0); }catch(e){ return 0; } }
 function _setSeenFor(other,ts){ try{ localStorage.setItem(_seenKeyFor(other), String(ts||Date.now())); }catch(e){} }
-// Compat wrappers (old cid-based calls map to stable id)
 function _seenKey(cid){ return _seenKeyFor(cid); }
 function _getSeen(cid){ return _getSeenFor(cid); }
 function _setSeen(cid,ts){ _setSeenFor(cid,ts); }
-try{ Object.keys(localStorage).forEach(function(k){ if(k.indexOf('patanisha_seen_')===0 && k.indexOf('patanisha_seen_v1105_')!==0) localStorage.removeItem(k); }); }catch(e){}
+try{ Object.keys(localStorage).forEach(function(k){ if(k.indexOf('patanisha_seen_')===0 && k.indexOf('patanisha_seen_v1106_')!==0) localStorage.removeItem(k); }); }catch(e){}
 function _isMine(m){
   if(!m) return false;
   var meFb=String(_myFb()||''), meDisp=String(_myDisp()||'');
@@ -62,7 +60,6 @@ function _pendingForMsgs(msgs,other){
     if(m.type==='missed' && m.callStatus!=='missed') return;
     n++;
   });
-  // v1104: if LAST real msg is mine, unread MUST be 0 even if cache is stale (Ivy case)
   var real=(msgs||[]).filter(function(x){ return x.type!=='call-event' && x.type!=='missed'; });
   if(real.length){ real.sort(function(a,b){ return (a.ts||0)-(b.ts||0); }); if(_isMine(real[real.length-1])) return 0; }
   return n;
@@ -123,9 +120,7 @@ async function isBlockedByOther(o){if(!myProfile||!o)return false;try{var db=get
 async function toggleBlockUser(){var u=window.ChatManager&&ChatManager.currentChatUser;if(!u)return;var db=getDB();if(!db)return;var bl=await isBlocked(u);if(bl){await db.ref('blocks/'+_safeFbId(_myFb())+'/'+_safeFbId(_otherFb(u))).remove();await db.ref('blocks/'+_safeFbId(_myDisp())+'/'+_safeFbId(_otherId(u))).remove();if(typeof showToast!=='undefined')showToast('✅ Unblocked '+u.name);}else{if(!confirm('Block '+u.name+'?'))return;await db.ref('blocks/'+_safeFbId(_myFb())+'/'+_safeFbId(_otherFb(u))).set({blockedId:_otherFb(u),blockedName:u.name,ts:Date.now()});if(typeof showToast!=='undefined')showToast('🚫 Blocked '+u.name);}var b=document.getElementById('chatBlockBtn');if(b)b.textContent=bl?'Block':'Unblock';}
 window.toggleBlockUser=toggleBlockUser;
 function getMaleChatUsers(){var list=[];try{list=JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]');}catch(e){list=[];}if(!list.length){try{list=JSON.parse(localStorage.getItem('patanishaUsers')||'[]');}catch(e){}}try{(typeof users!=='undefined'?users:[]).forEach(function(x){if(x&&!list.find(function(y){return String(_otherFb(y))===String(_otherFb(x));}))list.push(x);});}catch(e){}try{getTalkedTo().forEach(function(t){if(!list.find(function(x){return String(_otherFb(x))===String(_otherFb(t));}))list.push(t);});}catch(e){}return list.filter(function(u){if(!u||!u.id)return false;if(getTalkedTo().find(function(x){return String(_otherFb(x))===String(_otherFb(u));}))return true;if(u.gender&&u.gender.toLowerCase().trim()!=='female')return false;return true;});}
-// v1105 FAST: inbox never fetches chats/<cid>/messages. loadUnreadCounts kept for compat, does nothing.
 async function loadUnreadCounts(list){ return list||[]; }
-// v1105: 1x userInbox fetch only. lastFromMe => unread 0 (Ivy fix).
 async function buildMaleInboxFromFirebase(gen){
   var db=getDB(); if(!db||!myProfile) return [];
   try{
@@ -166,6 +161,7 @@ _preview:function(u){if(_isCallText(u.lastMsg))return '📞 Tap to open chat';if
 getUnreadCount:function(){return _refreshBadgeFromCache();},
 getUnreadForUser:function(other){try{return Number(_pendingCache[_seenId(other)]||0);}catch(e){return 0;}},
 refreshUnreadBadge:function(){_debounceBadge();return _refreshBadgeFromCache();},
+goHomeDirect:function(){ try{ if(typeof goHomeDirect==='function') goHomeDirect(); }catch(e){} },
 _renderInboxList:function(list,gen){if(gen!=null&&gen!==_inboxGen)return;var c=document.getElementById('inboxContent');if(!c)return;list=(list||[]);this._inboxList=list;if(!list.length){c.innerHTML='<div style="text-align:center;padding:40px;color:#888">No chats yet<br><span style="font-size:12px">Ladies will message you here</span></div>';return;}list.sort(function(a,b){var ua=Number(a.unread||0);var ub=Number(b.unread||0);if(ub!==ua)return ub-ua;return (b.lastTs||0)-(a.lastTs||0);});c.innerHTML=list.map(function(u){var un=Number(u.unread||0);if(u.lastFromMe) un=0;var time=u.lastTs?new Date(u.lastTs).toLocaleDateString([],{month:'numeric',day:'numeric'})+' '+new Date(u.lastTs).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';var badge=(un>0 && !u.lastFromMe)?'<span style="display:flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;background:#F44336;color:#fff;border-radius:50%;font-size:13px;font-weight:800;flex-shrink:0">'+(un>99?'99+':un)+'</span>':'';var prev=ChatManager._preview(u);return '<div onclick="ChatManager.openInboxChatById(\''+String(_otherFb(u)).replace(/\'/g,'')+'\')" style="display:flex;align-items:center;gap:12px;background:#fff;padding:12px 10px;border-bottom:1px solid #eee;cursor:pointer"><img src="'+_safeUrl(getAvatarUrl(u))+'" style="width:56px;height:56px;border-radius:50%;object-fit:cover;flex-shrink:0"><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:8px"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#111;font-size:16px">'+_esc(getDisplayName(u))+'</b><span style="margin-left:auto;font-size:12px;color:#999;white-space:nowrap">'+time+'</span></div><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="font-size:14px;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1">'+_esc(prev||'')+'</span>'+badge+'</div></div></div>';}).join('');},
 openInbox:function(){var old=document.getElementById('chatInboxPopup');if(old)old.remove();document.body.insertAdjacentHTML('beforeend','<div id="chatInboxPopup" style="position:fixed;inset:0;background:#fff;z-index:99999;overflow-y:auto;color:#111"><div style="display:flex;align-items:center;gap:10px;padding:15px;background:#2196F3;position:sticky;top:0"><button onclick="ChatManager.closeInbox()" style="background:#fff;color:#000;border:none;padding:10px 15px;border-radius:10px;font-weight:700;cursor:pointer">← Back</button><h3 style="flex:1;margin:0;color:#fff">💬 Chats</h3><button onclick="ChatManager.openInbox()" style="background:#fff;border:none;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer">↻</button></div><div id="inboxContent" style="padding:0"></div></div>');_inboxGen++;var gen=_inboxGen;var talked=getTalkedTo();var all=this.getChatUsers();var instant=talked.map(function(t){var u=all.find(function(x){return String(_otherFb(x))===String(_otherFb(t));})||{};return{id:_otherFb(t),_fbKey:t._fbKey||_otherFb(t),displayId:_otherId(t),name:t.name||u.name||'User',avatar:u.avatar||t.avatar||'https://via.placeholder.com/80',lastMsg:t.lastMsg||'',lastTs:t.lastTs||0,lastFromMe:!!t.lastFromMe,replied:!!t.replied,unread:0};});if(!instant.length&&all.length)instant=all.slice(0,20).map(function(u){return{id:_otherFb(u),_fbKey:_otherFb(u),displayId:_otherId(u),name:u.name||'Lady',avatar:u.avatar||'',lastMsg:'',lastTs:0,unread:0};});this._renderInboxList(instant,gen);_refreshBadgeFromCache();buildMaleInboxFromFirebase(gen).then(function(f){if(!f||gen!==_inboxGen)return;if(f.length)ChatManager._mergeInboxList(f,all,gen);}).catch(function(){});var dbLive=getDB();if(dbLive&&!window._inboxLiveOn){window._inboxLiveOn=true;_inboxLiveFor=_myFb();var _m=function(s){var v=s.val()||{};if(v.id)ChatManager._mergeInboxList([{id:_otherFb(v),_fbKey:v._fbKey||v.id,displayId:_otherId(v),name:v.name||'Lady',avatar:v.avatar||'',lastMsg:_isCallText(v.lastMsg)?'':(v.lastMsg||''),lastTs:v.lastTs||0,lastFromMe:!!v.lastFromMe,unread:v.lastFromMe?0:Number(_pendingCache[_seenId(v)]||0)}],ChatManager.getChatUsers(),_inboxGen);};dbLive.ref('userInbox/'+_safeFbId(_myFb())).on('child_added',_m);dbLive.ref('userInbox/'+_safeFbId(_myFb())).on('child_changed',_m);}},
 _mergeInboxList:function(from,all,gen){if(gen!=null&&gen!==_inboxGen)return;try{var list=ChatManager._inboxList||[];from.forEach(function(f){var u=(all||[]).find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(u){f.avatar=u.avatar||f.avatar;f.name=u.name||f.name;}var ex=list.find(function(x){return String(_otherFb(x))===String(_otherFb(f));});if(!ex)list.push(f);else{if(f.lastMsg&&!_isCallText(f.lastMsg))ex.lastMsg=f.lastMsg;ex.lastTs=Math.max(ex.lastTs||0,f.lastTs||0);if(f.lastFromMe!==undefined)ex.lastFromMe=f.lastFromMe;if(f.lastFromMe) ex.unread=0; else if(f.unread!=null) ex.unread=f.unread;}});ChatManager._renderInboxList(list,gen);_refreshBadgeFromCache();}catch(e){}},
@@ -231,5 +227,34 @@ sendVoiceMessage:async function(audioData){
   try{ var k=await writeAll(to,Object.assign({},nm)); nm._key=k; saveCachedMsgs(cid,this._msgs); this.renderMessages(this._msgs); _clearUnreadFor(to); return true; }catch(e){ this._msgs=this._msgs.filter(function(m){return m!==nm;}); saveCachedMsgs(cid,this._msgs); this.renderMessages(this._msgs); await _refundFirebase(VOICE_MSG_COST); await _syncCoinsFromFirebase(); if(typeof showToast!=='undefined') showToast('❌ Voice failed'); return false; }
 }
 };
+// ===== v1106: BACK KEY = DIRECT HOME (built-in) =====
+function goHomeDirect(){
+  try{ if(document.getElementById('callScreen') && window.ChatManager) ChatManager.endCall(); }catch(e){}
+  try{ if(window.ChatManager && ChatManager.mediaRecorder && ChatManager.mediaRecorder.state==='recording') ChatManager.stopVoiceMessage(); }catch(e){}
+  try{
+    if(window.ChatManager){
+      if(ChatManager._listeners && ChatManager._listeners.length){
+        var db0 = (typeof getDB==='function') ? getDB() : null;
+        if(db0) ChatManager._listeners.forEach(function(L){ try{ db0.ref('chats/'+L.cid+'/messages').off('child_added',L.fn); db0.ref('chats/'+L.cid+'/messages').off('child_changed',L.fn); }catch(e){} });
+        ChatManager._listeners = [];
+      }
+      ChatManager.currentChatUser = null; ChatManager.currentChatId = null; ChatManager._msgs = [];
+    }
+  }catch(e){}
+  ['photoViewer','profilePopup','mePopup','rechargePopup','infoPopup','usagePopup','adminChatPopupMale','socialListPopup','chatPopup','chatInboxPopup','callScreen','giftPanelPopup','voiceRecBar','globalTopPopup'].forEach(function(id){ var el=document.getElementById(id); if(el) el.remove(); });
+  try{ if(typeof goHome==='function') goHome(); }catch(e){}
+  try{ window.scrollTo(0,0); }catch(e){}
+}
+window.goHomeDirect = goHomeDirect;
+try{
+  if(!window._patanishaBackV1106){
+    window._patanishaBackV1106 = true;
+    try{ history.pushState({patanishaHome:1},''); }catch(e){}
+    window.addEventListener('popstate', function(){
+      try{ history.pushState({patanishaHome:1},''); }catch(e){}
+      goHomeDirect();
+    });
+  }
+}catch(e){}
 try{ _listenForNewMessages(); }catch(e){}
 try{ _listenIncoming(); }catch(e){}
