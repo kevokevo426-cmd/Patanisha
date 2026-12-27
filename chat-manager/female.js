@@ -154,3 +154,36 @@ window.openChatFromProfile=function(id){try{['profilePopup','userProfilePopup'].
 (function(){if(window._liveResyncF)return;window._liveResyncF=true;async function _resync(){try{if(!ChatManager.currentChatUser||!ChatManager.currentChatId)return;if(!document.getElementById('chatPopup'))return;var db=getDB();if(!db)return;var snap=await db.ref('chats/'+ChatManager.currentChatId+'/messages').limitToLast(30).once('value');var msgs=[];snap.forEach(function(c){var v=c.val()||{};v._key=c.key;msgs.push(v);});msgs.sort(function(a,b){return (a.ts||0)-(b.ts||0);});var added=false;msgs.forEach(function(m){var ex=ChatManager._msgs.find(function(x){return x._key===m._key;});if(!ex){ChatManager._msgs.push(m);added=true;}else if(ex.status!==m.status){ex.status=m.status;added=true;}});if(added){ChatManager._msgs=_window10F(ChatManager._msgs);saveCachedMsgs(ChatManager.currentChatId,ChatManager._msgs);ChatManager._lastRenderKey='';ChatManager.renderMessages(ChatManager._msgs,true);}}catch(e){}}document.addEventListener('visibilitychange',function(){if(!document.hidden)_resync();});window.addEventListener('focus',function(){_resync();});setInterval(_resync,10000);})();
 setTimeout(function(){try{_listenForIncomingCalls();}catch(e){}},1000);
 setTimeout(function(){try{refreshMyEarningsFromFirebase();}catch(e){}},2000);
+// ===== v1074 HOME CHAT BUTTON TRAP - paste at END of file =====
+(function(){
+  if(window._homeChatTrapOn) return; window._homeChatTrapOn=true;
+  document.addEventListener('click',function(e){
+    try{
+      var btn=e.target&&e.target.closest?e.target.closest('button'):null;
+      if(!btn) return;
+      // Only HOME Chat buttons - not inside an already-open chat / inbox
+      if(btn.closest('#chatPopup')||btn.closest('#chatInboxPopup')||btn.closest('#giftPanelPopup')) return;
+      if(!/^\s*💬?\s*Chat\s*$/i.test(btn.textContent||'') && (btn.textContent||'').indexOf('Chat')<0) return;
+      // Find the card: walk up until we find a name + age like "Alexander ♂ 34"
+      var card=btn, name='';
+      for(var d=0;d<6 && card;d++){ card=card.parentElement; if(!card) break;
+        var txt=card.innerText||'';
+        var m=txt.match(/([A-Z][A-Za-z' ]{1,30})\s*♂\s*\d+/);
+        if(m){ name=m[1].trim(); break; }
+        var b=card.querySelector('b'); if(b&&b.textContent&&b.textContent.trim().length>1&&b.textContent.trim().length<30){ name=b.textContent.trim(); }
+      }
+      if(!name) return;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      // Find Alexander by NAME in every list - never by index
+      var all=[];
+      try{ all=all.concat(ChatManager.getChatUsers()||[]); }catch(err){}
+      try{ all=all.concat(typeof users!=='undefined'?users:[]); }catch(err){}
+      try{ all=all.concat(JSON.parse(localStorage.getItem('patanisha_allAccounts')||'[]')); }catch(err){}
+      try{ all=all.concat(getTalkedTo()||[]); }catch(err){}
+      var found=null;
+      for(var i=0;i<all.length;i++){ if(all[i]&&String(all[i].name||'').trim().toLowerCase()===name.toLowerCase()){ found=all[i]; break; } }
+      if(!found && typeof showToast!=='undefined') showToast('❌ '+name+' not found - reload');
+      if(found) ChatManager.openChat(found);
+    }catch(err){}
+  },true); // capture = runs BEFORE the broken Home onclick
+})();
