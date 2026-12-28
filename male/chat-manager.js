@@ -161,4 +161,4 @@ sendVoiceMessage:async function(toUser,audioData){if(_voiceLock)return false;_vo
 window.ChatManager=ChatManager;
 window._forceEndCall=function(){try{if(window.ChatManager)ChatManager.endCall();}catch(e){}document.querySelectorAll('#callScreen').forEach(function(el){el.remove();});};
 try{checkMyExpiredPending();}catch(e){}
-try{_syncCoinsAll();}catch(e){}
+try{_syncCoinsAll();}catch(e){} 
