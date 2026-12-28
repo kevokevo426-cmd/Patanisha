@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* ADD 1 - NO-FLASH: redirect BEFORE page draws */
+try{
+  var _p=JSON.parse(localStorage.getItem('patanisha_myProfile_female')||localStorage.getItem('patanisha_myProfile')||'null');
+  if(!_p){location.replace('register/index.html');}
+  else if(String(_p.gender||'').toLowerCase()!=='female'){location.replace('male/index.html');}
+}catch(e){location.replace('register/index.html');}
+</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>Patanisha - Female</title>
@@ -64,6 +72,16 @@ try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);window.Patan
 <script src="social.js"></script>
 <script src="referral.js"></script>
 <script src="chat-manager/female.js?v=1082"></script>
+<script>
+/* ADD 2 - FIX: openChatByIndex was missing in female.js v1082 */
+if(window.ChatManager && !ChatManager.openChatByIndex){
+  ChatManager.openChatByIndex = function(idx){
+    var u = (typeof users!=='undefined' ? users : [])[idx];
+    if(u){ ChatManager.openChat(u); }
+    else if(typeof showToast!=='undefined'){ showToast('❌ Boy not found - reload'); }
+  };
+}
+</script>
 <script>
 const KES_PER_1000_COINS=30,FEE_RATE=0.05,MIN_WITHDRAW_COINS=5000;
 function coinsToKES(c){return Number(c||0)*KES_PER_1000_COINS/1000;}function withdrawFeeKES(c){return coinsToKES(c)*FEE_RATE;}function withdrawNetKES(c){return coinsToKES(c)-withdrawFeeKES(c);}
