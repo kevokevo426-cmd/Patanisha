@@ -88,6 +88,7 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div class="t-coins" onclick="openCoinsPage()">🪙 <span id="topCoins">0</span></div>
 </div>
 <div class="how-box">💡 <b>How it works:</b> 1st message FREE. Then 10 coins / msg. Voice note 30 • Voice Call 50/min • Video Call 100/min • Photo 10 • Video 20. <b>Chat HELD 60 mins</b> - lady gets it only if she replies. No reply = auto refund. <b>Gifts INSTANT.</b> KES 100 = 1000 Coins.</div>
+<div id="refBonusBanner" style="display:none;margin:10px;padding:12px;background:#1B5E20;color:#fff;border-radius:12px;font-weight:800;font-size:14px;text-align:center">🎁 Referral Bonus: <b>+100 coins</b> added! Invite more &amp; earn more.</div>
 <div class="tabs">
 <button class="tab active" onclick="switchTab('recommend',this)">Recommend</button>
 <button class="tab" onclick="switchTab('nearby',this)">Nearby</button>
@@ -159,8 +160,8 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 </div>
 <div style="padding:0 15px 15px">
 <button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2);margin-top:0" onclick="closePopup('mePopup');openRecharge()">🪙 Recharge</button>
-<div style="background:#000;padding:14px;border-radius:12px;margin-top:14px;text-align:left;color:#fff"><b>🎁 Invite & Earn</b><div id="myReferralCode" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-weight:800">PT...</div><div id="myReferralLink" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-size:12px;word-break:break-all">...</div><div style="display:flex;gap:8px;margin-top:10px"><button onclick="copyReferralLink()" style="flex:1;background:#25D366;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">📋 Copy</button><button onclick="shareReferralLink()" style="flex:1;background:#F59E0B;color:#000;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">🔗 Share</button></div></div>
-<div class="menu-item" onclick="openInfoRates()">📄 Rates & Info</div>
+<div style="background:#000;padding:14px;border-radius:12px;margin-top:14px;text-align:left;color:#fff"><b>🎁 Invite &amp; Earn</b><div id="myReferralCode" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-weight:800">PT...</div><div id="myReferralLink" style="background:#111;border:1px solid #333;padding:10px;border-radius:8px;margin-top:8px;font-size:12px;word-break:break-all">...</div><div style="display:flex;gap:8px;margin-top:10px"><button onclick="copyReferralLink()" style="flex:1;background:#25D366;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">📋 Copy</button><button onclick="shareReferralLink()" style="flex:1;background:#F59E0B;color:#000;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">🔗 Share</button></div></div>
+<div class="menu-item" onclick="openInfoRates()">📄 Rates &amp; Info</div>
 <div class="menu-item" onclick="window.location='../about.html#terms'">📄 Terms</div>
 <div class="menu-item" onclick="window.location='../about.html#privacy'">🔒 Privacy</div>
 <div class="menu-item" onclick="openAdminChatMale()">💬 Contact Admin</div>
@@ -193,9 +194,9 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div id="adminChatPopupMale" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('adminChatPopupMale')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">Contact Admin</h2><div id="adminChatHistoryMale" style="max-height:180px;overflow-y:auto;margin:10px 0"></div><input id="adminMessageMale" placeholder="Type message to Admin..." style="width:100%;padding:13px;border:1px solid #30363D;border-radius:12px;background:#21262D;color:#fff"><button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="sendToAdminMale()">Send to Admin</button></div></div></div>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
-<script src="chat-manager.js?v=1119"></script>
+<script src="chat-manager.js?v=1117"></script>
 <script>
-// ===== v1117 - ALL WRAPPED, NO THROW KILLS PAGE =====
+// ===== v1118 - SAME AS v1117 + REFERRAL / GIFT / USAGE-10 / FASTER =====
 var myProfile=null;
 try{myProfile=JSON.parse(localStorage.getItem('patanisha_myProfile_male')||'null');if(!myProfile){var _g=JSON.parse(localStorage.getItem('patanisha_myProfile')||'null');if(_g&&String(_g.gender||'').toLowerCase().indexOf('male')===0)myProfile=_g;}}catch(e){myProfile=null;}
 if(!myProfile||!myProfile.name){window.location.href='../register/index.html';}
@@ -242,7 +243,6 @@ function closeProfile(){try{document.getElementById('profilePopup').style.displa
 async function updateProfileFollowUI(){try{if(!currentProfile)return;var btn=document.getElementById('profileFollowBtn');if(btn){var isF=(myProfile.following||[]).indexOf(currentProfile.displayId||currentProfile.id)>=0;btn.textContent=isF?'✓ Following':'+ Follow';btn.style.background=isF?'#666':'#2196F3';}var db=getDB();if(!db)return;var key=currentProfile._fbKey||currentProfile.displayId||currentProfile.id;var f=await db.ref('followers/'+key).once('value');document.getElementById('profileFollowers').textContent=f.numChildren();var fg=await db.ref('follows/'+key).once('value');document.getElementById('profileFollowing').textContent=fg.numChildren();var v=await db.ref('profileViews/'+key).once('value');document.getElementById('profileVisitors').textContent=v.numChildren();}catch(e){}}
 async function toggleFollowProfile(){try{if(typeof toggleFollow==='function'){await toggleFollow(currentProfile);updateProfileFollowUI();return;}var id=currentProfile.displayId||currentProfile.id;var ix=(myProfile.following||[]).indexOf(id);if(ix>=0)myProfile.following.splice(ix,1);else myProfile.following.push(id);saveMyProfile();updateProfileFollowUI();}catch(e){}}
 function startCall(t){try{closeProfile();if(!window.ChatManager){showToast('Chat loading... tap again');return;}if(t==='voice')window.ChatManager.startVoiceCall(currentProfile);else window.ChatManager.startVideoCall(currentProfile);}catch(e){}}
-// v1117: fallback if ChatManager not loaded yet - reload it, don't die silently
 function openChatFromProfile(id){
 try{
 if(window.ChatManager&&ChatManager.openChatById){ChatManager.openChatById(id);return;}
@@ -281,19 +281,18 @@ async function syncRechargesFromFirebase(){try{var db=getDB();if(!db)return;var 
 function renderRecharges(){try{autoDeleteOld();var box=document.getElementById('rechargeList');if(!box)return;var list=myProfile.recharges||[];if(!list.length){box.innerHTML='<p style="color:#8B949E;font-size:13px">No recharges yet.</p>';return;}box.innerHTML=list.slice(0,10).map(function(r,i){return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">KES '+(r.amount||0)+' → '+(r.coins||0)+' coins • '+(r.status||'pending')+'<div style="font-size:11px;color:#8B949E">'+(r.date||'')+'</div></div><button class="del-btn" onclick="deleteOneRecharge('+i+')">🗑️</button></div>';}).join('');syncRechargesFromFirebase();}catch(e){}}
 function deleteOneRecharge(i){try{if(!confirm('Delete this recharge?'))return;myProfile.recharges.splice(i,1);saveMyProfile();renderRecharges();}catch(e){}}
 function deleteAllRecharges(){try{if(!confirm('Delete ALL?'))return;myProfile.recharges=[];saveMyProfile();renderRecharges();}catch(e){}}
-function showUsageHistory(){try{autoDeleteOld();var box=document.getElementById('usageList');if(box){var u=myProfile.usage||[];box.innerHTML=!u.length?'<p style="color:#8B949E">No usage yet.</p>':u.slice(0,10).map(function(x,i){return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">'+(x.reason||'Chat')+' • -'+(x.coins||0)+' coins<div style="font-size:11px;color:#8B949E">'+(x.date||'')+'</div></div><button class="del-btn" onclick="deleteOneUsage('+i+')">🗑️</button></div>';}).join('');}document.getElementById('usagePopup').style.display='block';}catch(e){}}
+function showUsageHistory(){try{autoDeleteOld();var box=document.getElementById('usageList');if(box){var u=(myProfile.usage||[]).slice().sort(function(a,b){return itemTime(b)-itemTime(a);}).slice(0,10);box.innerHTML=!u.length?'<p style="color:#8B949E">No usage yet.</p>':u.map(function(x,i){return '<div style="background:#0D1117;padding:10px;border-radius:10px;margin-bottom:8px;font-size:13px;display:flex;gap:8px;align-items:center"><div style="flex:1">'+(x.reason||'Chat')+' • -'+(x.coins||0)+' coins<div style="font-size:11px;color:#8B949E">'+(x.date||'')+'</div></div><button class="del-btn" onclick="deleteOneUsage('+i+')">🗑️</button></div>';}).join('');}document.getElementById('usagePopup').style.display='block';}catch(e){}}
 function deleteOneUsage(i){try{if(!confirm('Delete?'))return;myProfile.usage.splice(i,1);saveMyProfile();showUsageHistory();}catch(e){}}
 function deleteAllUsage(){try{if(!confirm('Delete ALL?'))return;myProfile.usage=[];saveMyProfile();showUsageHistory();}catch(e){}}
 function _mergeUser(v,docId){try{if(!v)return false;var nu=normalizeUser(v,docId);if(!nu)return false;var ex=users.find(function(x){return x._fbKey===nu._fbKey;});if(ex){Object.assign(ex,nu);return true;}users.push(nu);return true;}catch(e){return false;}}
 function loadUsersFromFirebase(){try{var db=getDB();if(!db){setTimeout(loadUsersFromFirebase,2000);return;}if(window._usersLiveOn)return;window._usersLiveOn=true;db.ref('users').on('value',function(snap){var changed=false;snap.forEach(function(c){var v=c.val()||{};if(String(v.gender||'').toLowerCase().indexOf('female')===0){if(_mergeUser(v,c.key))changed=true;}});if(changed)renderUsers();});}catch(e){setTimeout(loadUsersFromFirebase,2000);}}
 var _coinsListenerOn=false;
 function listenCoins(){try{if(!myProfile||!window.PatanishaDB)return;var key=myFbKey();if(!key)return;if(_coinsListenerOn)return;_coinsListenerOn=true;window.PatanishaDB.ref('users/'+key+'/coins').on('value',function(s){var fb=Number(s.val()||0);if(fb!==Number(myProfile.coins||0)){myProfile.coins=fb;saveMyProfile();refreshTopHeader();}});}catch(e){_coinsListenerOn=false;}}
-// ===== v1117 BADGE - DEFINED HERE, NOT IN CHAT-MANAGER =====
+// ===== v1117 BADGE =====
 var _chatUnread=0;var _seenMap={};
 try{_seenMap=JSON.parse(localStorage.getItem('patanisha_seenMap_'+myFbKey())||'{}');}catch(e){_seenMap={};}
 function _saveSeenMap(){try{localStorage.setItem('patanisha_seenMap_'+myFbKey(),JSON.stringify(_seenMap));}catch(e){}}
 function setChatBadge(n){try{_chatUnread=Number(n||0);var b=document.getElementById('chatBadge');if(!b)return;if(_chatUnread>0){b.style.display='block';b.textContent=_chatUnread>99?'99+':_chatUnread;}else b.style.display='none';}catch(e){}}
-// Count = inbox entries where lastFromMe==false AND lastTs > seen
 async function _refreshHomeBadge(){try{var db=getDB();if(!db||!myFbKey())return 0;var total=0;var ids=[];if(myFbKey())ids.push(String(myFbKey()));if(myProfile.displayId&&String(myProfile.displayId)!==String(myFbKey()))ids.push(String(myProfile.displayId));for(var ii=0;ii<ids.length;ii++){try{var snap=await db.ref('userInbox/'+ids[ii]).once('value');var seenIds={};snap.forEach(function(c){var v=c.val()||{};var sid=String(v.id||c.key);if(seenIds[sid])return;seenIds[sid]=1;if(v.lastFromMe)return;var seenTs=Number(_seenMap[sid]||0);if(Number(v.lastTs||0)>seenTs)total+=1;});}catch(e){}}setChatBadge(total);return total;}catch(e){return 0;}}
 window._refreshHomeBadge=_refreshHomeBadge;
 function _markSeenFor(id){try{_seenMap[String(id)]=Date.now();_saveSeenMap();}catch(e){}}
@@ -305,14 +304,55 @@ function sendToAdminMale(){try{var msg=(document.getElementById('adminMessageMal
 var _pvPhotos=[],_pvIdx=0;
 function openPhotoViewer(photos,idx){try{_pvPhotos=photos||[];_pvIdx=idx||0;var old=document.getElementById('photoViewer');if(old)old.remove();var html='<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;padding:12px;color:#fff"><button onclick="document.getElementById(\'photoViewer\').remove()" style="background:#333;color:#fff;border:none;padding:10px 16px;border-radius:20px;font-weight:700;cursor:pointer">← Back</button><b>'+(_pvIdx+1)+' / '+_pvPhotos.length+'</b><span style="width:70px"></span></div><div style="flex:1;display:flex;align-items:center;justify-content:center"><img src="'+_pvPhotos[_pvIdx]+'" style="max-width:92vw;max-height:70vh;object-fit:contain;border-radius:12px"></div></div>';document.body.insertAdjacentHTML('beforeend',html);}catch(e){}}
 function startPresence(){try{if(!myProfile||!window.PatanishaDB)return;function mark(){try{window.PatanishaDB.ref('users/'+myFbKey()).update({online:true,lastSeen:Date.now(),name:myProfile.name||'',gender:'Male',city:myProfile.city||'',avatar:getRealAvatar(myProfile)||myProfile.avatar||'',displayId:myProfile.displayId||myProfile.id});}catch(e){}}mark();setInterval(mark,30000);}catch(e){}}
+// ===== v1118 ADD-ON: REFERRAL +100 / GIFT / FASTER =====
+var _v1118RefEarned = Number(myProfile.referralEarned || 0);
+var _v1118LastCoins = Number(myProfile.coins || 0);
+var _v1118GiftSeen = {};
+function showRefBonusBanner(){try{var b=document.getElementById('refBonusBanner');if(b){b.style.display='block';setTimeout(function(){b.style.display='none';},6000);}showToast('🎁 +100 Referral Bonus added!');}catch(e){}}
+function listenReferralAndGifts(){
+  try{
+    if(!myProfile || !window.PatanishaDB) return;
+    if(window._v1118ListenOn) return; window._v1118ListenOn = true;
+    var key = myFbKey(); if(!key) return;
+    var db = window.PatanishaDB;
+    db.ref('users/'+key+'/referralEarned').on('value', function(s){
+      try{
+        var v = Number(s.val() || 0);
+        if(v > _v1118RefEarned){ showRefBonusBanner(); myProfile.referralEarned = v; saveMyProfile(); }
+        _v1118RefEarned = v;
+      }catch(e){}
+    });
+    db.ref('users/'+key+'/referralCount').on('value', function(s){
+      try{
+        var c = Number(s.val() || 0);
+        var el = document.getElementById('myReferralCode');
+        if(el && c > 0) el.innerHTML = (myProfile.referralCode || myProfile.displayId || '') + ' • 🎁 ' + c + ' invited • +' + (c*100) + ' earned';
+      }catch(e){}
+    });
+    db.ref('users/'+key+'/coins').on('value', function(s){
+      try{
+        var v = Number(s.val() || 0);
+        if(v > _v1118LastCoins){
+          var diff = v - _v1118LastCoins;
+          myProfile.coins = v; saveMyProfile(); refreshTopHeader();
+          showToast('🎁 +' + diff + ' coins received!');
+        }
+        _v1118LastCoins = v; myProfile.coins = v;
+      }catch(e){}
+    });
+    try{ db.ref('gifts/'+key).limitToLast(1).on('child_added', function(s){ var g=s.val()||{}; if(g && g.coins && !_v1118GiftSeen[s.key]){ _v1118GiftSeen[s.key]=1; showToast('🎁 Gift from '+(g.fromName||'Lady')+': +'+g.coins+' coins'); } }); }catch(e){}
+  }catch(e){}
+}
 try{renderUsers();}catch(e){}
 try{refreshTopHeader();}catch(e){}
 try{listenCoins();}catch(e){}
+try{listenReferralAndGifts();}catch(e){}
 try{listenChatNotifications();}catch(e){}
 try{autoDeleteOld();}catch(e){}
 try{loadUsersFromFirebase();}catch(e){}
 try{startPresence();}catch(e){}
 try{listenAdminMessages();}catch(e){}
+try{setTimeout(function(){try{loadUsersFromFirebase();renderUsers();}catch(e){}},1000);}catch(e){}
 </script>
 <script>
 (function(){
