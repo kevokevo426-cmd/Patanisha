@@ -190,17 +190,17 @@ body{background:#0D1117;padding-bottom:80px;overflow-x:hidden;color:#C9D1D9}
 <div style="margin-top:14px"><b style="color:#fff">My Recharges</b><div id="rechargeList" style="margin-top:8px"></div></div>
 </div></div></div>
 <div id="infoPopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('infoPopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📄 Rates</h2><p style="line-height:1.7;margin-top:10px">1st message FREE<br>Then 10 coins / msg<br>Voice note 30<br>Voice Call 50/min • Video Call 100/min<br>Photo 10 • Video 20<br>Gift = instant<br>KES 100 = 1000 Coins</p></div></div></div>
-<div id="usagePopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('usagePopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📋 Usage</h2><div id="usageList" style="margin-top:10px"></div></div></div></div>
+<div id="usagePopup" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('usagePopup')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">📋 Usage</h2><div id="usageList" style="margin-top:10px"></div></div></div>
 <div id="adminChatPopupMale" class="popup"><div class="popup-content"><span class="close-btn" onclick="closePopup('adminChatPopupMale')">×</span><div style="padding:20px;text-align:left"><h2 style="color:#fff">Contact Admin</h2><div id="adminChatHistoryMale" style="max-height:180px;overflow-y:auto;margin:10px 0"></div><input id="adminMessageMale" placeholder="Type message to Admin..." style="width:100%;padding:13px;border:1px solid #30363D;border-radius:12px;background:#21262D;color:#fff"><button class="btn" style="background:linear-gradient(135deg,#2196F3,#1976D2)" onclick="sendToAdminMale()">Send to Admin</button></div></div></div>
 <script src="../referral.js"></script>
 <script src="../social.js"></script>
 <script src="chat-manager.js?v=1121"></script>
 <script>
-// ===== v1118 - SAME AS v1117 + REFERRAL / GIFT / USAGE-10 / FASTER =====
+// ===== v1118 FINAL - + Female guard that STOPS + Generic login first =====
 var myProfile=null;
-try{myProfile=JSON.parse(localStorage.getItem('patanisha_myProfile_male')||'null');if(!myProfile){var _g=JSON.parse(localStorage.getItem('patanisha_myProfile')||'null');if(_g&&String(_g.gender||'').toLowerCase().indexOf('male')===0)myProfile=_g;}}catch(e){myProfile=null;}
+try{myProfile=JSON.parse(localStorage.getItem('patanisha_myProfile')||'null')||JSON.parse(localStorage.getItem('patanisha_myProfile_male')||'null');}catch(e){myProfile=null;}
 if(!myProfile||!myProfile.name){window.location.href='../register/index.html';}
-if(myProfile&&String(myProfile.gender||'').toLowerCase().indexOf('female')===0){window.location.href='../index.html';}
+if(myProfile&&String(myProfile.gender||'').toLowerCase().indexOf('female')===0){window.location.href='../index.html';throw new Error('Female redirected to female page');}
 if(myProfile){
 if(!myProfile._fbKey)myProfile._fbKey=myProfile.id||myProfile.displayId;
 if(!myProfile.id)myProfile.id=myProfile.displayId||myProfile._fbKey;
@@ -247,7 +247,7 @@ function openChatFromProfile(id){
 try{
 if(window.ChatManager&&ChatManager.openChatById){ChatManager.openChatById(id);return;}
 showToast('Chat loading...');
-var s=document.createElement('script');s.src='chat-manager.js?v=1117&t='+Date.now();document.body.appendChild(s);
+var s=document.createElement('script');s.src='chat-manager.js?v=1121&t='+Date.now();document.body.appendChild(s);
 setTimeout(function(){if(window.ChatManager&&ChatManager.openChatById)ChatManager.openChatById(id);else showToast('Still loading - tap again');},1500);
 }catch(e){showToast('Chat loading... tap again');}
 }
@@ -288,7 +288,6 @@ function _mergeUser(v,docId){try{if(!v)return false;var nu=normalizeUser(v,docId
 function loadUsersFromFirebase(){try{var db=getDB();if(!db){setTimeout(loadUsersFromFirebase,2000);return;}if(window._usersLiveOn)return;window._usersLiveOn=true;db.ref('users').on('value',function(snap){var changed=false;snap.forEach(function(c){var v=c.val()||{};if(String(v.gender||'').toLowerCase().indexOf('female')===0){if(_mergeUser(v,c.key))changed=true;}});if(changed)renderUsers();});}catch(e){setTimeout(loadUsersFromFirebase,2000);}}
 var _coinsListenerOn=false;
 function listenCoins(){try{if(!myProfile||!window.PatanishaDB)return;var key=myFbKey();if(!key)return;if(_coinsListenerOn)return;_coinsListenerOn=true;window.PatanishaDB.ref('users/'+key+'/coins').on('value',function(s){var fb=Number(s.val()||0);if(fb!==Number(myProfile.coins||0)){myProfile.coins=fb;saveMyProfile();refreshTopHeader();}});}catch(e){_coinsListenerOn=false;}}
-// ===== v1117 BADGE =====
 var _chatUnread=0;var _seenMap={};
 try{_seenMap=JSON.parse(localStorage.getItem('patanisha_seenMap_'+myFbKey())||'{}');}catch(e){_seenMap={};}
 function _saveSeenMap(){try{localStorage.setItem('patanisha_seenMap_'+myFbKey(),JSON.stringify(_seenMap));}catch(e){}}
@@ -304,7 +303,6 @@ function sendToAdminMale(){try{var msg=(document.getElementById('adminMessageMal
 var _pvPhotos=[],_pvIdx=0;
 function openPhotoViewer(photos,idx){try{_pvPhotos=photos||[];_pvIdx=idx||0;var old=document.getElementById('photoViewer');if(old)old.remove();var html='<div id="photoViewer" style="position:fixed;inset:0;background:#000;z-index:999999;display:flex;flex-direction:column"><div style="display:flex;justify-content:space-between;padding:12px;color:#fff"><button onclick="document.getElementById(\'photoViewer\').remove()" style="background:#333;color:#fff;border:none;padding:10px 16px;border-radius:20px;font-weight:700;cursor:pointer">← Back</button><b>'+(_pvIdx+1)+' / '+_pvPhotos.length+'</b><span style="width:70px"></span></div><div style="flex:1;display:flex;align-items:center;justify-content:center"><img src="'+_pvPhotos[_pvIdx]+'" style="max-width:92vw;max-height:70vh;object-fit:contain;border-radius:12px"></div></div>';document.body.insertAdjacentHTML('beforeend',html);}catch(e){}}
 function startPresence(){try{if(!myProfile||!window.PatanishaDB)return;function mark(){try{window.PatanishaDB.ref('users/'+myFbKey()).update({online:true,lastSeen:Date.now(),name:myProfile.name||'',gender:'Male',city:myProfile.city||'',avatar:getRealAvatar(myProfile)||myProfile.avatar||'',displayId:myProfile.displayId||myProfile.id});}catch(e){}}mark();setInterval(mark,30000);}catch(e){}}
-// ===== v1118 ADD-ON: REFERRAL +100 / GIFT / FASTER =====
 var _v1118RefEarned = Number(myProfile.referralEarned || 0);
 var _v1118LastCoins = Number(myProfile.coins || 0);
 var _v1118GiftSeen = {};
